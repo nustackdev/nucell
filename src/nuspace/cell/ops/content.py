@@ -7,7 +7,7 @@ import nustd.kv as kv
 from nuspace.cell.walk import known
 from nuspace.store import Space
 
-from .rules import Args, SpecArgs, SpecId, SpecVersion, given
+from .checks import Args, SpecArgs, SpecId, SpecVersion, given
 
 
 __all__ = ["fill", "set_content"]

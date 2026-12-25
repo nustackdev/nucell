@@ -8,10 +8,10 @@ from nu.lang import UNSET, Unset
 from nuspace.cell.walk import known
 from nuspace.store import Space, new_id, new_node
 
+from .checks import Args, Slug, given
 from .content import fill
 from .entry import enter, place
 from .node import mark
-from .rules import Args, Slug, given
 
 
 __all__ = ["add"]

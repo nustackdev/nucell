@@ -11,7 +11,7 @@ from nuspace.cell.walk import known
 from nuspace.errors import Refused
 from nuspace.store import Space, new_id, new_node
 
-from .rules import (
+from .checks import (
     Args,
     AttributeName,
     Attributes,

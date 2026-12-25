@@ -285,15 +285,11 @@ TAKES_TEXT = {
         ("matches", "[name", "selector '[name', position 5: "),
     ],
 )
-async def test_bad_text_is_refused_at_build_and_a_bad_term_when_it_runs(cells, take, text, why):
-    take = TAKES_TEXT[take]
-    with pytest.raises(ValueError) as at_build:
-        take(text)
-    term = take(nu.Str(text) + "")
-    with pytest.raises(ValueError) as when_run:
-        await cells.run(term)
-    assert str(when_run.value) == str(at_build.value)
-    assert str(at_build.value).startswith(why)
+async def test_bad_text_is_refused_when_it_runs(cells, take, text, why):
+    for given in (text, nu.Str(text) + ""):
+        with pytest.raises(ValueError) as raised:
+            await cells.run(TAKES_TEXT[take](given))
+        assert str(raised.value).startswith(why)
 
 
 @BOTH

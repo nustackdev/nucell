@@ -11,7 +11,7 @@ from nuspace.cell.walk import known, upwards
 from nuspace.errors import Refused
 from nuspace.store import ROOT, Space
 
-from .rules import Args, free_name, given, take_name
+from .checks import Args, free_name, given, take_name
 
 
 if TYPE_CHECKING:

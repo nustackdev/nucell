@@ -4,7 +4,7 @@
 - :mod:`.entry`: ``attach`` and ``detach`` change where it is.
 - :mod:`.content`: ``set_content`` gives a cell its Spec, version and args.
 - :mod:`.add`: a new cell, set up and attached.
-- :mod:`.rules`: what they share.
+- :mod:`.checks`: what they share.
 
 An op checks and writes in one commit. Several inside another ``atomic`` are
 one commit too. A refused one raises one of :mod:`nuspace.errors` and nothing

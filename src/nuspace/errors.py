@@ -19,7 +19,7 @@ class Exists(NuspaceError):  # noqa: N818 -- named by the reason
 
 
 class Refused(NuspaceError):  # noqa: N818 -- named by the reason
-    """A rule says no: root, a cycle, no name, not a slug, a value that is not there, another format."""
+    """Not allowed: root, a cycle, no name, not a slug, a value that is not there, another format."""
 
 
 class Unbuildable(NuspaceError):  # noqa: N818 -- named by the reason

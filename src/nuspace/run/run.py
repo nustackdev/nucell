@@ -13,6 +13,7 @@ from nuspace.errors import Unbuildable
 from .here import Here
 from .ops import add, end
 from .record import Run
+from .rules import transforms_for
 from .unbuildable import NO_STREAM, CellName, DoesNotBuild
 
 
@@ -29,6 +30,8 @@ class _Run(nu.Shape):
     id = nu.StrRef.slot()
     #: Where the cell was when it began, ``None`` when it was detached.
     path = nu.StrRef.slot()
+    #: What the :func:`~nuspace.run.rules` it matched do to its program.
+    transforms = nu.ListRef.slot(object)
     #: How it ended and why, for :func:`~nuspace.run.end`.
     exit = nu.StrRef.slot()
     error = nu.ObjectRef.slot()
@@ -39,12 +42,14 @@ _RECORD = Run(_Run.id)
 
 
 def _begin(cell: nu.StrArg, into: nu.Ref | Unset) -> nu.Nu:
-    """Write down that a run of ``cell`` began, and hold its id and path. One commit."""
+    """Write down that a run of ``cell`` began, and hold its id, path and transforms. One commit."""
     # Outside a run there is no ``Here``. No run is called "", and none of another space is found.
     around = nu.TryCatch(Here.run, errors=LookupError, catch=nu.Literal(""))
     parent = Run.from_id(around).fallback(None)
-    began = add(cell, parent=parent, into=_Run.id) >> _Run.path.set(
-        _RECORD.cell.path().fallback(None)
+    began = (
+        add(cell, parent=parent, into=_Run.id)
+        >> _Run.path.set(_RECORD.cell.path().fallback(None))
+        >> _Run.transforms.set(transforms_for(_RECORD.cell))
     )
     if into is not UNSET:
         began = began >> into.set(_Run.id)
@@ -70,7 +75,7 @@ def _SourceText(args: str) -> str:  # noqa: N802
 
 
 def _program() -> nu.MProgram:
-    """The program, built from the Spec and the args in the record. ``Here`` is bound already."""
+    """The program, built from the record and transformed by the rules. ``Here`` is bound already."""
     built = (
         nu.MSource(_SourceText(_RECORD.args))
         .construct(
@@ -78,6 +83,7 @@ def _program() -> nu.MProgram:
             scope={"spec": _RECORD.spec},
             filename=nu.Str("<args of ") + Here.cell + ">",
         )
+        .transform(_Run.transforms)
         .compile()
         .validate()
         .validate(NO_STREAM)
@@ -144,7 +150,8 @@ def run(cell: nu.StrArg, *, into: nu.Ref | Unset = UNSET) -> nu.Nu:
     installed, whatever version the cell names. New content reaches the next
     run. It is built in this process, or in the ``nu.meta.PyBrace`` around it.
 
-    It sees what is bound around it, and :class:`~nuspace.run.Here`. One that waits
+    It sees what is bound around it, and :class:`~nuspace.run.Here`. The
+    :func:`~nuspace.run.rules` bound around it are applied to it. One that waits
     needs ``nu.arun``, and one that blocks holds up the event loop it is on.
 
     Don't put it in an ``atomic``: that one stays open, and keeps other writers
@@ -160,9 +167,9 @@ def run(cell: nu.StrArg, *, into: nu.Ref | Unset = UNSET) -> nu.Nu:
 
     Raises:
         Missing: No such cell. Nothing is written down.
-        Unbuildable: It has no content, or its content gives no program. Then
-            nu's error is its cause, with a traceback in ``diagnostic``
-            when the args or the body raised.
+        Unbuildable: It has no content, or its content or a rule gives no
+            program. Then the error that says so is its cause, with a traceback
+            in ``diagnostic`` when the args or the body raised.
         RuntimeError: It waits, and this is a sync run.
         Exception: Whatever the program raises, as it is.
     """

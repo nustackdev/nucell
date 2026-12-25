@@ -41,7 +41,7 @@ AREAS = {
         "set_content",
     },
     "errors": {"Exists", "Missing", "NuspaceError", "Refused", "Unbuildable"},
-    "run": {"Here", "Run", "add", "end", "run", "runs_of"},
+    "run": {"Here", "Run", "Rules", "RulesRef", "add", "end", "rules", "run", "runs_of"},
     "spec": {"GROUP", "Spec", "find_spec"},
 }
 
@@ -72,7 +72,9 @@ def test_any_module_can_be_the_first_one_imported():
     subprocess.run([sys.executable, "-c", dedent(code), *MODULES], check=True)  # noqa: S603
 
 
-@pytest.mark.parametrize("layer", ["", *(f".{layer}" for layer in LAYERS), ".cell.ops", ".run.ops"])
+@pytest.mark.parametrize(
+    "layer", ["", *(f".{layer}" for layer in LAYERS), ".cell.ops", ".run.ops", ".run.rules"]
+)
 def test_every_exported_name_is_there(layer):
     module = sys.modules["nuspace" + layer]
     assert len(set(module.__all__)) == len(module.__all__)

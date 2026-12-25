@@ -8,7 +8,7 @@ import nu
 import nustd.kv as kv
 import nustd.time
 from nu.lang import UNSET, Unset
-from nuspace.cell.ops.rules import given
+from nuspace.cell.ops.checks import given
 from nuspace.errors import Refused
 from nuspace.run.record import known
 from nuspace.store import EXITS, Space

@@ -14,21 +14,16 @@ part of a bigger ``atomic`` around it.
 from __future__ import annotations
 
 from operator import itemgetter
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 import nu
 import nustd.kv as kv
 from nu.lang import Form, Null, Surface, is_null
 from nuspace.lang.path import UP, parse_path
-from nuspace.lang.selector import parse_selector
 from nuspace.store import ROOT, Space
 
 from .find import Find, matches
 from .walk import follow, known, look_up, path_to, upwards
-
-
-if TYPE_CHECKING:
-    from collections.abc import Callable
 
 
 __all__ = ["Cell"]
@@ -43,12 +38,6 @@ def _from_root(path: str | Null) -> str | Null:
 
 
 _FromRoot = nu.host(_from_root, name="FromRoot")
-
-
-def _check(text: nu.StrArg, check: Callable[[str], object]) -> None:
-    """Run ``check`` now on text that is known now. A term is checked when it runs."""
-    if isinstance(text, str):
-        check(text)
 
 
 class Cell(Surface, Form[str]):
@@ -105,9 +94,8 @@ class Cell(Surface, Form[str]):
         """The cell at ``path``, which starts with ``/``.
 
         Raises:
-            ValueError: Not a path, or a relative one. At build when the text is known then.
+            ValueError: Not a path, or a relative one.
         """
-        _check(path, _from_root)
         return cls(ROOT).at(_FromRoot(path))
 
     @classmethod
@@ -119,9 +107,8 @@ class Cell(Surface, Form[str]):
         """The cell ``path`` leads to from this one. One that starts with ``/`` starts at the root.
 
         Raises:
-            ValueError: Not a path. At build when the text is known then.
+            ValueError: Not a path.
         """
-        _check(path, parse_path)
         return Cell(kv.atomic(follow(path, self)))
 
     @property
@@ -209,9 +196,8 @@ class Cell(Surface, Form[str]):
         and nothing below them. Stops reading when the stream is no longer pulled.
 
         Raises:
-            ValueError: Not a selector. At build when the text is known then.
+            ValueError: Not a selector.
         """
-        _check(selector, parse_selector)
         return nu.Iterator(kv.atomic(Find(self, selector)))
 
     def matches(self, selector: nu.StrArg) -> nu.Bool:
@@ -220,9 +206,8 @@ class Cell(Surface, Form[str]):
         One that starts with ``>`` matches nothing: it needs a cell to start from.
 
         Raises:
-            ValueError: Not a selector. At build when the text is known then.
+            ValueError: Not a selector.
         """
-        _check(selector, parse_selector)
         return nu.Bool(kv.atomic(matches(self, selector)))
 
     # --- watching ---

@@ -19,13 +19,13 @@ from .walk import climb
 
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterator, Mapping, Sequence
+    from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 
     from nu.lang.runtime import Runtime
     from nuspace.lang.selector import Part, Selector
 
 
-__all__ = ["Find", "matches"]
+__all__ = ["Find", "fits", "line_of", "matches"]
 
 
 def _as_text(value: str | float | bool) -> str | None:
@@ -66,9 +66,8 @@ class _Texts(dict):
         return texts
 
 
-def _met(due: set[int], parts: tuple[Part, ...], id: str, nodes: Mapping) -> set[int]:
-    """The parts of ``due`` that the cell ``id`` is."""
-    texts = _Texts(id, nodes)
+def _met(due: set[int], parts: tuple[Part, ...], texts: _Texts) -> set[int]:
+    """The parts of ``due`` that the cell with these ``texts`` is."""
 
     def is_part(part: Part) -> bool:
         return all(
@@ -94,7 +93,7 @@ def _find(cell: str, selector: Selector, nodes: Mapping, entries: Mapping) -> It
         if child is None:
             levels.pop()
             continue
-        met = _met(due, parts, child, nodes)
+        met = _met(due, parts, _Texts(child, nodes))
         if last in met:
             yield child
         below = {n for n in due if not parts[n].direct} | {n + 1 for n in met if n < last}
@@ -102,19 +101,20 @@ def _find(cell: str, selector: Selector, nodes: Mapping, entries: Mapping) -> It
             levels.append((iter(entries[child]["children"]), below))
 
 
-@nu.host
-def _Matches(  # noqa: N802
-    cell: str | Null, selector: str | Null, nodes: Mapping, parents: Mapping
-) -> bool:
-    if is_null(selector):
-        return False
-    parts = parse_selector(selector).parts
+def line_of(cell: str | Null, nodes: Mapping, parents: Mapping) -> Iterator[_Texts]:
+    """What ``cell`` has, then its parent, and so on up. Each is read when it is asked for."""
+    return (_Texts(at, nodes) for at in climb(cell, parents))
+
+
+def fits(selector: Selector, line: Iterable[_Texts]) -> bool:
+    """Whether the first cell of ``line`` matches ``selector``. The others are the ones above it."""
+    parts = selector.parts
     if parts[0].direct:
         return False
     last = len(parts) - 1
     due = {last}
-    for at in climb(cell, parents):
-        met = _met(due, parts, at, nodes)
+    for texts in line:
+        met = _met(due, parts, texts)
         if 0 in met:
             return True
         waiting = {n for n in due if n < last and not parts[n + 1].direct}
@@ -122,6 +122,13 @@ def _Matches(  # noqa: N802
         if not due:
             break
     return False
+
+
+@nu.host
+def _Matches(  # noqa: N802
+    cell: str | Null, selector: str | Null, nodes: Mapping, parents: Mapping
+) -> bool:
+    return not is_null(selector) and fits(parse_selector(selector), line_of(cell, nodes, parents))
 
 
 def matches(cell: nu.StrArg, selector: nu.StrArg) -> nu.Nu:
