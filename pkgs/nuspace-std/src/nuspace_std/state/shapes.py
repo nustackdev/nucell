@@ -1,46 +1,39 @@
-"""State: the root of ``state.db``, what programs keep. Per node State, plus Entities.
+"""The root shape of the ``State`` store: what programs keep, by cell id.
 
-Two slots, one addressing: both are keyed by the flat node id in ``Space``,
-plane or cell, root's being the space's own::
+::
 
     State
-      nodes[id]                       a node's own State, flat: a Shape's slots sit under it
-      entities[kind][node][key]       the root Entities of a kind, per node, by key
+    ├── nodes[id]                       the slots of the shapes a program puts there
+    └── entities[kind][id][key]         the items of a kind, per cell, in order
 
-Keyed by node ids and nothing else: state belongs to the node, never to a
-path or a run, so a renamed, moved or linked cell keeps it, and a removed one
-keeps it too, readable. Entities go kind first, so a search reads one kind's
-nodes and nothing else. ``key`` is set by the program: an item's only
-identity, unique within its kind at that node.
+It is another store than ``Space``, so no ``atomic`` writes both. Bind each under
+its own tag: in one store together, their ``nodes`` would overwrite each other.
+It needs nothing made ready: what a write needs is made by that write.
 
-The root, kind and node levels are log dicts (each lists only its own ids, in
-the order they were added); a node's Entities are an ordered dict. A node's
-own State is the empty :class:`NodeState`: a program's Shape sits on it,
-through ``.to(ShapeRef.slot(Shape))`` or ``with_parent``. kv takes no
-container as a dict value, so the Entity levels are declared ``object`` and
-named as the container they are where used, with ``.to()``. That chain is
-spelled once, in :mod:`nuspace.entity`; programs reach State through a cell
-(``Cell.from_path(path).state(Counter)``, ``.collection(File)``).
-
-``State`` is also the store's tag, as :class:`~nuspace.shapes.space.Space`
-is the other's.
+Entities go kind first, so a search reads one kind and nothing else. ``key``
+is given by the program and unique within its kind at that cell. kv takes no
+container as a dict value, so the levels of ``entities`` are declared
+``object`` and named as the containers they are in :mod:`.refs` and
+in ``nuspace_std.entity``, and nowhere else.
 """
 
 from __future__ import annotations
 
 import nu
-import nustd.kv
+import nustd.kv as kv
 
 
 __all__ = ["NodeState", "State"]
 
 
 class NodeState(nu.Shape):
-    """One node's own State, ``State.nodes[id]``. No slots: a program's Shape sits on it."""
+    """What one cell keeps. Empty here: a program puts its own shape on it, see :func:`.refs.state`."""
 
 
 class State(nu.Shape):
-    """The root of ``state.db``, and its store's tag. Written by programs, through cells."""
+    """The root shape, and the tag its store is bound under."""
 
-    nodes = nustd.kv.LogDictRef.slot(NodeState)
-    entities = nustd.kv.LogDictRef.slot(object)
+    #: By cell id. Only cells that keep something.
+    nodes = kv.LogDictRef.slot(NodeState)
+    #: By the name of a kind.
+    entities = kv.LogDictRef.slot(object)
