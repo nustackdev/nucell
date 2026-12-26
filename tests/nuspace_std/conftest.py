@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from contextlib import contextmanager
+
 import pytest
 from cell_model import open_cells
 from run_model import Runs
@@ -55,10 +57,9 @@ class Planes(Runs):
         await self.until(lambda: self.exits(cell) == list(exits))
 
 
-@pytest.fixture
-def planes(request, tmp_path):
-    """``runs`` for cells that run others. In memory, or in the files ``space.db`` and ``state.db``."""
-    kind = getattr(request, "param", "memory")
+@contextmanager
+def open_planes(kind, tmp_path):
+    """A space with a ``State``, in memory, or in the files ``space.db`` and ``state.db``."""
     transport = InMemoryTransport()
     with (
         open_cells(kind, tmp_path) as cells,
@@ -71,4 +72,20 @@ def planes(request, tmp_path):
         cells.held["log"] = []
         ctx = cells.ctx.bind(Navigator, Navigator(storage), State)
         cells.ctx = ctx.bind(ObserverProtocol, observer, State)
-        yield Planes(cells)
+        planes = Planes(cells)
+        #: Of the ``State`` store.
+        planes.codec = storage.codec
+        yield planes
+
+
+@pytest.fixture
+def planes(request, tmp_path):
+    """``runs`` for cells that run others. On memory, or on what the test asks for."""
+    with open_planes(getattr(request, "param", "memory"), tmp_path) as planes:
+        yield planes
+
+
+@pytest.fixture
+def opened(tmp_path):
+    """Opens the space that is in files, as often as a test wants."""
+    return lambda: open_planes("sqlite", tmp_path)

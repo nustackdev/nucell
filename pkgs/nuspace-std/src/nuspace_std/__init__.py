@@ -13,6 +13,7 @@ One import, then dot-access::
 - ``capture``: what a program printed, kept by run.
 - ``presets``: rules for the everyday cases, by class.
 - ``orchestration``: terms for a cell that runs other cells.
+- ``sys``: the cells that keep a space going.
 
 Each fabric is complete by itself: what you bind, and the terms that use it. Nothing is
 bound for you, so a space has the ones you put around it and no others. They
@@ -36,10 +37,10 @@ del _version, PackageNotFoundError
 if TYPE_CHECKING:
     from types import ModuleType
 
-    from . import blob, capture, entity, orchestration, pool, presets, state
+    from . import blob, capture, entity, orchestration, pool, presets, state, sys
 
 
-__all__ = ["blob", "capture", "entity", "orchestration", "pool", "presets", "state"]
+__all__ = ["blob", "capture", "entity", "orchestration", "pool", "presets", "state", "sys"]
 
 
 def __getattr__(name: str) -> ModuleType:

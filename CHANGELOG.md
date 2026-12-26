@@ -12,6 +12,9 @@ separately here.
 
 ## Unreleased
 
+- nuspace-std: run a cell when something in the space changes
+- nuspace-std: run a cell at times you set, or whenever the space opens
+- nuspace-std: say which cells should run, and they are started, retried and restarted
 - nuspace-std: a cell can keep its children running, or run them all once
 - nuspace-std: give a cell a process of its own by its class
 - Be told when what a cell runs has changed

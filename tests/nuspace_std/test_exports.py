@@ -35,10 +35,16 @@ MODULES = {
     "pool": {"in_pool", "in_process", "mp", "pool"},
     "presets": {"presets"},
     "state": {"State", "clear", "state"},
+    "sys": {"cron", "ctl", "init_sys", "reactions"},
 }
 
 #: The other modules that one uses.
-USES = {"entity": {"state"}, "orchestration": {"state"}, "presets": {"capture", "pool"}}
+USES = {
+    "entity": {"state"},
+    "orchestration": {"state"},
+    "presets": {"capture", "pool"},
+    "sys": {"orchestration", "state"},
+}
 
 
 def loaded_by(code):
@@ -54,6 +60,13 @@ def test_importing_it_loads_nothing_and_a_module_loads_on_first_use():
     loaded = loaded_by("import nuspace_std; nuspace_std.entity.search")
     used = {name.split(".")[1] for name in loaded if name.startswith("nuspace_std.")}
     assert used == {"entity", "state"}
+
+
+def test_a_cell_of_sys_loads_on_first_use_too():
+    assert "nuspace_std.sys.ctl" not in loaded_by("import nuspace_std; nuspace_std.sys")
+    loaded = loaded_by("import nuspace_std; nuspace_std.sys.ctl.start")
+    assert "nuspace_std.sys.ctl" in loaded
+    assert not loaded & {"nuspace_std.sys.cron", "nuspace_std.sys.reactions"}
 
 
 def test_no_module_pulls_in_a_server():
