@@ -3,7 +3,9 @@
   <h1>nucell</h1>
   <p>A reflective system of nu programs.</p>
 
-  [![Python](https://img.shields.io/badge/python-%3E%3D%203.10-blue)](https://github.com/nustackdev/nucell)
+  [![Python](https://img.shields.io/badge/python-%3E%3D%203.10-blue)](https://pypi.org/project/nucell/)
+  [![PyPI](https://img.shields.io/pypi/v/nucell?color=yellow)](https://pypi.org/project/nucell/)
+  [![Downloads](https://img.shields.io/pypi/dw/nucell?color=green)](https://pypi.org/project/nucell/)
   [![License](https://img.shields.io/badge/license-Apache%202.0-orange.svg)](LICENSE.md)
 
   [![Discord](https://img.shields.io/badge/discord-join-5865F2?logo=discord&logoColor=white)](https://discord.gg/tCa8YE7XVr)

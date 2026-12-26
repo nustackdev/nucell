@@ -3,7 +3,7 @@
 ## Packages shipped from this repo
 
 - **nucell** (the reflective system) — 0.1.0
-- **nucell-std** (standard library) — 0.1.0, not released yet
+- **nucell-std** (standard library) — 0.1.0
 
 Below is the changelog for **nucell** and **nucell-std** - the full commit stream. Newest first.
 
