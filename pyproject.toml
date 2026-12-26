@@ -118,6 +118,8 @@ testpaths = [
 pythonpath = [
     "tests/_lib",
 ]
+# Tests of 0.9 code, kept to read.
+norecursedirs = ["_old", ".*", "node_modules"]
 python_files = ["test_*.py"]
 python_classes = ["Test*"]
 python_functions = ["test_*"]

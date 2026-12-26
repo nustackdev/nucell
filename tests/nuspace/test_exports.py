@@ -36,6 +36,7 @@ AREAS = {
         "del_attribute",
         "detach",
         "edit",
+        "known",
         "make",
         "set_attribute",
         "set_content",

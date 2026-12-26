@@ -19,7 +19,7 @@ from nuspace.run import Here, rules, run, runs_of
 from nuspace.spec import Spec
 from nuspace.store import ROOT, Space, init_space
 from nuspace_std.blob import Blobs
-from nuspace_std.capture import CAP, Printed, capture, printed, save
+from nuspace_std.capture import Printed, capture, printed
 from nuspace_std.entity import Entity, item
 from nuspace_std.pool import mp, pool
 from nuspace_std.state import State, state
@@ -96,7 +96,7 @@ def sender() -> nu.Nu:
 def talker() -> nu.Nu:
     """Capture: what it prints is saved, not shown."""
     talk = nu.print("nobody sees this") >> nu.print("until it is read back")
-    return capture(CAP, body=nu.TryCatch(talk, finally_=save(final=True)))
+    return capture(talk)
 
 
 SPECS = tuple(Spec(body.__name__, "0.1.0", body) for body in (counter, painter, sender, talker))

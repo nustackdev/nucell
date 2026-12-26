@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import nu
 import nustd.kv as kv
-from nuspace.cell.walk import known
+from nuspace.cell import known
 
 from .refs import keys_of, nodes
 from .shapes import State

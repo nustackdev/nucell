@@ -8,7 +8,7 @@ from run_specs import log
 
 import nu
 import nustd.kv as kv
-from nuspace.run import Here, Run, run
+from nuspace.run import Here, Run, rules, run
 from nuspace_std.capture import CAP, Printed, capture, printed, save
 
 
@@ -26,13 +26,10 @@ async def said(runs, program):
 
 
 async def test_it_is_kept_by_run_while_that_goes_and_when_it_fails(runs):
-    def kept(program):
-        return capture(CAP, body=nu.TryCatch(program, finally_=save(final=True)))
-
-    inner = runs.does("inner", kept(nu.print("in") >> nu.print("no end", end="")))
+    inner = runs.does("inner", capture(nu.print("in") >> nu.print("no end", end="")))
     fails = nu.print("one") >> save() >> lines(Here.run) >> run(inner) >> nu.raise_(KeyError, "x")
-    outer = runs.does("outer", kept(fails))
-    quiet = runs.does("quiet", kept(nu.Noop()))
+    outer = runs.does("outer", capture(fails))
+    quiet = runs.does("quiet", capture(nu.Noop()))
     caught = nu.TryCatch(run(outer, into=Held.id), errors=KeyError, catch=nu.Noop())
     program = (
         caught
@@ -46,9 +43,16 @@ async def test_it_is_kept_by_run_while_that_goes_and_when_it_fails(runs):
     assert texts == [["one"], ["one", "more"], ["in", "no end"], None]
 
 
+async def test_as_a_rule_it_keeps_what_matching_cells_print_and_yield(runs):
+    a = runs.does("a", nu.let(lambda _: nu.Int(7), _=nu.print("hi")))
+    program = rules({"*": capture}, body=log(run(a, into=Held.id))) >> lines(Held.id)
+    seven, kept = await said(runs, program)
+    assert (seven, [line[2] for line in kept]) == (7, ["hi"])
+
+
 async def test_only_the_last_lines_are_kept(runs):
     many = nu.ForRangeDo(0, CAP + 5, lambda n: nu.print(n))
-    a = runs.does("a", log(Here.run) >> capture(CAP, body=many >> save()) >> lines(Here.run))
+    a = runs.does("a", log(Here.run) >> capture(many) >> lines(Here.run))
     _, kept = await said(runs, run(a))
     assert [line[2] for line in kept] == [str(n) for n in range(5, CAP + 5)]
 
@@ -57,7 +61,7 @@ async def test_a_line_is_kept_when_the_cancel_comes_while_saving_waits_for_the_w
     runs, tmp_path
 ):
     busy = kv.atomic(printed("other").append([0, "stdout", "x"]) >> nu.Delay(0.3))
-    saving = nu.Delay(0.05) >> capture(CAP, body=nu.print("kept") >> save("mine"))
+    saving = nu.Delay(0.05) >> capture(nu.print("kept"), "mine")
     program = nu.ParallelAsync(busy, nu.Race(saving, nu.Delay(0.15))) >> lines("mine")
     store = kv.sqlite_navigator(str(tmp_path / "printed.db"), tags=(Printed,))
     await runs.cells.run(nu.With(store, body=program))
@@ -65,8 +69,6 @@ async def test_a_line_is_kept_when_the_cancel_comes_while_saving_waits_for_the_w
 
 
 async def test_with_no_store_the_error_says_so(runs):
-    lost = capture(
-        CAP, body=nu.TryCatch(nu.raise_(KeyError, "x"), finally_=nu.print("a") >> save())
-    )
+    lost = capture(nu.print("a") >> nu.raise_(KeyError, "x"))
     with pytest.raises(LookupError, match="Printed"):
         await runs.run(runs.does("a", lost))

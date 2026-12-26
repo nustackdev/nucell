@@ -15,7 +15,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import nustd.kv as kv
-from nuspace.cell.walk import known
+from nuspace.cell import known
 from nuspace.run import Here
 from nuspace_std.state.refs import nodes
 

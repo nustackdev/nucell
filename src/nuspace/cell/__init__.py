@@ -17,6 +17,7 @@ from .ops import (
     set_attribute,
     set_content,
 )
+from .walk import known
 
 
 __all__ = [
@@ -26,6 +27,7 @@ __all__ = [
     "del_attribute",
     "detach",
     "edit",
+    "known",
     "make",
     "set_attribute",
     "set_content",

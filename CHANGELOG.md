@@ -3,14 +3,21 @@
 ## Packages shipped from this repo
 
 - **nuspace** (the runtime, the `nuspace` command) — 0.9.0
+- **nuspace-std** (fabrics for cells: state, entities, blobs, pool, capture) — not released yet
 - **nuspace-ui** (the compiled web bundle) — 0.9.0
 
-Below is the changelog for **nuspace** - the full commit stream. Newest first.
+Below is the changelog for **nuspace** and **nuspace-std** - the full commit stream. Newest first.
 The `nuspace-ui` wheel is the same source tree's vite output and is not tracked
 separately here.
 
 ## Unreleased
 
+- Put a space together in your own script, from the blocks you want
+- nuspace-std: keep what a cell prints, by run
+- nuspace-std: send work to other processes that share the space's stores
+- nuspace-std: blobs, for files too big for a store
+- nuspace-std: entities, collections of typed items with a search over all cells
+- nuspace-std: state, data a cell keeps between its runs
 - Put something around the program of every cell that fits a selector
 - How a run ends is told in plain nu, with no Python bracket of its own
 - Every run is recorded: what ran, who started it and how it ended

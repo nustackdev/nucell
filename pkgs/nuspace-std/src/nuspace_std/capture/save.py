@@ -16,14 +16,13 @@ __all__ = ["save"]
 def save(run: nu.StrArg = Here.run, *, final: nu.BoolArg = False) -> nu.Nu:
     """Save what the ``capture`` around it caught since the last time, as printed by ``run``.
 
-    ::
+    For a program that goes on long, somewhere on its way::
 
-        capture(CAP, body=nu.TryCatch(work, finally_=save(final=True)))
+        capture(first >> save() >> second)
 
-    What is caught is not shown any more. To save while the program goes, put
-    this beside it in a loop as well. It writes ``Printed``, so with no store
-    bound under that it raises, and in a ``finally_`` that error replaces the
-    one of the program.
+    ``capture`` does it at the end by itself. It writes ``Printed``: with no
+    store bound under that it raises, and at the end that error replaces the one
+    of the program.
 
     Args:
         run: The run, by id or as a :class:`~nuspace.run.Run`. It is not looked
