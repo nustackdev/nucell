@@ -3,49 +3,29 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [project]
-name = "nuspace"
-version = "0.9.0"
-description = "Computational space for your data and tools."
+name = "nucell"
+version = "0.1.0"
+description = "A reflective system of nu programs."
 readme = "README.md"
-license = "AGPL-3.0-or-later"
+license = "Apache-2.0"
 authors = [{ name = "Gor Arakelyan", email = "gorarkln@gmail.com" }]
 requires-python = ">=3.10"
 dependencies = [
-    # The fabrics a space runs on, nothing more: kv for the store, redis for
-    # its change notifications, ui for the browser, mp for the carriers,
-    # proxy (invisibles) for the worker's session, blob for the media store.
-    # 0.9.3: the first release with nustd.pool and nustd.sys.
     "nucore>=0.10.0",
-    "nustd[kv,ui,redis,mp,proxy,blob]>=0.10.0",
-    # The store's change notifications run over virtuals' redis backend.
-    "virtuals-py[redis]>=0.3.0",
-    # The compiled web bundle. A separate distribution only because PyPI caps
-    # project size and a SPA rebuilt on every UI tweak would eat the quota --
-    # not optional. `pip install nuspace` gives you the browser.
-    "nuspace-ui>=0.9.0",
-    # The everyday Planes and Cells. A plugin like any other, found through
-    # its entry point, but every space ships with it.
-    "nuverse>=0.4.0",
-    "typing-extensions>=4.7.0",
-    "click>=8.0",
-    "rich>=10.7",
-    "rich-click>=1.6",
-    # CA bundle for telemetry's HTTPS POST: python.org macOS builds ship none,
-    # so without it every send fails verification, silently.
-    "certifi>=2023.7.22",
+    # The store. Which backend it has is up to the script.
+    "nustd[kv]>=0.10.0",
 ]
 keywords = [
     "nu",
     "nustack",
-    "nuspace",
+    "nucell",
+    "reflective",
     "runtime",
-    "self-hosted",
     "python",
-    "ui",
 ]
 classifiers = [
     "Development Status :: 2 - Pre-Alpha",
-    "License :: OSI Approved :: GNU Affero General Public License v3 or later (AGPLv3+)",
+    "License :: OSI Approved :: Apache Software License",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
@@ -53,51 +33,34 @@ classifiers = [
     "Programming Language :: Python :: 3.13",
 ]
 
-[project.optional-dependencies]
-# Every nustd fabric and kv backend, for cells that reach past the defaults.
-all = [
-    "nustd[all]>=0.10.0",
-]
-
 [project.urls]
-Repository = "https://github.com/nustackdev/nuspace"
-
-[project.scripts]
-nuspace = "nuspace._cli:main"
+Repository = "https://github.com/nustackdev/nucell"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/nuspace"]
+packages = ["src/nucell"]
 
 [tool.hatch.build.targets.sdist]
-# pkgs/ holds the sibling nuspace-ui distribution, shipped from its own
-# directory on its own tag.
+# pkgs/ holds nucell-std, a package of its own.
 exclude = [
     "pkgs",
-    ".github",
 ]
 
 [tool.uv.sources]
 virtuals-py = { path = "../virtuals", editable = true }
 invisibles-py = { path = "../invisibles", editable = true }
-nuspace-ui = { path = "./pkgs/ts/nuspace-ui", editable = true }
 nucore = { path = "../nu", editable = true }
 nustd = { path = "../nu/pkgs/nustd", editable = true }
-nuverse = { path = "../nuverse/pkgs/nuverse", editable = true }
-nudemos = { path = "../nuverse/pkgs/nudemos", editable = true }
-nuspace-std = { path = "./pkgs/nuspace-std", editable = true }
-nuspace-testing = { path = "./tests/_ext", editable = true }
+nucell-std = { path = "./pkgs/nucell-std", editable = true }
 
 [tool.uv]
 default-groups = ["dev"]
 
 [dependency-groups]
 dev = [
-    # The demos, for trying `nuspace run --with` by hand.
-    "nudemos",
-    # Its tests and the examples need it. The core does not know it.
-    "nuspace-std[all]",
-    # The tests' Entity kinds, installed: a kind is found by its entry point.
-    "nuspace-testing",
+    # Its tests and the examples need it. nucell itself does not know it.
+    "nucell-std[all]",
+    # Stores that tell other processes what changed.
+    "nustd[redis]>=0.10.0",
     "ruff>=0.8.0",
     "pre-commit>=3.0.0",
     "pytest>=7.0.0",
@@ -105,8 +68,6 @@ dev = [
     "pytest-xdist>=3.0.0",
     "pytest-timeout>=2.1.0",
     "pytest-asyncio>=1.3.0",
-    # The blob tests post files to a served space over http.
-    "httpx>=0.27",
 ]
 
 [tool.pytest.ini_options]
@@ -119,8 +80,6 @@ pythonpath = [
     "tests/_lib",
     ".",
 ]
-# Tests of 0.9 code, kept to read.
-norecursedirs = ["_old", ".*", "node_modules"]
 python_files = ["test_*.py"]
 python_classes = ["Test*"]
 python_functions = ["test_*"]
@@ -130,7 +89,7 @@ xfail_strict = true
 
 [tool.coverage.run]
 source = [
-    "src/nuspace",
+    "src/nucell",
 ]
 omit = ["*/tests/*", "*/__pycache__/*"]
 branch = true
@@ -202,11 +161,10 @@ convention = "google"
 
 [tool.ruff.lint.isort]
 known-first-party = [
-    "nuspace",
-    "nuspace_std",
+    "nucell",
+    "nucell_std",
     "nu",
     "nustd",
-    "nudemos",
 ]
 force-single-line = false
 lines-after-imports = 2

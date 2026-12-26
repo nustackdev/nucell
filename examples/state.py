@@ -10,11 +10,11 @@ from __future__ import annotations
 
 import nu
 import nustd.kv as kv
-from nuspace.cell import Cell, add
-from nuspace.run import Here, run
-from nuspace.spec import Spec
-from nuspace.store import ROOT, Space, init_space
-from nuspace_std.state import State, state
+from nucell.cell import Cell, add
+from nucell.run import Here, run
+from nucell.spec import Spec
+from nucell.store import ROOT, Store, init_store
+from nucell_std.state import State, state
 
 
 alice, bob, me = Cell.from_path("/alice"), Cell.from_path("/bob"), Cell.from_id(Here.cell)
@@ -51,7 +51,7 @@ SPECS = tuple(Spec(body.__name__, "0.1.0", body) for body in (counter, watcher))
 three_times = nu.ForRangeDo(0, 3, lambda _: nu.Delay(0.2) >> run(alice)) >> nu.Delay(0.2)
 
 program = (
-    init_space()
+    init_store()
     >> add(ROOT, "alice", spec="state.counter", version="0.1.0")
     >> add(ROOT, "bob", spec="state.watcher", version="0.1.0", args='args = {"of": "../alice"}')
     >> nu.Race(three_times, run(bob))
@@ -59,5 +59,5 @@ program = (
 )
 
 if __name__ == "__main__":
-    stores = kv.memory_navigator(tags=(Space,)), kv.memory_navigator(tags=(State,))
+    stores = kv.memory_navigator(tags=(Store,)), kv.memory_navigator(tags=(State,))
     nu.run_in_loop(nu.With(*stores, body=program))

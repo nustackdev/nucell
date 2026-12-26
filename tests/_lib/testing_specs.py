@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import nu
-from nuspace.spec import Spec
+from nucell.spec import Spec
 
 
 def echo(value=None):

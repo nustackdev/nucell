@@ -2,29 +2,27 @@
 
 ## Packages shipped from this repo
 
-- **nuspace** (the runtime, the `nuspace` command) — 0.9.0
-- **nuspace-std** (fabrics for cells: state, entities, blobs, pool, capture) — not released yet
-- **nuspace-ui** (the compiled web bundle) — 0.9.0
+- **nucell** (the reflective system) — 0.1.0, not released yet
+- **nucell-std** (standard library) — 0.1.0, not released yet
 
-Below is the changelog for **nuspace** and **nuspace-std** - the full commit stream. Newest first.
-The `nuspace-ui` wheel is the same source tree's vite output and is not tracked
-separately here.
+Below is the changelog for **nucell** and **nucell-std** - the full commit stream. Newest first.
 
-## Unreleased
+## 0.1.0
 
+- License it under Apache 2.0, as nu is
 - Reach a cell by its id or path only, so one that is gone reads as gone
-- nuspace-std: run a cell when something in the space changes
-- nuspace-std: run a cell at times you set, or whenever the space opens
-- nuspace-std: say which cells should run, and they are started, retried and restarted
-- nuspace-std: a cell can keep its children running, or run them all once
-- nuspace-std: give a cell a process of its own by its class
+- nucell-std: run a cell when something in the system changes
+- nucell-std: run a cell at times you set, or whenever the system opens
+- nucell-std: say which cells should run, and they are started, retried and restarted
+- nucell-std: a cell can keep its children running, or run them all once
+- nucell-std: give a cell a process of its own by its class
 - Be told when what a cell runs has changed
-- Put a space together in your own script, from the blocks you want
-- nuspace-std: keep what a cell prints, by run
-- nuspace-std: send work to other processes that share the space's stores
-- nuspace-std: blobs, for files too big for a store
-- nuspace-std: entities, collections of typed items with a search over all cells
-- nuspace-std: state, data a cell keeps between its runs
+- Put a system together in your own script, from the blocks you want
+- nucell-std: keep what a cell prints, by run
+- nucell-std: send work to other processes that share the system's stores
+- nucell-std: blobs, for files too big for a store
+- nucell-std: entities, collections of typed items with a search over all cells
+- nucell-std: state, data a cell keeps between its runs
 - Put something around the program of every cell that fits a selector
 - How a run ends is told in plain nu, with no Python bracket of its own
 - Every run is recorded: what ran, who started it and how it ended
@@ -37,6 +35,12 @@ separately here.
 - The core gets its final structure, faster changes, freer selectors and a full test suite
 - A new core: cells in a tree, changed, found by path or selector, and watched
 - Dev runs take invisibles from its sibling checkout, as virtuals already was
+
+# The fork
+
+**The fork.** This repo was nuspace until here. From now on it is nucell, a pure reflective system, and [nuspace](https://github.com/nustackdev/nuspace) is an application built on it.
+
+# nuspace, until the fork
 
 ## 0.9.0 - 2026-12-20
 

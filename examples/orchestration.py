@@ -15,20 +15,20 @@ from tempfile import TemporaryDirectory
 import nu
 import nustd.kv as kv
 import nustd.os
-from nuspace.cell import Cell, add, set_content
-from nuspace.run import Here, Run, rules, run, runs_of
-from nuspace.spec import Spec
-from nuspace.store import ROOT, Space, init_space
-from nuspace_std.orchestration import restart, stop
-from nuspace_std.pool import pool
-from nuspace_std.presets import presets
-from nuspace_std.state import State
+from nucell.cell import Cell, add, set_content
+from nucell.run import Here, Run, rules, run, runs_of
+from nucell.spec import Spec
+from nucell.store import ROOT, Store, init_store
+from nucell_std.orchestration import restart, stop
+from nucell_std.pool import pool
+from nucell_std.presets import presets
+from nucell_std.state import State
 
 
 def assembly(folder: str, program: nu.Nu) -> nu.Nu:
-    """``program``, with a space in ``folder`` around it."""
+    """``program``, with a system in ``folder`` around it."""
     shared = nu.With(
-        kv.sqlite_navigator(f"{folder}/space.db", tags=(Space,)),
+        kv.sqlite_navigator(f"{folder}/store.db", tags=(Store,)),
         # Where ``stop`` and ``restart`` are written down.
         kv.sqlite_navigator(f"{folder}/state.db", tags=(State,)),
     )
@@ -70,12 +70,12 @@ plane, job, signed, engined = (
 )
 
 cells = (
-    init_space()
-    >> add(ROOT, "plane", spec="nuspace_std.supervise", version="0.1.0")
+    init_store()
+    >> add(ROOT, "plane", spec="nucell_std.supervise", version="0.1.0")
     >> add(plane, "flaky", spec="orchestration.flaky", version="0.1.0")
     >> add(plane, "sign", spec="orchestration.sign", version="0.1.0", args='args = {"text": "hi"}')
     >> add(plane, "engine", spec="orchestration.engine", version="0.1.0", cls=["mp-proc"])
-    >> add(ROOT, "job", spec="nuspace_std.run_all", version="0.1.0")
+    >> add(ROOT, "job", spec="nucell_std.run_all", version="0.1.0")
     >> add(job, "one", spec="orchestration.task", version="0.1.0")
     >> add(job, "two", spec="orchestration.task", version="0.1.0")
 )

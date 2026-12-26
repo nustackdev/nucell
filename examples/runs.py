@@ -10,10 +10,10 @@ from __future__ import annotations
 
 import nu
 import nustd.kv as kv
-from nuspace.cell import Cell, add
-from nuspace.run import Here, Run, run, runs_of
-from nuspace.spec import Spec
-from nuspace.store import Space, init_space
+from nucell.cell import Cell, add
+from nucell.run import Here, Run, run, runs_of
+from nucell.spec import Spec
+from nucell.store import Store, init_store
 
 
 root, report, me = Cell.from_path("/"), Cell.from_path("/report"), Cell.from_id(Here.cell)
@@ -55,7 +55,7 @@ def with_children(id: nu.Ref) -> nu.Nu:
 
 
 program = (
-    init_space()
+    init_store()
     >> add(root, "report", spec="reports.everything", version="0.1.0")
     >> add(report, "fetch", spec="reports.fetch", version="0.1.0")
     >> add(report, "send", spec="reports.send", version="0.1.0", args='args = {"to": "bob"}')
@@ -64,4 +64,4 @@ program = (
 )
 
 if __name__ == "__main__":
-    nu.run(nu.With(kv.memory_navigator(tags=(Space,)), body=program))
+    nu.run(nu.With(kv.memory_navigator(tags=(Store,)), body=program))

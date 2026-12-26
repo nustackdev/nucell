@@ -1,4 +1,4 @@
-"""Build, move and detach cells in an in-memory space, printing the tree after each step.
+"""Build, move and detach cells in an in-memory tree, printing it after each step.
 
 Run it::
 
@@ -9,8 +9,8 @@ from __future__ import annotations
 
 import nu
 import nustd.kv as kv
-from nuspace.cell import add, attach, detach, edit
-from nuspace.store import ROOT, Space, init_space
+from nucell.cell import add, attach, detach, edit
+from nucell.store import ROOT, Store, init_store
 
 
 @nu.host
@@ -31,8 +31,8 @@ def Drawn(nodes: dict, entries: dict, detached: dict) -> str:  # noqa: N802
 
 
 def show(title: str) -> nu.Nu:
-    """Print the whole space, read as one."""
-    drawn = Drawn(Space.nodes, Space.entries, Space.indexes.detached)
+    """Print the whole tree, read as one."""
+    drawn = Drawn(Store.nodes, Store.entries, Store.indexes.detached)
     return nu.print(f"-- {title}") >> kv.atomic(nu.print(drawn))
 
 
@@ -61,5 +61,5 @@ def steps(team: nu.Ref, ideas: nu.Ref, helper: nu.Ref) -> nu.Nu:
 
 
 if __name__ == "__main__":
-    program = init_space() >> nu.let(steps, team="", ideas="", helper="")
-    nu.run(nu.With(kv.memory_navigator(tags=(Space,)), body=program))
+    program = init_store() >> nu.let(steps, team="", ideas="", helper="")
+    nu.run(nu.With(kv.memory_navigator(tags=(Store,)), body=program))

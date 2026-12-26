@@ -7,10 +7,10 @@ Run it::
 
 import nu
 import nustd.kv as kv
-from nuspace.cell import Cell, add, set_attribute
-from nuspace.run import Here, run
-from nuspace.spec import Spec
-from nuspace.store import ROOT, Space, init_space
+from nucell.cell import Cell, add, set_attribute
+from nucell.run import Here, run
+from nucell.spec import Spec
+from nucell.store import ROOT, Store, init_store
 
 
 me = Cell.from_id(Here.cell)
@@ -32,17 +32,17 @@ def listener(to: nu.StrArg) -> nu.Nu:
 SPECS = (Spec("speaker", "0.1.0", speaker), Spec("listener", "0.1.0", listener))
 
 
-# Two cells in a space, run in parallel.
+# Two cells in a system, run in parallel.
 
 ALICE = 'args = {"text": "hello world"}'
 BOB = 'args = {"to": "../alice"}'
 
 program = (
-    init_space()
+    init_store()
     >> add(ROOT, "alice", spec="hello.speaker", version="0.1.0", args=ALICE)
     >> add(ROOT, "bob", spec="hello.listener", version="0.1.0", args=BOB)
     >> nu.ParallelAsync(run(Cell.from_path("/alice")), run(Cell.from_path("/bob")))
 )
 
 if __name__ == "__main__":
-    nu.run_in_loop(nu.With(kv.memory_navigator(tags=(Space,)), body=program))
+    nu.run_in_loop(nu.With(kv.memory_navigator(tags=(Store,)), body=program))

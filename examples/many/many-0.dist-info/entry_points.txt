@@ -1,2 +1,2 @@
-[nuspace.specs]
+[nucell.specs]
 many = many:SPECS

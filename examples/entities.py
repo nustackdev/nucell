@@ -10,12 +10,12 @@ from __future__ import annotations
 
 import nu
 import nustd.kv as kv
-from nuspace.cell import Cell, add, detach
-from nuspace.run import run
-from nuspace.spec import Spec
-from nuspace.store import ROOT, Space, init_space
-from nuspace_std.entity import Entity, collection, item, search
-from nuspace_std.state import State, clear
+from nucell.cell import Cell, add, detach
+from nucell.run import run
+from nucell.spec import Spec
+from nucell.store import ROOT, Store, init_store
+from nucell_std.entity import Entity, collection, item, search
+from nucell_std.state import State, clear
 
 
 home, work = Cell.from_path("/home"), Cell.from_path("/work")
@@ -69,7 +69,7 @@ def found(title: str, **question: nu.StrArg | nu.IntArg) -> nu.Nu:
 
 
 program = (
-    init_space()
+    init_store()
     >> add(ROOT, "home", spec="entities.notebook", version="0.1.0", args=HOME)
     >> add(ROOT, "work", spec="entities.notebook", version="0.1.0", args=WORK)
     >> run(home)
@@ -83,5 +83,5 @@ program = (
 )
 
 if __name__ == "__main__":
-    stores = kv.memory_navigator(tags=(Space,)), kv.memory_navigator(tags=(State,))
+    stores = kv.memory_navigator(tags=(Store,)), kv.memory_navigator(tags=(State,))
     nu.run(nu.With(*stores, body=program))

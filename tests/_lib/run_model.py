@@ -1,4 +1,4 @@
-"""A space whose cells are run, for the tests of ``run`` and of ``Here``."""
+"""A system whose cells are run, for the tests of ``run`` and of ``Here``."""
 
 from __future__ import annotations
 
@@ -10,9 +10,9 @@ from typing import TYPE_CHECKING
 from cell_model import PATIENCE, Cells
 from run_specs import GIVEN
 
-from nuspace.cell import Cell, add
-from nuspace.run import run
-from nuspace.store import ROOT
+from nucell.cell import Cell, add
+from nucell.run import run
+from nucell.store import ROOT
 
 
 if TYPE_CHECKING:

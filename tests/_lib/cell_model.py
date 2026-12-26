@@ -1,9 +1,9 @@
-"""What the tests of ``lang`` and ``cell`` share: an open space, and the spec in plain Python.
+"""What the tests of ``lang`` and ``cell`` share: an open system, and the spec in plain Python.
 
-- :class:`Cells`: a space on any storage that also tells which keys were read and what a watch heard.
+- :class:`Cells`: a system on any storage that also tells which keys were read and what a watch heard.
 - :class:`Tree`: the same cells as dicts and lists, with walks, paths and selectors by definition.
   Nothing in it is fast or clever, so it can be checked by eye against the spec.
-- :func:`grow`: a random space and its ``Tree``.
+- :func:`grow`: a random system and its ``Tree``.
 - :func:`random_parts` and :func:`spell`: a random selector, and one of the many ways to write it.
 - :func:`smallest`: what is left of a failing case when nothing more can be taken out.
 """
@@ -27,9 +27,9 @@ from virtuals.tkv.transport import InMemoryTransport
 import nu
 from nu.core.reactive import ObserverProtocol
 from nu.lang import is_null
-from nuspace.cell import add, attach, detach, make
-from nuspace.lang.selector import Has, Part
-from nuspace.store import ROOT, Space, init_space
+from nucell.cell import add, attach, detach, make
+from nucell.lang.selector import Has, Part
+from nucell.store import ROOT, Store, init_store
 
 
 if TYPE_CHECKING:
@@ -57,19 +57,19 @@ PATIENCE = 30
 
 
 class Held(nu.Shape):
-    """What a program under test keeps outside the space."""
+    """What a program under test keeps outside the system."""
 
     id = nu.StrRef.slot()
     text = nu.StrRef.slot()
     log = nu.ListRef.slot(object)
 
 
-# --- an open space ---
+# --- an open system ---
 
 
 @dataclass
 class Cells:
-    """A space to run terms against."""
+    """A system to run terms against."""
 
     ctx: nu.Context
     publisher: InMemoryPublisher
@@ -112,7 +112,7 @@ class Cells:
 
 @contextmanager
 def open_cells(kind: str, tmp_path: Path) -> Iterator[Cells]:
-    """An empty space on ``memory`` or ``sqlite``."""
+    """An empty system on ``memory`` or ``sqlite``."""
     keys: list[tuple] = []
     scanned: list[tuple] = []
     codec = (NoOpCodec if kind == "memory" else BinaryCodec)()
@@ -131,14 +131,14 @@ def open_cells(kind: str, tmp_path: Path) -> Iterator[Cells]:
     with InMemoryPublisher(transport=transport) as pub, InMemoryObserver(transport) as obs:
         stack = {"codec": codec, "publisher": pub}
         if kind == "sqlite":
-            storage = SQLiteStorage(path=str(tmp_path / "space.db"), **stack)
+            storage = SQLiteStorage(path=str(tmp_path / "store.db"), **stack)
         else:
             storage = InMemoryStorage(**stack)
         with storage:
-            ctx = nu.Context().bind(Navigator, Navigator(storage), Space)
+            ctx = nu.Context().bind(Navigator, Navigator(storage), Store)
             ctx = ctx.bind(ObserverProtocol, obs).bind(dict, held := {}, Held)
             cells = Cells(ctx, pub, obs, held, keys, scanned)
-            cells.run_sync(init_space())
+            cells.run_sync(init_store())
             yield cells
 
 

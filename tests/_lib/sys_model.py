@@ -1,4 +1,4 @@
-"""A space with the cells of ``/sys``, for the tests of each of them and of all three."""
+"""A system with the cells of ``/sys``, for the tests of each of them and of all three."""
 
 from __future__ import annotations
 
@@ -8,11 +8,11 @@ from typing import TYPE_CHECKING
 
 import nu
 import nustd.kv as kv
-from nuspace.cell import set_content
-from nuspace.run import Here, run, runs_of
-from nuspace_std.state import state
-from nuspace_std.sys.ctl import CTL, attempts, start, status, ticket
-from nuspace_std.sys.ctl.shapes import kept
+from nucell.cell import set_content
+from nucell.run import Here, run, runs_of
+from nucell_std.state import state
+from nucell_std.sys.ctl import CTL, attempts, start, status, ticket
+from nucell_std.sys.ctl.shapes import kept
 
 
 if TYPE_CHECKING:
@@ -43,14 +43,14 @@ def gated(then: nu.Nu | None = None) -> nu.Nu:
 
 
 class Sys:
-    """The space, and what the tests ask of it. ``added`` adds the cells of ``/sys``."""
+    """The system, and what the tests ask of it. ``added`` adds the cells of ``/sys``."""
 
     def __init__(self, planes, added: nu.Nu, waits: str = AT_ONCE) -> None:
         self.planes, self.does, self.went = planes, planes.does, planes.went
         self.until = planes.until
         self.lasts = 0
         self.read(added)
-        self.read(set_content(CTL, "nuspace_std.sys.ctl", "0.1.0", waits))
+        self.read(set_content(CTL, "nucell_std.sys.ctl", "0.1.0", waits))
 
     def read(self, term: nu.Nu) -> object:
         return self.planes.cells.run_sync(term)
@@ -62,7 +62,7 @@ class Sys:
 
     @contextmanager
     def opens(self) -> Iterator[asyncio.Task]:
-        """The space is open: ``ctl`` runs."""
+        """The system is open: ``ctl`` runs."""
         with self.planes.meanwhile(run(CTL)) as task:
             yield task
 

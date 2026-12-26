@@ -1,4 +1,4 @@
-"""Sys: the cells that keep a space going, and four cells they look after.
+"""Sys: the cells that keep a system going, and four cells they look after.
 
 The script runs one cell, ``/sys/ctl``, and that runs all that is asked for.
 ``/service`` fails now and then and comes back, ``/job`` fails once and is done
@@ -17,25 +17,25 @@ from tempfile import TemporaryDirectory
 import nu
 import nustd.kv as kv
 import nustd.redis.server as redis
-from nuspace.cell import Cell, add, set_attribute
-from nuspace.run import Here, Run, rules, run, runs_of
-from nuspace.spec import Spec
-from nuspace.store import ROOT, Space, init_space
-from nuspace_std.orchestration import keep
-from nuspace_std.pool import pool
-from nuspace_std.presets import presets
-from nuspace_std.state import State
-from nuspace_std.sys import init_sys, reactions
-from nuspace_std.sys.cron import every
-from nuspace_std.sys.ctl import CTL, attempts, start, status, stop
+from nucell.cell import Cell, add, set_attribute
+from nucell.run import Here, Run, rules, run, runs_of
+from nucell.spec import Spec
+from nucell.store import ROOT, Store, init_store
+from nucell_std.orchestration import keep
+from nucell_std.pool import pool
+from nucell_std.presets import presets
+from nucell_std.state import State
+from nucell_std.sys import init_sys, reactions
+from nucell_std.sys.cron import every
+from nucell_std.sys.ctl import CTL, attempts, start, status, stop
 
 
 def assembly(folder: str, program: nu.Nu) -> nu.Nu:
-    """``program``, with a space in ``folder`` around it."""
+    """``program``, with a system in ``folder`` around it."""
     # Tells every process what another one writes.
     told = redis.url_for(f"{folder}/redis")
     shared = nu.With(
-        kv.sqlite_navigator_redis(f"{folder}/space.db", tags=(Space,), redis_url=told),
+        kv.sqlite_navigator_redis(f"{folder}/store.db", tags=(Store,), redis_url=told),
         # Where the tickets and the times are.
         kv.sqlite_navigator_redis(f"{folder}/state.db", tags=(State,), redis_url=told),
     )
@@ -78,7 +78,7 @@ inbox, serving, working, engined, indexing = (
 )
 
 cells = (
-    init_space()
+    init_store()
     >> init_sys()
     >> add(ROOT, "inbox")
     >> add(ROOT, "service", spec="system.service", version="0.1.0")
@@ -88,7 +88,7 @@ cells = (
 )
 
 CHANGE = """
-from nuspace.cell import Cell
+from nucell.cell import Cell
 
 change = Cell.from_path("/inbox").on_change()
 """
@@ -128,7 +128,7 @@ def told(cell: Cell) -> nu.Nu:
 program = (
     cells
     >> asked
-    # The space never ends by itself, so it goes when the events are over.
+    # The system never ends by itself, so it goes when the events are over.
     >> nu.Race(keep(run(CTL)), events)
     >> nu.print("\n  why            by                   try  ended")
     >> told(serving)

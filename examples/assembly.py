@@ -1,7 +1,7 @@
-"""Assembly: a space put together by hand, block by block, and four cells that use it.
+"""Assembly: a system put together by hand, block by block, and four cells that use it.
 
 ``assembly`` is all of it. Nothing else is set up anywhere: a block that isn't
-there is simply not in the space.
+there is simply not in the system.
 
     .venv/bin/python examples/assembly.py
 """
@@ -14,22 +14,22 @@ import nu
 import nustd.blob
 import nustd.kv as kv
 import nustd.os
-from nuspace.cell import Cell, add
-from nuspace.run import Here, rules, run, runs_of
-from nuspace.spec import Spec
-from nuspace.store import ROOT, Space, init_space
-from nuspace_std.blob import Blobs
-from nuspace_std.capture import Printed, capture, printed
-from nuspace_std.entity import Entity, item
-from nuspace_std.pool import mp, pool
-from nuspace_std.state import State, state
+from nucell.cell import Cell, add
+from nucell.run import Here, rules, run, runs_of
+from nucell.spec import Spec
+from nucell.store import ROOT, Store, init_store
+from nucell_std.blob import Blobs
+from nucell_std.capture import Printed, capture, printed
+from nucell_std.entity import Entity, item
+from nucell_std.pool import mp, pool
+from nucell_std.state import State, state
 
 
 def assembly(folder: str, program: nu.Nu) -> nu.Nu:
-    """``program``, with a space in ``folder`` around it."""
+    """``program``, with a system in ``folder`` around it."""
     shared = nu.With(
-        # The cells and their runs. The one block that every space needs.
-        kv.sqlite_navigator(f"{folder}/space.db", tags=(Space,)),
+        # The cells and their runs. The one block that every system needs.
+        kv.sqlite_navigator(f"{folder}/store.db", tags=(Store,)),
         # What cells keep between runs. Leave it out if yours keep nothing.
         kv.sqlite_navigator(f"{folder}/state.db", tags=(State,)),
         # What programs printed, for those that save it. Leave it out if none does.
@@ -112,7 +112,7 @@ lines = kv.atomic(nu.list(printed(runs_of(talking).last())))
 PAINTING = 'args = {"title": "a dot", "svg": b"<svg><circle r=\'9\'/></svg>"}'
 
 program = (
-    init_space()
+    init_store()
     >> add(ROOT, "counting", spec="assembly.counter", version="0.1.0")
     >> add(ROOT, "painting", spec="assembly.painter", version="0.1.0", args=PAINTING)
     >> add(ROOT, "sending", spec="assembly.sender", version="0.1.0")
@@ -130,6 +130,6 @@ program = (
 )
 
 if __name__ == "__main__":
-    # A folder that goes away at the end. In one that stays, the space stays too.
+    # A folder that goes away at the end. In one that stays, the system stays too.
     with TemporaryDirectory() as folder:
         nu.run_in_loop(assembly(folder, program))

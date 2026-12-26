@@ -11,10 +11,10 @@ from __future__ import annotations
 import nu
 import nustd.kv as kv
 import nustd.time
-from nuspace.cell import Cell, add
-from nuspace.run import Here, rules, run
-from nuspace.spec import Spec
-from nuspace.store import ROOT, Space, init_space
+from nucell.cell import Cell, add
+from nucell.run import Here, rules, run
+from nucell.spec import Spec
+from nucell.store import ROOT, Store, init_store
 
 
 home, me = Cell.from_path("/home"), Cell.from_id(Here.cell)
@@ -60,7 +60,7 @@ SPECS = tuple(Spec(body.__name__, "0.1.0", body) for body in (greeter, everyone)
 
 
 program = (
-    init_space()
+    init_store()
     >> add(ROOT, "home", spec="rules.everyone", version="0.1.0")
     >> add(home, "alice", spec="rules.greeter", version="0.1.0")
     >> add(home, "bob", spec="rules.greeter", version="0.1.0", cls=["timed"])
@@ -68,4 +68,4 @@ program = (
 )
 
 if __name__ == "__main__":
-    nu.run(nu.With(kv.memory_navigator(tags=(Space,)), rules({".timed": timed}), body=program))
+    nu.run(nu.With(kv.memory_navigator(tags=(Store,)), rules({".timed": timed}), body=program))

@@ -7,9 +7,9 @@ import os
 from cell_model import Held
 
 import nu
-from nuspace.cell import Cell
-from nuspace.run import Here
-from nuspace.spec import Spec
+from nucell.cell import Cell
+from nucell.run import Here
+from nucell.spec import Spec
 
 
 __all__ = ["GIVEN", "ME", "SPECS", "log"]

@@ -13,10 +13,10 @@ import time
 
 import nu
 import nustd.kv as kv
-from nuspace.cell import Cell, add, set_attribute
-from nuspace.run import Here, run
-from nuspace.spec import Spec
-from nuspace.store import ROOT, Space, init_space
+from nucell.cell import Cell, add, set_attribute
+from nucell.run import Here, run
+from nucell.spec import Spec
+from nucell.store import ROOT, Store, init_store
 
 
 me = Cell.from_id(Here.cell)
@@ -52,14 +52,14 @@ def main(count: int) -> None:
     watch = nu.ForeverDo(nu.Delay(0.25) >> nu.print("      ", lit(), "of", count, "are lit"))
     wave = nu.ForEachParAsync(root.children().to_list(), lambda id: run(id))
     program = (
-        init_space()
+        init_store()
         >> kv.atomic(nu.Sequential(*(cell(n) for n in range(count))))
         >> said(f"{count} cells added, running all of them")
         >> nu.Race(wave, watch)
         >> said("all have run")
         >> nu.print("      ", lit(), "of", count, "are lit")
     )
-    nu.run_in_loop(nu.With(kv.memory_navigator(tags=(Space,)), body=program))
+    nu.run_in_loop(nu.With(kv.memory_navigator(tags=(Store,)), body=program))
 
 
 if __name__ == "__main__":

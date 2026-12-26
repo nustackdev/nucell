@@ -7,8 +7,8 @@ from __future__ import annotations
 
 from timeit import repeat
 
-from nuspace.lang.path import parse_path
-from nuspace.lang.selector import parse_selector
+from nucell.lang.path import parse_path
+from nucell.lang.selector import parse_selector
 
 
 PATHS = ["/", "/team/ideas", "../../team/ideas/2026/drafts/first"]

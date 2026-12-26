@@ -1,4 +1,4 @@
-"""A space that changes itself: a plane that runs its cells, and a cell that adds more of them.
+"""A system that changes itself: a plane that runs its cells, and a cell that adds more of them.
 
 ``/home`` runs its children and follows them. ``clock`` ticks into an attribute
 of its own, ``watcher`` prints when it does, ``maker`` adds a second watcher,
@@ -18,10 +18,10 @@ import asyncio
 
 import nu
 import nustd.kv as kv
-from nuspace.cell import Cell, add, detach, edit, set_attribute
-from nuspace.run import Here, run
-from nuspace.spec import Spec
-from nuspace.store import ROOT, Space, init_space
+from nucell.cell import Cell, add, detach, edit, set_attribute
+from nucell.run import Here, run
+from nucell.spec import Spec
+from nucell.store import ROOT, Store, init_store
 
 
 #: The cell whose program is running.
@@ -78,7 +78,7 @@ def maker(source: nu.StrArg, wait: nu.FloatArg = 1.0) -> nu.Nu:
 SPECS = tuple(Spec(body.__name__, "0.1.0", body) for body in (follow, clock, watcher, maker))
 
 
-# --- the space ---
+# --- the system ---
 
 
 BROKEN = """\
@@ -95,7 +95,7 @@ def main() -> None:
         return add(home, name, spec=f"living.{spec}", version="0.1.0", args=args)
 
     program = (
-        init_space()
+        init_store()
         >> add(root, "home", spec="living.follow", version="0.1.0")
         >> cell("clock", "clock")
         >> cell("watcher", "watcher", 'args = {"source": "../clock"}')
@@ -106,7 +106,7 @@ def main() -> None:
             "left in /home:", home.children().map(lambda id: Cell.from_id(id).name).to_list()
         )
     )
-    asyncio.run(nu.arun(nu.With(kv.memory_navigator(tags=(Space,)), body=program)))
+    asyncio.run(nu.arun(nu.With(kv.memory_navigator(tags=(Store,)), body=program)))
 
 
 if __name__ == "__main__":

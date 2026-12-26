@@ -11,8 +11,8 @@ import asyncio
 
 import nu
 import nustd.kv as kv
-from nuspace.cell import Cell, add, attach, edit
-from nuspace.store import Space, init_space
+from nucell.cell import Cell, add, attach, edit
+from nucell.store import Store, init_store
 
 
 root, team = Cell.from_path("/"), Cell.from_path("/team")
@@ -35,7 +35,7 @@ def paths(ids: nu.Iterator) -> nu.Nu:
 
 
 def finding() -> nu.Nu:
-    """Paths, steps, selectors and matches. Nothing here changes the space."""
+    """Paths, steps, selectors and matches. Nothing here changes the tree."""
     return (
         nu.print("/team/helper has", helper.cls, helper.attributes)
         >> nu.print("../ideas from there is", helper.at("../ideas").path())
@@ -69,5 +69,5 @@ def watching() -> nu.Nu:
 
 
 if __name__ == "__main__":
-    program = init_space() >> tree() >> finding() >> nu.Delay(0.05) >> watching()
-    asyncio.run(nu.arun(nu.With(kv.memory_navigator(tags=(Space,)), body=program)))
+    program = init_store() >> tree() >> finding() >> nu.Delay(0.05) >> watching()
+    asyncio.run(nu.arun(nu.With(kv.memory_navigator(tags=(Store,)), body=program)))

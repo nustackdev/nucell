@@ -13,10 +13,10 @@ from __future__ import annotations
 
 import nu
 import nustd.kv as kv
-from nuspace.cell import Cell, add, set_content
-from nuspace.errors import Missing
-from nuspace.spec import Spec, find_spec
-from nuspace.store import Space, init_space
+from nucell.cell import Cell, add, set_content
+from nucell.errors import Missing
+from nucell.spec import Spec, find_spec
+from nucell.store import Store, init_store
 
 
 def countdown(start: nu.IntArg) -> nu.Nu:
@@ -38,7 +38,7 @@ def show(cell: Cell) -> nu.Nu:
 def changes(spec: str, version: str) -> nu.Nu:
     """Two cells and their content. Nothing here looks the Spec up or runs its args."""
     return (
-        init_space()
+        init_store()
         >> add(root, "rocket", spec=spec, version=version, args='args = {"start": 3}')
         >> add(root, "plain")
         >> show(rocket)
@@ -67,7 +67,7 @@ def main() -> None:
             find_spec(missing)
         except Missing as error:
             print("missing:", error)
-    nu.run(nu.With(kv.memory_navigator(tags=(Space,)), body=changes(id, spec.version)))
+    nu.run(nu.With(kv.memory_navigator(tags=(Store,)), body=changes(id, spec.version)))
 
 
 if __name__ == "__main__":

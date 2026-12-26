@@ -1,4 +1,4 @@
-[nuspace.specs]
+[nucell.specs]
 examples = specs:SPECS
 living = run:SPECS
 hello = hello:SPECS
