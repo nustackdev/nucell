@@ -119,7 +119,7 @@ def test_look_covers_every_public_read():
     """A new property or method on ``Cell`` needs a place in this file."""
     public = {name for name in vars(Cell) if not name.startswith("_")}
     others = {"from_path", "from_id", "at", "id", "select", "matches"}
-    watches = {"on_change", "on_entry_change", "on_children_change"}
+    watches = {"on_change", "on_content_change", "on_entry_change", "on_children_change"}
     assert public == set(NOTHING) | others | watches
 
 

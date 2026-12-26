@@ -1,4 +1,4 @@
-"""The three watches: what wakes each one, and what does not.
+"""The four watches: what wakes each one, and what does not.
 
 Most tests open the subscription itself and wait until every notice of a commit
 is delivered, so "nothing came" needs no sleep.
@@ -13,7 +13,17 @@ from cell_model import PATIENCE, Held
 
 import nu
 import nustd.kv as kv
-from nuspace.cell import Cell, add, attach, del_attribute, detach, edit, make, set_attribute
+from nuspace.cell import (
+    Cell,
+    add,
+    attach,
+    del_attribute,
+    detach,
+    edit,
+    make,
+    set_attribute,
+    set_content,
+)
 from nuspace.errors import Exists, Missing, Refused
 from nuspace.store import ROOT
 
@@ -24,6 +34,7 @@ BOTH = pytest.mark.parametrize("cells", ["memory", "sqlite"], indirect=True)
 
 WATCHES = {
     "itself": Cell.on_change,
+    "content": Cell.on_content_change,
     "entry": Cell.on_entry_change,
     "children": Cell.on_children_change,
 }
@@ -90,6 +101,12 @@ WAKES = {
     "a parent's name": (lambda c: edit(c["team"], name="crew"), {"itself team > team"}),
     "root's name": (lambda c: edit(ROOT, name="home"), {"itself root > root"}),
     "a detached cell": (lambda c: edit(c["loose"], name=None), {"itself loose > loose"}),
+    # what it holds
+    "first content": (lambda c: set_content(c["ideas"], "a.b", "1"), {"content ideas > ideas"}),
+    "content of a detached cell": (
+        lambda c: set_content(c["loose"], "a.b", "1", "args = {}"),
+        {"content loose > loose"},
+    ),
     # where it is
     "move": (lambda c: attach(c["ideas"], c["other"]), entry("ideas", "team", "other")),
     "move below itself": (lambda c: attach(c["last"], c["ideas"]), entry("last", "team", "ideas")),
@@ -293,3 +310,12 @@ async def test_wait_until_wakes_when_the_cell_matches(cells, ids):
     assert not waiting.done()
     await cells.run(edit(ideas, cls=["go"]))
     await asyncio.wait_for(waiting, PATIENCE)
+
+
+async def test_each_part_of_the_content_is_told(told):
+    first = {"spec": "a.b", "version": "1", "args": "args = {}"}
+    heard = {"content ideas > ideas"}
+    assert await told(lambda c: set_content(c["ideas"], **first)) == heard
+    for part, value in {"spec": "a.c", "version": "2", "args": ""}.items():
+        first[part] = value
+        assert await told(lambda c: set_content(c["ideas"], **first)) == heard

@@ -73,8 +73,8 @@ class Cell(Surface, Form[str]):
       ``.to_list()`` first and change after.
     - don't wait in a loop over it: the snapshot stays open meanwhile.
 
-    **Watches** are ``on_change``, ``on_entry_change`` and
-    ``on_children_change``. Each opens a subscription for a reactive flow such
+    **Watches** are ``on_change``, ``on_content_change``, ``on_entry_change``
+    and ``on_children_change``. Each opens a subscription for a reactive flow such
     as ``nu.ReactEvery``, or ``nu.Reconcile``, which also looks once at the
     start::
 
@@ -216,6 +216,10 @@ class Cell(Surface, Form[str]):
     def on_change(self) -> nu.Nu[Any]:
         """Told when its name, class or attributes change. Hands on its id."""
         return kv.atomic(Space.nodes[known(self)].on_change(emit=itemgetter(2)))
+
+    def on_content_change(self) -> nu.Nu[Any]:
+        """Told when its content is set: a Spec, a version or args. Hands on its id."""
+        return kv.atomic(Space.content[known(self)].on_change(emit=itemgetter(2)))
 
     def on_entry_change(self) -> nu.Nu[Any]:
         """Told when it is attached, moved, reordered or detached. Hands on its id.
