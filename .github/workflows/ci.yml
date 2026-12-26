@@ -1,0 +1,57 @@
+# Lint and tests, against the `main` of nu, virtuals and invisibles. The dev
+# sources in pyproject.toml are the checkouts beside this one, so CI makes the
+# same layout.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uvx ruff check .
+      - run: uvx ruff format --check .
+
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.10", "3.12"]
+        tests: [tests/nucell, tests/nucell_std]
+    defaults:
+      run:
+        working-directory: nucell
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: nucell
+      - uses: actions/checkout@v4
+        with:
+          repository: nustackdev/nu
+          path: nu
+      - uses: actions/checkout@v4
+        with:
+          repository: nustackdev/virtuals
+          path: virtuals
+      - uses: actions/checkout@v4
+        with:
+          repository: nustackdev/invisibles
+          path: invisibles
+      - uses: astral-sh/setup-uv@v5
+      - run: uv sync --python ${{ matrix.python }}
+      - run: uv run --no-sync python -m pytest -q ${{ matrix.tests }}

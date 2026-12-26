@@ -11,9 +11,9 @@ license = "Apache-2.0"
 authors = [{ name = "Gor Arakelyan", email = "gorarkln@gmail.com" }]
 requires-python = ">=3.10"
 dependencies = [
-    "nucore>=0.10.0",
+    "nucore>=0.10.1",
     # The store. Which backend it has is up to the script.
-    "nustd[kv]>=0.10.0",
+    "nustd[kv]>=0.10.1",
 ]
 keywords = [
     "nu",
@@ -60,7 +60,7 @@ dev = [
     # Its tests and the examples need it. nucell itself does not know it.
     "nucell-std[all]",
     # Stores that tell other processes what changed.
-    "nustd[redis]>=0.10.0",
+    "nustd[redis]>=0.10.1",
     "ruff>=0.8.0",
     "pre-commit>=3.0.0",
     "pytest>=7.0.0",

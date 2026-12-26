@@ -2,13 +2,15 @@
 
 ## Packages shipped from this repo
 
-- **nucell** (the reflective system) — 0.1.0, not released yet
+- **nucell** (the reflective system) — 0.1.0
 - **nucell-std** (standard library) — 0.1.0, not released yet
 
 Below is the changelog for **nucell** and **nucell-std** - the full commit stream. Newest first.
 
-## 0.1.0
+## 0.1.0 - 2026-12-26
 
+- Release nucell 0.1.0, nucell-std 0.1.0
+- Every push is tested, and a tag publishes a package to PyPI
 - License it under Apache 2.0, as nu is
 - Reach a cell by its id or path only, so one that is gone reads as gone
 - nucell-std: run a cell when something in the system changes

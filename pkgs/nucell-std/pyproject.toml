@@ -6,19 +6,20 @@ build-backend = "hatchling.build"
 name = "nucell-std"
 version = "0.1.0"
 description = "Batteries for nucell: what cells keep, processes of their own, what they print. Imported as nucell_std."
+readme = "README.md"
 license = "Apache-2.0"
 authors = [{ name = "Gor Arakelyan", email = "gorarkln@gmail.com" }]
 requires-python = ">=3.10"
 dependencies = [
     "nucell>=0.1.0",
-    "nucore>=0.10.0",
-    "nustd[kv,mp]>=0.10.0",
+    "nucore>=0.10.1",
+    "nustd[kv,mp]>=0.10.1",
 ]
 
 # One extra per module that needs a backend of its own, named after it.
 [project.optional-dependencies]
 blob = [
-    "nustd[blob]>=0.10.0",
+    "nustd[blob]>=0.10.1",
 ]
 all = [
     "nucell-std[blob]",
