@@ -2,7 +2,7 @@
 
 A kind's verbs are plain classmethods, duck typed. A consumer checks the one
 it needs on the class, ``isinstance(File, SupportsRender)``, by name only,
-never by signature. The spec requires none of them.
+never by signature. None of them is required.
 
 - :class:`SupportsMatch`: ``match(item, **question)``, whether an item answers a question. :func:`~.search.search` needs it.
 - :class:`SupportsRender`: ``render(item)``, the item drawn in full.
@@ -59,7 +59,7 @@ class SupportsSearchForm(Protocol):
     """A kind with ``search_form() -> nu.Nu``: ui chains drawing the search filters, its values ``match``'s keywords.
 
     One input per keyword, named by it, typed as ``match`` takes it. Drawn
-    in a form, the form's values are what a search plane passes to
+    in a form, the form's values are what goes to
     :func:`~.search.search`, a filter left blank asking nothing.
     """
 
