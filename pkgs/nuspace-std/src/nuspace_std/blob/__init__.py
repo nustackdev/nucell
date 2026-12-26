@@ -1,0 +1,18 @@
+"""The blobs of a space: bytes too big or too opaque for a kv store, as an image or a video.
+
+Bind a ``nustd.blob`` backend under ``Blobs``, then use its terms in the program of
+a cell::
+
+    nustd.blob.files(Blobs, path)
+
+    nu.let(lambda id: picture.set_src(blobs.url(id)), id=Blobs.put(content, mime="image/png"))
+
+Whoever has a server serves them, with ``nustd.blob.http.serve_blobs``.
+
+- :mod:`.refs`: ``Blobs``, the store, and ``blobs``, where it is served.
+"""
+
+from .refs import Blobs, blobs
+
+
+__all__ = ["Blobs", "blobs"]
