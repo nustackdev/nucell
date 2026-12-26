@@ -68,7 +68,7 @@ def told(cells, ids):
             for what, watch in WATCHES.items():
                 for name, id in ids.items():
                     await cells.listen(
-                        watch(Cell(id)),
+                        watch(Cell.from_id(id)),
                         lambda got, at=f"{what} {name}": heard.append(f"{at} > {names.get(got)}"),
                     )
         heard[1:] = []
@@ -210,19 +210,19 @@ async def test_a_watch_opened_again_follows_the_path(cells, ids):
 @BOTH
 async def test_every_child_that_came_in_one_commit_is_told(cells, ids):
     heard = []
-    await cells.listen(Cell(ids["other"]).on_children_change(), heard.append)
+    await cells.listen(Cell.from_id(ids["other"]).on_children_change(), heard.append)
     many = nu.ForRangeDo(0, 200, lambda n: add(ids["other"], nu.Str("n") + nu.str(n)))
     await cells.run(kv.atomic(many))
     cells.settle()
-    assert set(heard) == set(await cells.run(Cell(ids["other"]).children().to_list()))
+    assert set(heard) == set(await cells.run(Cell.from_id(ids["other"]).children().to_list()))
     assert len(set(heard)) == 200
 
 
 @BOTH
 async def test_a_notice_comes_after_its_change_is_done(cells, ids):
-    ideas, seen = Cell(ids["ideas"]), []
+    ideas, seen = Cell.from_id(ids["ideas"]), []
     await cells.listen(
-        ideas.on_change(), lambda id: seen.append(cells.run_sync(Cell(id).attributes))
+        ideas.on_change(), lambda id: seen.append(cells.run_sync(Cell.from_id(id).attributes))
     )
     for n in range(10):
         await cells.run(set_attribute(ideas, "n", n))
@@ -236,9 +236,9 @@ async def test_a_notice_comes_after_its_change_is_done(cells, ids):
     [
         (Cell.from_path("/nope"), "at /nope: no nope in root"),
         (Cell.from_path("/team").at("a/b"), "at a/b: no a in "),
-        (Cell(ROOT).parent(), "at ..: no .. in root"),
+        (Cell.from_id(ROOT).parent(), "at ..: no .. in root"),
         (Cell.from_id("nope"), "nope"),
-        (Cell("nope"), "nope"),
+        (Cell.from_id("nope"), "nope"),
         (Cell.from_path(Cell.from_path("/nope").name), "at the path <NULL "),
     ],
 )

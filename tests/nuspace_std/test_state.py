@@ -63,7 +63,7 @@ async def test_it_stays_when_the_cell_is_detached_and_attached_elsewhere(runs):
 async def test_the_cell_may_come_from_a_ref(runs):
     a = runs.does("a", COUNT)
     found = state(Counter, Cell.from_path(Held.text)).value
-    each = nu.ForEachDo(Cell(ROOT).children(), lambda id: log(count_of(id)))
+    each = nu.ForEachDo(Cell.from_id(ROOT).children(), lambda id: log(count_of(id)))
     program = Held.text.set("/a") >> kv.atomic(found.set(5)) >> run(a) >> each
     assert await said(runs, program) == [6]
 

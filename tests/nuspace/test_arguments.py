@@ -34,7 +34,7 @@ CELL_FORMS = {
     "by id": lambda id, path: Cell.from_id(id),
     "by path": lambda id, path: Cell.from_path(path),
     "by steps": lambda id, path: Cell.from_id(ROOT).at(path[1:] or "."),
-    "by a term": lambda id, path: Cell(nu.Str(id) + ""),
+    "by a term": lambda id, path: Cell.from_id(nu.Str(id) + ""),
 }
 
 
@@ -80,16 +80,16 @@ async def test_cells_and_texts_can_be_terms(open_store, op, form):
 
 
 async def test_class_and_attributes_can_be_terms(space, helper):
-    cls = nu.List.of("web", nu.Str("a-") + Cell(helper).name)
-    attributes = nu.Dict.of(size=nu.Int(1) + 1, kind=Cell(helper).attributes["icon"])
+    cls = nu.List.of("web", nu.Str("a-") + Cell.from_id(helper).name)
+    attributes = nu.Dict.of(size=nu.Int(1) + 1, kind=Cell.from_id(helper).attributes["icon"])
     await space.run(edit(helper, cls=cls, attributes=attributes) >> add(ROOT, "x", cls=cls))
-    assert await space.run(Cell(helper).cls) == ["web", "a-helper"]
-    assert await space.run(Cell(helper).attributes) == {"size": 2, "kind": "bot"}
+    assert await space.run(Cell.from_id(helper).cls) == ["web", "a-helper"]
+    assert await space.run(Cell.from_id(helper).attributes) == {"size": 2, "kind": "bot"}
     assert await space.run(Cell.from_path("/x").cls) == ["web", "a-helper"]
 
 
 async def test_a_cell_can_take_over_what_another_has(space, ids, helper):
-    other = Cell(helper)
+    other = Cell.from_id(helper)
     await space.run(edit(helper, cls=["web"]))
     await space.run(edit(ids["team"], cls=other.cls, attributes=other.attributes))
     team = await space.run(kv.atomic(Space.nodes[ids["team"]]))
@@ -103,8 +103,8 @@ async def test_class_and_attributes_can_be_refs_into_a_store(space, ids, helper)
     change = edit(ids["team"], cls=Marks.cls, attributes=Space.nodes[helper].attributes)
     marked = kv.atomic(Marks.cls.set(["web", "a"])) >> change
     await space.run(nu.With(kv.memory_navigator(tags=(Marks,)), body=marked))
-    assert await space.run(Cell(ids["team"]).cls) == ["web", "a"]
-    assert await space.run(Cell(ids["team"]).attributes) == {"icon": "bot"}
+    assert await space.run(Cell.from_id(ids["team"]).cls) == ["web", "a"]
+    assert await space.run(Cell.from_id(ids["team"]).attributes) == {"icon": "bot"}
 
 
 async def test_a_stored_dict_is_read_before_anything_is_written(space, ids):
@@ -112,7 +112,7 @@ async def test_a_stored_dict_is_read_before_anything_is_written(space, ids):
     names = Space.indexes.by_name[ids["team"]].ids
     was = await space.run(kv.atomic(names))
     await space.run(edit(ids["ideas"], name="new", attributes=names))
-    assert await space.run(Cell(ids["ideas"]).attributes) == was
+    assert await space.run(Cell.from_id(ids["ideas"]).attributes) == was
 
 
 @pytest.mark.parametrize("first", [True, False])
@@ -150,7 +150,7 @@ async def test_a_cell_that_is_not_there_is_missing(space, ids, op):
         (None, "None"),
         (5, "5"),
         (Cell.from_id("nope"), "nope"),
-        (Cell("nope"), "nope"),
+        (Cell.from_id("nope"), "nope"),
         (Cell.from_path("/team/nope/deeper"), f"at /team/nope/deeper: no nope in {ids['team']}"),
         (Cell.from_id(ids["team"]).at("../nope"), r"at \.\./nope: no nope in root"),
         (Cell.from_id(ROOT).parent(), r"at \.\.: no \.\. in root"),
@@ -178,7 +178,7 @@ async def test_a_cell_that_is_not_there_is_missing(space, ids, op):
         ("spec", lambda cell: set_content(cell, NOTHING.spec, "1")),
         ("version", lambda cell: set_content(cell, "x.spec", NOTHING.version)),
         ("args", lambda cell: set_content(cell, "x.spec", "1", NOTHING.args)),
-        ("spec", lambda cell: add(ROOT, "x", spec=Cell(cell).spec, version="1")),
+        ("spec", lambda cell: add(ROOT, "x", spec=Cell.from_id(cell).spec, version="1")),
     ],
 )
 async def test_an_argument_that_reads_null_is_refused(space, helper, what, op):

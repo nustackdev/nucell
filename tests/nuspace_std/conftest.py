@@ -50,7 +50,7 @@ class Planes(Runs):
 
     def exits(self, cell):
         """How each run of ``cell`` ended, ``None`` for one that is going."""
-        return [self.cells.run_sync(Run(id).exit.fallback(None)) for id in self.ids(cell)]
+        return [self.cells.run_sync(Run.from_id(id).exit.fallback(None)) for id in self.ids(cell)]
 
     async def went(self, cell, *exits):
         """Wait until the runs of ``cell`` ended like this."""

@@ -44,7 +44,7 @@ def test_one_term_adds_all_three_and_changes_nothing_after(system):
     system.read(init_sys() >> init_sys())
     assert held() == before
     cells = [
-        (cell["name"], cell["cls"], system.read(Cell(id).spec))
+        (cell["name"], cell["cls"], system.read(Cell.from_id(id).spec))
         for id, cell in before[0].items()
         if id in before[1]
     ]

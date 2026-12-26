@@ -35,7 +35,7 @@ async def test_it_is_kept_by_run_while_that_goes_and_when_it_fails(runs):
         caught
         >> kv.atomic(printed(Held.id).append([0, "stdout", "more"]))
         >> lines(Held.id)
-        >> lines(Run(Held.id).children().first())
+        >> lines(Run.from_id(Held.id).children().first())
         >> run(quiet, into=Held.id)
         >> lines(Held.id)
     )

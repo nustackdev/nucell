@@ -12,6 +12,7 @@ separately here.
 
 ## Unreleased
 
+- Reach a cell by its id or path only, so one that is gone reads as gone
 - nuspace-std: run a cell when something in the space changes
 - nuspace-std: run a cell at times you set, or whenever the space opens
 - nuspace-std: say which cells should run, and they are started, retried and restarted

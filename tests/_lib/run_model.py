@@ -55,7 +55,7 @@ class Runs:
     async def run(self, cell: str) -> list:
         """Run ``cell`` to its end. Returns what was said meanwhile."""
         before = len(self.said)
-        await self.cells.run(run(Cell(cell)))
+        await self.cells.run(run(Cell.from_id(cell)))
         return self.said[before:]
 
     async def until(self, holds: Callable[[], object]) -> None:

@@ -51,7 +51,7 @@ def leave(cell: nu.Ref) -> nu.Nu:
 def _begin(cell: nu.Ref, turn: nu.Ref) -> nu.Nu:
     """Write down an attempt, unless this turn is over: a newer ask is for the next one."""
     held, last, number = ticket(cell), last_attempt(cell), _Try.number
-    asked, exit = _asked_since(cell), Run(last.run).exit.fallback("")
+    asked, exit = _asked_since(cell), Run.from_id(last.run).exit.fallback("")
     by_ask = nu.If(held.restarted > last.ask.fallback(0), "restarted", "asked")
     by_itself = nu.Switch(exit, {"failed": "failed before", "ok": "ended before"}, "cut off")
     attempt = nu.Dict.of(

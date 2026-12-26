@@ -102,7 +102,7 @@ def wake(cell: nu.StrArg, *, due: nu.FloatArg = math.inf, by: nu.StrArg = _ASKIN
         Missing, Refused: As :func:`start`.
     """
     # One whose Run isn't known yet is just beginning.
-    began = Run(last_attempt(_Args.cell).run).started_at.fallback(nustd.time.time())
+    began = Run.from_id(last_attempt(_Args.cell).run).started_at.fallback(nustd.time.time())
     enough = nu.And(is_running(_Args.cell), began >= _Args.due)
     written = nu.IfDo(nu.Not(nu.Or(_TICKET.stopped, enough)), _ASK >> _WANT)
     return _word(cell, by, written, due=due)

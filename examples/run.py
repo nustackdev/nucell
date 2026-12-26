@@ -25,7 +25,7 @@ from nuspace.store import ROOT, Space, init_space
 
 
 #: The cell whose program is running.
-me = Cell(Here.cell)
+me = Cell.from_id(Here.cell)
 
 
 # --- the Specs ---
@@ -35,7 +35,7 @@ def follow() -> nu.Nu:
     """Run the children of this cell, each until it ends or is no child any more."""
 
     def child(id: nu.Ref) -> nu.Nu:
-        name = Cell(id).name
+        name = Cell.from_id(id).name
         return nu.TryCatch(
             nu.print("  +", name, "starts") >> run(id),
             catch=lambda error: nu.print("  !", error),
@@ -89,7 +89,7 @@ args = {
 
 
 def main() -> None:
-    root, home = Cell(ROOT), Cell.from_path("/home")
+    root, home = Cell.from_id(ROOT), Cell.from_path("/home")
 
     def cell(name: str, spec: str, args: str = "") -> nu.Nu:
         return add(home, name, spec=f"living.{spec}", version="0.1.0", args=args)
@@ -102,7 +102,9 @@ def main() -> None:
         >> cell("maker", "maker", 'args = {"source": "../watcher"}')
         >> cell("broken", "clock", BROKEN)
         >> nu.Timeout(4.2, run(home), on_timeout=nu.print("time is up"))
-        >> nu.print("left in /home:", home.children().map(lambda id: Cell(id).name).to_list())
+        >> nu.print(
+            "left in /home:", home.children().map(lambda id: Cell.from_id(id).name).to_list()
+        )
     )
     asyncio.run(nu.arun(nu.With(kv.memory_navigator(tags=(Space,)), body=program)))
 

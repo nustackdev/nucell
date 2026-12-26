@@ -379,7 +379,7 @@ async def test_it_is_cancelled_with_its_caller_and_closes_what_it_opened(runs, n
 
 
 #: Waits until the root has the attribute ``go``.
-GO = nu.WaitUntil(Cell(ROOT).on_change(), Cell(ROOT).attributes.contains("go"))
+GO = nu.WaitUntil(Cell.from_id(ROOT).on_change(), Cell.from_id(ROOT).attributes.contains("go"))
 
 
 async def test_the_loser_of_a_race_is_ended(runs):
@@ -409,7 +409,7 @@ async def test_a_program_has_transactions_of_its_own(runs):
     def both(then):
         return kv.atomic(add(ROOT, "x") >> set_attribute(ROOT, "n", 1) >> then)
 
-    seen = nu.List.of(Cell.from_path("/x").exists(), Cell(ROOT).attributes)
+    seen = nu.List.of(Cell.from_path("/x").exists(), Cell.from_id(ROOT).attributes)
     with pytest.raises(RuntimeError, match="stop"):
         await runs.run(runs.does("a", both(nu.Raise("stop"))))
     assert await runs.cells.run(seen) == [False, {}]

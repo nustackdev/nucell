@@ -208,7 +208,7 @@ async def test_clear_erases_all_of_one_cell_and_nothing_else(ids, said):
 
 
 async def test_clear_takes_a_detached_cell_and_refuses_one_that_is_not_there(ids, said):
-    b = Cell(ids["b"])
+    b = Cell.from_id(ids["b"])
     count = state(Counter, b).value
     program = (
         kv.atomic(count.set(1))

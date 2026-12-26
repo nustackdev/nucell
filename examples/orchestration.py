@@ -99,7 +99,9 @@ events = (
 
 def runs(id: nu.Ref) -> nu.Nu:
     """How each run of a cell ended."""
-    return nu.print(Cell(id).path(), runs_of(id).map(lambda run: Run(run).exit).to_list())
+    return nu.print(
+        Cell.from_id(id).path(), runs_of(id).map(lambda run: Run.from_id(run).exit).to_list()
+    )
 
 
 program = (
@@ -108,7 +110,7 @@ program = (
     >> nu.Race(run(plane), events)
     >> nu.print("run the job")
     >> run(job)
-    >> nu.ForEachDo(Cell(ROOT).descendants().to_list(), runs)
+    >> nu.ForEachDo(Cell.from_id(ROOT).descendants().to_list(), runs)
 )
 
 if __name__ == "__main__":

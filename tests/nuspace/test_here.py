@@ -32,7 +32,7 @@ def as_helper(runs, ids):
     """Runs a term as the program of ``helper`` and returns what it says."""
 
     async def as_helper(term):
-        source = Cell(runs.does("source", term))
+        source = Cell.from_id(runs.does("source", term))
         held = {"spec": source.spec, "version": source.version, "args": source.args}
         await runs.cells.run(set_content(ids["helper"], **held) >> detach(source))
         return await runs.run(ids["helper"])
@@ -103,7 +103,7 @@ async def test_a_program_changes_and_runs_what_is_around_it(runs, ids, as_helper
     program = (
         kv.atomic(add(PARENT, "new") >> edit(IDEAS, name="plans"))
         >> run(ME.at("child"))
-        >> log(PARENT.children().map(lambda id: Cell(id).name).to_list(), ME.attributes)
+        >> log(PARENT.children().map(lambda id: Cell.from_id(id).name).to_list(), ME.attributes)
     )
     assert await as_helper(program) == [["plans", "helper", "new"], {"from": "child"}]
 

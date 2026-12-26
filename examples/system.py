@@ -117,8 +117,8 @@ def told(cell: Cell) -> nu.Nu:
 
     def line(attempt: nu.Ref) -> nu.Nu:
         # Who asked is a cell by its id, or what was given as ``by``.
-        by = Cell(attempt["by"]).path().fallback(attempt["by"])
-        ended = Run(attempt["run"]).exit
+        by = Cell.from_id(attempt["by"]).path().fallback(attempt["by"])
+        ended = Run.from_id(attempt["run"]).exit
         row = nu.Dict.of(why=attempt["why"], by=by, tries=attempt["tries"], ended=ended)
         return nu.print(nu.Str("  {why:<14} {by:<20} {tries:<4} {ended}").format_map(row))
 

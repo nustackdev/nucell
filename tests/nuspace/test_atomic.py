@@ -175,7 +175,7 @@ async def test_nested_lets_do_not_mix_up_the_arguments_of_ops(space):
     """Every op holds its arguments under the same names, so one inside another must not see them."""
 
     def twice(cell, parent):
-        return add(parent, "x", attributes=nu.Dict.of(at=Cell(cell).name)) >> detach(cell)
+        return add(parent, "x", attributes=nu.Dict.of(at=Cell.from_id(cell).name)) >> detach(cell)
 
     await space.run(nu.let(twice, cell=IDEAS, parent=HELPER))
     assert await space.tree() == {"team": {"helper": {"x": {}}}}

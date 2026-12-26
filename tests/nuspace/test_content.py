@@ -16,7 +16,7 @@ CONTENT = {"spec": "x.agentic.simple", "version": "0.1.0", "args": "{'n': 1}"}
 
 async def content(space, cell):
     """What ``cell`` says it holds."""
-    cell = Cell(cell)
+    cell = Cell.from_id(cell)
     values = nu.Tuple.of(*(v.fallback(None) for v in (cell.spec, cell.version, cell.args)))
     return await space.run(values)
 

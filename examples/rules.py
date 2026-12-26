@@ -17,7 +17,7 @@ from nuspace.spec import Spec
 from nuspace.store import ROOT, Space, init_space
 
 
-home, me = Cell.from_path("/home"), Cell(Here.cell)
+home, me = Cell.from_path("/home"), Cell.from_id(Here.cell)
 
 
 # --- two transforms: a program in, a program out ---

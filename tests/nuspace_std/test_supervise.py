@@ -45,7 +45,7 @@ async def test_all_children_run_at_once_as_children_of_its_run(planes, plane):
         for kid in kids:
             await planes.went(kid, None)
         (parent,) = planes.ids(plane)
-        began = planes.cells.run_sync(Run(parent).children().to_list())
+        began = planes.cells.run_sync(Run.from_id(parent).children().to_list())
         assert sorted(began) == sorted(id for kid in kids for id in planes.ids(kid))
         assert not planes.ids(below)
         task.cancel()
@@ -162,6 +162,14 @@ async def test_only_the_cells_given_run(planes):
         assert not planes.ids(a)
 
 
+async def test_an_id_that_is_no_cell_is_left_out(planes):
+    elsewhere = planes.does("elsewhere", STAYS)
+    plane = planes.does("plane", supervise(cells=["nope", elsewhere]))
+    with planes.meanwhile(run(plane)):
+        await planes.went(elsewhere, None)
+        assert planes.exits(plane) == [None]
+
+
 async def test_one_given_by_its_path_ends_when_it_is_detached_and_no_other_does(planes):
     paths = nu.List.of(Cell.from_path("/plane/a"), Cell.from_path("/plane/b"))
     plane = planes.does("plane", supervise(cells=paths))
@@ -177,7 +185,7 @@ async def test_one_given_by_its_path_ends_when_it_is_detached_and_no_other_does(
 
 
 async def test_cells_that_are_read_from_the_children_follow_them(planes):
-    plane = planes.does("plane", supervise(cells=Cell(Here.cell).select("> .web")))
+    plane = planes.does("plane", supervise(cells=Cell.from_id(Here.cell).select("> .web")))
     a = planes.does("a", STAYS, plane)
     with planes.meanwhile(run(plane)):
         b = planes.cells.made(add, plane, "b", cls=["web"], spec="running.say", version="0.1.0")

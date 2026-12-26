@@ -13,7 +13,9 @@ from nuspace.store import ROOT, Space
 
 async def names(space, cell):
     """The names of the children of ``cell``, in order."""
-    return await space.run(Cell(cell).children().map(lambda id: Cell(id).name).to_list())
+    return await space.run(
+        Cell.from_id(cell).children().map(lambda id: Cell.from_id(id).name).to_list()
+    )
 
 
 async def test_make_gives_a_detached_cell_with_nothing_on_it(space, ids):
@@ -131,4 +133,4 @@ async def test_into_can_be_a_place_in_the_space(space, ids):
     team = ids["team"]
     await space.run(add(ROOT, "new", into=Space.nodes[team].attributes["made"]))
     new = await space.run(Cell.from_path("/new"))
-    assert await space.run(Cell(team).attributes) == {"made": new}
+    assert await space.run(Cell.from_id(team).attributes) == {"made": new}

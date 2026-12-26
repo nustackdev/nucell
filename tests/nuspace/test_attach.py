@@ -234,5 +234,5 @@ async def test_a_detached_cell_that_lost_its_name_needs_one_to_come_back(space, 
     team = ids["team"]
     await space.run(detach(team) >> edit(team, name=None))
     await space.refused(attach(team, ROOT), Refused, f"^cell {team} has no name$")
-    assert await space.run(Cell(team).children().count()) == 2
+    assert await space.run(Cell.from_id(team).children().count()) == 2
     assert await space.run(kv.atomic(Space.nodes[team].name.exists())) is False

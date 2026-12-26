@@ -17,7 +17,7 @@ from nuspace.store import ROOT, Space, init_space
 from nuspace_std.state import State, state
 
 
-alice, bob, me = Cell.from_path("/alice"), Cell.from_path("/bob"), Cell(Here.cell)
+alice, bob, me = Cell.from_path("/alice"), Cell.from_path("/bob"), Cell.from_id(Here.cell)
 
 
 class Counter(nu.Shape):

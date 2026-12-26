@@ -64,12 +64,12 @@ def _ids(rows: nu.Ref, key: nu.StrArg) -> nu.Iterator:
 class Run(Surface, Form[str]):
     """One run, or none. Yields its id, or NULL.
 
-    ``Run(id)`` trusts its id, :meth:`from_id` looks. As with a
-    :class:`~nuspace.cell.Cell`, what it has is a property, what has to be
-    looked for is a method, and all of it reads NULL or is empty when there is
-    no run. Streams yield ids::
+    Make one with :meth:`from_id`. As with a :class:`~nuspace.cell.Cell`, what
+    it has is a property, what has to be looked for is a method, and all of it
+    reads NULL or is empty when there is no run. Streams yield ids::
 
-        nu.ForEachDo(Run(id).children(), lambda id: nu.print(Run(id).cell.name, Run(id).exit))
+        it = Run.from_id(id)
+        nu.ForEachDo(it.children(), lambda id: nu.print(Run.from_id(id).exit))
 
     A run that is going has no ``ended_at`` and no ``exit``. Neither has one
     whose process died.

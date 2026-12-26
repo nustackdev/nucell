@@ -239,7 +239,7 @@ async def test_an_end_that_is_written_already_is_left(runs, written):
 
 
 async def test_the_content_is_the_one_at_the_start(runs, written):
-    change = set_content(Cell(Here.cell), **content("say"))
+    change = set_content(Cell.from_id(Here.cell), **content("say"))
     cell = runs.does("a", change)
     await runs.run(cell)
     await runs.run(cell)
@@ -260,13 +260,13 @@ async def test_a_run_is_the_child_of_the_one_that_started_it(runs, written):
     assert {record["parent"] for record in (one, failed, two)} == {mid["id"]}
     assert runs.said == [one["id"], two["id"], alone["id"]]
     assert [failed["exit"], mid["exit"], outer["exit"]] == ["failed", "ok", "ok"]
-    children = await runs.cells.run(Run(mid["id"]).children().to_list())
+    children = await runs.cells.run(Run.from_id(mid["id"]).children().to_list())
     assert children == [one["id"], failed["id"], two["id"]]
 
 
 @pytest.mark.parametrize("sync", [False, True], ids=["async", "sync"])
 async def test_a_cell_that_runs_itself_is_a_line_of_runs(runs, written, sync):
-    again = nu.IfDo(Held.log.len() < 10, run(Cell(Here.cell)))
+    again = nu.IfDo(Held.log.len() < 10, run(Cell.from_id(Here.cell)))
     cell = runs.does("a", log(Here.run) >> again)
     if sync:
         await asyncio.to_thread(runs.cells.run_sync, run(cell))
@@ -301,7 +301,7 @@ async def test_a_run_in_another_space_is_a_root_run_there(runs, written):
         kv.memory_navigator(tags=(Space,)),
         body=init_space()
         >> nu.TryCatch(run(ROOT), catch=nu.Noop())
-        >> log(Run(runs_of(ROOT).first()).parent()),
+        >> log(Run.from_id(runs_of(ROOT).first()).parent()),
     )
     await runs.run(runs.does("a", there))
     assert runs.said == [None]
@@ -317,7 +317,7 @@ async def test_into_has_the_id_before_the_program_is_built(runs):
     class Mine(nu.Shape):
         run = nu.StrRef.slot()
 
-    told = nu.TryCatch(run(ROOT, into=Mine.run), catch=log(Mine.run, Run(Mine.run).exit))
+    told = nu.TryCatch(run(ROOT, into=Mine.run), catch=log(Mine.run, Run.from_id(Mine.run).exit))
     await runs.cells.run(nu.let(Mine, told, run=""))
     id, exit = runs.said
     assert (exit, await runs.cells.run(runs_of(ROOT).to_list())) == ("failed", [id])
@@ -333,7 +333,7 @@ async def test_a_run_is_watched_while_it_goes(runs):
     class Mine(nu.Shape):
         run = nu.StrRef.slot()
 
-    mine = Run(Mine.run)
+    mine = Run.from_id(Mine.run)
     cell = runs.does("a", log("in") >> nu.Delay(0.05))
     ended = nu.WaitUntil(mine.on_change(), mine.exit.is_null().not_())
     watch = nu.WhileDo(Mine.run == "", nu.Delay(0.002)) >> log(mine.exit) >> ended >> log(mine.exit)
@@ -348,7 +348,7 @@ async def test_a_run_is_watched_while_it_goes(runs):
 async def test_add_and_end_write_a_run_by_hand(runs, written):
     cell, made = runs.cell("a", "say"), runs.cells.made
     outer = made(add, cell)
-    inner = made(add, cell, parent=Run(outer))
+    inner = made(add, cell, parent=Run.from_id(outer))
     empty = made(add, ROOT, parent=nu.Literal(None))
     await runs.cells.run(end(inner, "failed", error="why") >> end(outer, "ok"))
     first, second, third = await written()
@@ -394,7 +394,7 @@ async def test_a_run_reads_what_is_stored(runs):
         *(id, cell, "a", "running.say", "0.1.0", "args = {}", "failed", "why")
     ]
     assert await runs.cells.run(it.started_at <= it.ended_at)
-    around = nu.List.of(it.children().to_list(), Run(child).parent(), it.exists())
+    around = nu.List.of(it.children().to_list(), Run.from_id(child).parent(), it.exists())
     assert await runs.cells.run(around) == [[child], id, True]
 
 
@@ -420,7 +420,7 @@ async def test_the_runs_of_a_cell_are_in_order(runs):
 async def test_a_watch_hears_the_end_of_its_run_only(runs):
     one, other = (runs.cells.made(add, ROOT) for _ in range(2))
     heard = []
-    await runs.cells.listen(Run(one).on_change(), heard.append)
+    await runs.cells.listen(Run.from_id(one).on_change(), heard.append)
     await runs.cells.run(end(other, "ok") >> add(ROOT, parent=one))
     runs.cells.settle()
     assert heard == []
@@ -441,7 +441,7 @@ async def test_runs_are_written_on_any_store(open_store, kind, sync):
         with pytest.raises(Unbuildable):
             await space.run(run(ROOT))
         for cell, exit in (Cell.from_path("/a"), "ok"), (ROOT, "failed"):
-            assert await space.run(Run(runs_of(cell).first()).exit) == exit
+            assert await space.run(Run.from_id(runs_of(cell).first()).exit) == exit
 
 
 async def test_two_that_hold_one_store_run_side_by_side(open_store):
@@ -451,7 +451,7 @@ async def test_two_that_hold_one_store_run_side_by_side(open_store):
         await one.run(init_space() >> cell_add(ROOT, "a", **content("kinds")))
         ten = nu.ParallelAsync(*[run(a)] * 10)
         await asyncio.gather(one.run(ten), other.run(ten))
-        exits = runs_of(a).map(lambda id: Run(id).exit).to_list()
+        exits = runs_of(a).map(lambda id: Run.from_id(id).exit).to_list()
         assert await one.run(exits) == ["ok"] * 20
 
 

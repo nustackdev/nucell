@@ -67,7 +67,7 @@ def test_the_cells_are_added_once_and_are_a_spec(planes):
     first = planes.cells.run_sync(CTL)
     planes.cells.run_sync(init_ctl())
     assert planes.cells.run_sync(CTL) == first
-    assert planes.cells.run_sync(Cell(ROOT).descendants().count()) == 2
+    assert planes.cells.run_sync(Cell.from_id(ROOT).descendants().count()) == 2
     assert planes.cells.run_sync(kv.atomic(Space.content[first].spec)) == "nuspace_std.sys.ctl"
     assert find_spec("nuspace_std.sys.ctl").body is ctl
 
@@ -354,7 +354,7 @@ async def test_an_attempt_points_to_its_run_while_that_goes(space):
         assert space.read(attempts(a)) == [
             {"run": id, "ask": 1, "why": "asked", "by": "gor", "tries": 1}
         ]
-        assert space.read(Run(id).parent()) == space.planes.ids(space.read(CTL))[0]
+        assert space.read(Run.from_id(id).parent()) == space.planes.ids(space.read(CTL))[0]
         assert space.status(a) == "running"
 
 

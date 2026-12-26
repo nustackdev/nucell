@@ -19,7 +19,7 @@ from nuspace.spec import Spec
 from nuspace.store import ROOT, Space, init_space
 
 
-me = Cell(Here.cell)
+me = Cell.from_id(Here.cell)
 
 
 def light(after: nu.StrArg | None = None) -> nu.Nu:
@@ -40,7 +40,7 @@ def cell(n: int) -> nu.Nu:
 
 
 def main(count: int) -> None:
-    root, began = Cell(ROOT), time.perf_counter()
+    root, began = Cell.from_id(ROOT), time.perf_counter()
 
     def said(text: str) -> nu.Nu:
         clock = nu.host(lambda: f"{time.perf_counter() - began:5.2f}s", name="Clock")

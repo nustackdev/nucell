@@ -33,16 +33,16 @@ class _Asked(nu.Shape):
 
 def ask_about(child: nu.StrArg, by: nu.StrArg) -> nu.Ref:
     """What is asked last of the run ``by`` about ``child``, which it runs."""
-    return state(_Asked, Run(by).cell).run_asks[child].by_run[by]
+    return state(_Asked, Run.from_id(by).cell).run_asks[child].by_run[by]
 
 
 def _ask(run: nu.StrArg, what: str) -> nu.Nu:
-    by = Run(run).parent()
+    by = Run.from_id(run).parent()
     begun = nu.Ensure(
         by.exists(), "no run that a cell began: ", nu.Fallback(run, "none"), exc_cls=Missing
     )
     ask = nu.Tuple.of(what, nustd.time.time())
-    return begun >> kv.atomic(ask_about(Run(run).cell, by).set(ask))
+    return begun >> kv.atomic(ask_about(Run.from_id(run).cell, by).set(ask))
 
 
 def stop(run: nu.StrArg) -> nu.Nu:

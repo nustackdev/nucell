@@ -13,7 +13,7 @@ class Here(nu.Shape):
 
     ::
 
-        me = Cell(Here.cell)
+        me = Cell.from_id(Here.cell)
         me.at("../ideas")
 
     In a cell that is run by another, it is the inner one. Outside a run

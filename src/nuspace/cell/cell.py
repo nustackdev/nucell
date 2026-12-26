@@ -44,9 +44,7 @@ class Cell(Surface, Form[str]):
     """One cell, or none. Yields its id, or NULL.
 
     Make one with :meth:`from_path` or :meth:`from_id`, or from another with
-    :meth:`at` and :meth:`parent`. ``Cell(id)`` works too but trusts its id:
-    it takes any for a cell that is there, where ``from_id`` looks. Use it on
-    ids the space just gave out, as a stream does.
+    :meth:`at` and :meth:`parent`.
 
     What a cell has is a property: ``id``, ``name``, ``cls``, ``attributes``,
     and of its content ``spec``, ``version``, ``args``.
@@ -62,8 +60,8 @@ class Cell(Surface, Form[str]):
     like a cell that is not there. A change or a watch raises
     :class:`~nuspace.errors.Missing`, saying where it looked.
 
-    **Streams** yield ids. ``Cell(id)`` makes a cell of one:
-    ``cell.children().map(lambda id: Cell(id).name)``. A stream reads as it is
+    **Streams** yield ids:
+    ``cell.children().map(lambda id: Cell.from_id(id).name)``. A stream reads as it is
     pulled and keeps one snapshot open until it is drained, so all of it is
     one state of the space:
 

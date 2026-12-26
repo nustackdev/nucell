@@ -99,7 +99,7 @@ async def test_a_store_of_another_format_is_refused_and_left_alone(open_store, o
 
 
 async def test_a_program_that_is_not_given_the_space_can_not_reach_it():
-    for term in (init_space(), Cell(ROOT).name, add(ROOT, "x")):
+    for term in (init_space(), Cell.from_id(ROOT).name, add(ROOT, "x")):
         with pytest.raises(LookupError, match="Space"):
             await nu.arun(term, nu.Context())
 

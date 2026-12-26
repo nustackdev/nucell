@@ -52,12 +52,14 @@ def run_all(
     """
 
     def one(child: nu.Ref) -> nu.Nu:
-        failed = _All.failed.append(Cell(child).path().fallback(child))
+        failed = _All.failed.append(Cell.from_id(child).path().fallback(child))
         over = nu.raise_(_Over, "over")
         held = arm(child, kept={"again": again, **kept}, failed=failed, over=over)
         return nu.TryCatch(held, errors=_Over, catch=nu.Noop())
 
-    children = Cell(Here.cell).children().filter(lambda id: Cell(id).spec.is_null().not_())
+    children = (
+        Cell.from_id(Here.cell).children().filter(lambda id: Cell.from_id(id).spec.is_null().not_())
+    )
     listed = children if cells is UNSET else cells
     told = nu.Reject(_All.failed.len() > 0, "failed: ", nu.Str(", ").join(_All.failed))
     each = nu.ForEachParAsync(listed, one)

@@ -17,7 +17,7 @@ __all__ = ["supervise"]
 
 def _content(child: nu.Ref) -> nu.Nu:
     """What a run of ``child`` is made from, ``None`` while it has no content."""
-    cell = Cell(child)
+    cell = Cell.from_id(child)
     held = nu.Tuple.of(cell.spec, cell.version, cell.args)
     return kv.atomic(nu.If(cell.spec.is_null(), None, held))
 
@@ -61,12 +61,16 @@ def supervise(
     Raises:
         ValueError: ``again`` is none of the three.
     """
-    here = Cell(Here.cell)
+    here = Cell.from_id(Here.cell)
 
     def one(child: nu.Ref) -> nu.Nu:
         held = arm(child, kept={"again": again, **kept}, failed=nu.Noop(), over=nu.Noop())
-        return nu.ReconcileLatest(_content(child), Cell(child).on_content_change(), held)
+        return nu.ReconcileLatest(_content(child), Cell.from_id(child).on_content_change(), held)
 
-    listed = here.children() if cells is UNSET else nu.Filter(cells, lambda id: Cell(id).exists())
+    listed = (
+        here.children()
+        if cells is UNSET
+        else nu.Filter(cells, lambda id: Cell.from_id(id).exists())
+    )
     moved = here.on_children_change() if change is UNSET else change
     return ensure_again(again) >> nu.ReconcileLatestEach(listed, moved, one)

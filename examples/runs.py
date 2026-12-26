@@ -16,7 +16,7 @@ from nuspace.spec import Spec
 from nuspace.store import Space, init_space
 
 
-root, report, me = Cell.from_path("/"), Cell.from_path("/report"), Cell(Here.cell)
+root, report, me = Cell.from_path("/"), Cell.from_path("/report"), Cell.from_id(Here.cell)
 
 
 # --- the Specs ---
@@ -44,13 +44,13 @@ SPECS = tuple(Spec(body.__name__, "0.1.0", body) for body in (everything, fetch,
 
 def line(id: nu.Ref, indent: str = "") -> nu.Nu:
     """One run: its cell, how it ended and why."""
-    it = Run(id)
+    it = Run.from_id(id)
     return nu.print(indent + it.cell.name, it.exit, it.error.fallback(""))
 
 
 def with_children(id: nu.Ref) -> nu.Nu:
     """One run, and below it the ones its program started."""
-    children = Run(id).children().to_list()
+    children = Run.from_id(id).children().to_list()
     return line(id) >> nu.ForEachDo(children, lambda child: line(child, indent="    "))
 
 

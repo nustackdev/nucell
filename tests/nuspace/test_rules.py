@@ -72,7 +72,7 @@ def computed(selector, transform):
 async def test_a_rule_is_for_the_cells_its_selector_matches(runs, card, selector, matches):
     await runs.cells.run(rules({selector: says("a")}, body=run(card)))
     assert runs.said == (["a", "hi", "/a"] if matches else ["hi"])
-    assert await runs.cells.run(Cell(card).matches(selector)) == matches
+    assert await runs.cells.run(Cell.from_id(card).matches(selector)) == matches
 
 
 class _Held(nu.Shape):
@@ -234,7 +234,7 @@ async def test_a_transform_can_catch_the_error_of_the_program(runs):
     await runs.cells.run(caught)
     assert runs.said == ["caught"]
     (id,) = await runs.cells.run(runs_of(cell).to_list())
-    assert await runs.cells.run(Run(id).exit) == "ok"
+    assert await runs.cells.run(Run.from_id(id).exit) == "ok"
 
 
 async def test_a_transform_runs_a_cell_without_the_rules(runs, card):
@@ -295,7 +295,7 @@ async def test_a_transform_that_gives_no_program_is_unbuildable(
     assert reason in message
     assert isinstance(raised.value.__cause__, cause)
     (id,) = await runs.cells.run(runs_of(card).to_list())
-    exit, error = await runs.cells.run(nu.Tuple.of(Run(id).exit, Run(id).error))
+    exit, error = await runs.cells.run(nu.Tuple.of(Run.from_id(id).exit, Run.from_id(id).error))
     assert exit == "failed"
     assert reason in error
     assert runs.said == []
@@ -322,7 +322,7 @@ async def test_a_transform_that_fails_while_it_runs_fails_the_run(runs, card):
     with pytest.raises(ZeroDivisionError):
         await runs.cells.run(rules({"*": fails}, body=run(card)))
     (id,) = await runs.cells.run(runs_of(card).to_list())
-    exit, error = await runs.cells.run(nu.Tuple.of(Run(id).exit, Run(id).error))
+    exit, error = await runs.cells.run(nu.Tuple.of(Run.from_id(id).exit, Run.from_id(id).error))
     assert (exit, error) == ("failed", "ZeroDivisionError: division by zero")
     assert runs.said == ["hi"]
 
@@ -361,7 +361,7 @@ async def test_a_transform_that_waits_is_cancelled_with_the_run(runs, card):
         await asyncio.wait([task])
     assert runs.said == ["hi", "out"]
     (id,) = await runs.cells.run(runs_of(card).to_list())
-    assert await runs.cells.run(Run(id).exit) == "cancelled"
+    assert await runs.cells.run(Run.from_id(id).exit) == "cancelled"
 
 
 async def test_a_program_built_in_a_brace_is_wrapped_here(runs):
@@ -380,7 +380,7 @@ async def test_a_program_built_in_a_brace_is_wrapped_here(runs):
 
 
 async def test_rules_read_when_they_open_reach_the_next_run(runs, card):
-    given = computed(nu.Str(Cell(ROOT).attributes["on"]), says("a"))
+    given = computed(nu.Str(Cell.from_id(ROOT).attributes["on"]), says("a"))
     looped = nu.ForEachDo(
         [".wide", ".nope"],
         lambda on: set_attribute(ROOT, "on", on) >> rules(given, body=run(card)),

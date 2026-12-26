@@ -61,7 +61,7 @@ def found(title: str, **question: nu.StrArg | nu.IntArg) -> nu.Nu:
     page = nu.Dict(kv.atomic(search(Note, **question)))
 
     def line(hit: nu.Ref) -> nu.Nu:
-        cell = Cell(hit["cell"])
+        cell = Cell.from_id(hit["cell"])
         note = item(Note, hit["key"], cell)
         return nu.print("  ", cell.name, hit["key"], "-", kv.atomic(note.text))
 

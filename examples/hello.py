@@ -13,7 +13,7 @@ from nuspace.spec import Spec
 from nuspace.store import ROOT, Space, init_space
 
 
-me = Cell(Here.cell)
+me = Cell.from_id(Here.cell)
 
 
 # Two Specs: functions that give a program.

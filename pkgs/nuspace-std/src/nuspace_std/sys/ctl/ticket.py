@@ -45,7 +45,7 @@ def attempts(cell: nu.StrArg) -> nu.List:
 def is_running(cell: nu.StrArg) -> nu.Bool:
     """Whether the last attempt at ``cell`` has begun and not ended."""
     last = last_attempt(cell)
-    over = nu.Or(last.error.exists(), Run(last.run).exit.is_null().not_())
+    over = nu.Or(last.error.exists(), Run.from_id(last.run).exit.is_null().not_())
     return nu.Bool(kv.atomic(nu.And(last.exists(), nu.Not(over))))
 
 

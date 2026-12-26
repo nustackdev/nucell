@@ -22,7 +22,7 @@ FAILS = nu.raise_(KeyError, "x")
 #: Whether ``/go`` is there.
 GO = Cell.from_path("/go").exists()
 #: Waits until it is.
-WAITS = nu.WaitUntil(Cell(ROOT).on_children_change(), GO)
+WAITS = nu.WaitUntil(Cell.from_id(ROOT).on_children_change(), GO)
 
 
 async def test_each_runs_once_side_by_side_and_it_ends_when_all_have(planes):

@@ -16,7 +16,7 @@ __all__ = ["GIVEN", "ME", "SPECS", "log"]
 
 
 #: The cell whose program is running.
-ME = Cell(Here.cell)
+ME = Cell.from_id(Here.cell)
 
 
 #: The programs of ``given``, by key.

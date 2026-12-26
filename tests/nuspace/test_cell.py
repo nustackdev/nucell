@@ -138,8 +138,8 @@ async def test_what_a_cell_has_and_where_it_leads(cells, ids, name):
 async def test_every_way_to_give_a_cell_reads_the_same(cells, ids, name):
     id, path = ids[name], WORLD[name]["path"]
     await cells.run(Held.id.set(id))
-    ways = [Cell(id), Cell.from_id(nu.Str(id) + ""), Cell.from_id(Cell.from_id(id))]
-    ways += [Cell.from_id(Held.id), Cell(Held.id), Cell.from_id(id).at(".")]
+    ways = [Cell.from_id(id), Cell.from_id(nu.Str(id) + ""), Cell.from_id(Cell.from_id(id))]
+    ways += [Cell.from_id(Held.id), Cell.from_id(id).at(".")]
     if path:
         ways += [
             Cell.from_path(path),
@@ -152,11 +152,10 @@ async def test_every_way_to_give_a_cell_reads_the_same(cells, ids, name):
         assert await look(cells, cell, ids) == WORLD[name]
 
 
-async def test_an_id_given_to_cell_is_trusted_and_from_id_looks(cells):
-    assert await cells.run(Cell("nope").exists())
+async def test_an_id_that_is_no_cell_does_not_exist(cells):
     assert not await cells.run(Cell.from_id("nope").exists())
     with pytest.raises(Missing, match=r"^no cell nope$"):
-        await cells.run(detach(Cell("nope")))
+        await cells.run(detach(Cell.from_id("nope")))
 
 
 @BOTH
@@ -254,7 +253,7 @@ async def test_a_path_follows_the_place_and_an_id_the_cell(cells, ids):
 
 async def test_a_term_is_read_when_the_cell_is_used(cells, ids):
     by_path, by_id = Cell.from_path(Held.text), Cell.from_id(Held.text)
-    below, chosen = Cell(ROOT).at(Held.text), Cell(ROOT).select(Held.text).to_list()
+    below, chosen = Cell.from_id(ROOT).at(Held.text), Cell.from_id(ROOT).select(Held.text).to_list()
     for name in ("team", "status"):
         await cells.run(Held.text.set(f"/{name}"))
         assert await cells.run(by_path.name) == name
@@ -267,9 +266,9 @@ async def test_a_term_is_read_when_the_cell_is_used(cells, ids):
 
 TAKES_TEXT = {
     "from_path": lambda text: Cell.from_path(text),
-    "at": lambda text: Cell(ROOT).at(text),
-    "select": lambda text: Cell(ROOT).select(text).to_list(),
-    "matches": lambda text: Cell(ROOT).matches(text),
+    "at": lambda text: Cell.from_id(ROOT).at(text),
+    "select": lambda text: Cell.from_id(ROOT).select(text).to_list(),
+    "matches": lambda text: Cell.from_id(ROOT).matches(text),
 }
 
 
@@ -340,13 +339,13 @@ async def test_what_it_has_can_be_worked_with_as_what_it_is(cells, ids):
     assert await cells.run(helper.cls.contains("web"))
     assert await cells.run(helper.attributes.get_item("n") + 1) == 4
     assert await cells.run(helper.path().split("/")) == ["", "team", "helper"]
-    names = Cell(ROOT).children().map(lambda id: Cell(id).name).to_list()
+    names = Cell.from_id(ROOT).children().map(lambda id: Cell.from_id(id).name).to_list()
     assert await cells.run(names) == ["team", "status"]
 
 
 async def test_a_moved_cell_takes_its_new_place_in_tree_order(cells, ids):
     await cells.run(attach(ids["helper"], ids["team"], first=True) >> attach(ids["team"], ROOT))
-    root = await look(cells, Cell(ROOT), ids)
+    root = await look(cells, Cell.from_id(ROOT), ids)
     assert root["children"] == ["status", "team"]
     assert root["descendants"] == ["status", "team", "helper", "ideas"]
 
@@ -358,9 +357,9 @@ NOWHERE = [
     (lambda ids: Cell.from_path("/nope"), "at /nope: no nope in root"),
     (lambda ids: Cell.from_path("/team/a/b"), "at /team/a/b: no a in {team}"),
     (lambda ids: Cell.from_path("/team/../.."), "at /team/../..: no .. in root"),
-    (lambda ids: Cell(ROOT).parent(), "at ..: no .. in root"),
-    (lambda ids: Cell(ids["old"]).parent(), "at ..: no .. in {old}"),
-    (lambda ids: Cell(ids["old"]).at("draft/x"), "at draft/x: no x in {draft}"),
+    (lambda ids: Cell.from_id(ROOT).parent(), "at ..: no .. in root"),
+    (lambda ids: Cell.from_id(ids["old"]).parent(), "at ..: no .. in {old}"),
+    (lambda ids: Cell.from_id(ids["old"]).at("draft/x"), "at draft/x: no x in {draft}"),
     (lambda ids: Cell.from_path("/status").at("../zip"), "at ../zip: no zip in root"),
     (lambda ids: Cell.from_id("nope"), "nope"),
     # the first place where it got lost
@@ -368,10 +367,13 @@ NOWHERE = [
     (lambda ids: Cell.from_path("/a/b").at("../c"), "at /a/b: no a in root"),
     (lambda ids: Cell.from_id(Cell.from_path("/nope")), "at /nope: no nope in root"),
     # a path or an id that reads NULL
-    (lambda ids: Cell.from_path(Cell(ids["old"]).path()), "at the path <NULL {old}, which is de"),
+    (
+        lambda ids: Cell.from_path(Cell.from_id(ids["old"]).path()),
+        "at the path <NULL {old}, which is de",
+    ),
     (lambda ids: Cell.from_path(Cell.from_id("nope").name), "at the path <NULL "),
-    (lambda ids: Cell(ROOT).at(Cell(ids["loose"]).name), "at the path <NULL "),
-    (lambda ids: Cell.from_id(Cell(ids["loose"]).name), ""),
+    (lambda ids: Cell.from_id(ROOT).at(Cell.from_id(ids["loose"]).name), "at the path <NULL "),
+    (lambda ids: Cell.from_id(Cell.from_id(ids["loose"]).name), ""),
 ]
 
 
@@ -390,9 +392,9 @@ async def test_no_cell_reads_empty_and_a_change_says_where_it_looked(cells, ids,
 
 
 async def test_a_selector_that_reads_null_finds_nothing(cells, ids):
-    for text in (Cell(ids["loose"]).name, Cell.from_id("nope").path()):
-        assert await cells.run(Cell(ROOT).select(text).to_list()) == []
-        assert await cells.run(Cell(ROOT).matches(text)) is False
+    for text in (Cell.from_id(ids["loose"]).name, Cell.from_id("nope").path()):
+        assert await cells.run(Cell.from_id(ROOT).select(text).to_list()) == []
+        assert await cells.run(Cell.from_id(ROOT).matches(text)) is False
 
 
 async def test_a_fallback_stands_in_for_what_is_not_there(cells, ids):
@@ -431,7 +433,7 @@ async def test_an_op_names_the_sibling_that_is_missing(cells, ids):
 async def test_a_path_may_be_long(cells, ids):
     around = "/ideas/.." * 5_000
     assert await cells.run(Cell.from_path("/team" + around)) == ids["team"]
-    assert await cells.run(Cell(ids["ideas"]).at("." + "/." * 5_000)) == ids["ideas"]
+    assert await cells.run(Cell.from_id(ids["ideas"]).at("." + "/." * 5_000)) == ids["ideas"]
 
 
 async def test_a_tree_may_be_deeper_than_python_can_nest(cells):
@@ -444,8 +446,8 @@ async def test_a_tree_may_be_deeper_than_python_can_nest(cells):
     assert await cells.run(Cell.from_path(path) == last)
     assert await cells.run(last.at("/".join([".."] * depth))) == ROOT
     assert await cells.run(last.ancestors().count()) == depth
-    assert await cells.run(Cell(ROOT).descendants().count()) == depth
-    assert await cells.run(Cell(ROOT).select("d d > d").count()) == depth - 2
+    assert await cells.run(Cell.from_id(ROOT).descendants().count()) == depth
+    assert await cells.run(Cell.from_id(ROOT).select("d d > d").count()) == depth - 2
     assert await cells.run(last.matches("d > d d"))
 
 

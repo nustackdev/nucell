@@ -71,7 +71,7 @@ def echo(planes, name, parent, *cls):
 
 
 async def test_a_program_runs_there_as_it_would_here(planes, shared, seen):
-    inner = Cell(Here.cell).at("inner")
+    inner = Cell.from_id(Here.cell).at("inner")
     a = planes.does("a", note() >> run(inner), cls=["far"])
     b = echo(planes, "inner", a, "noted")
     c = planes.does("c", nu.Int(7), cls=["far"])
@@ -83,19 +83,19 @@ async def test_a_program_runs_there_as_it_would_here(planes, shared, seen):
     # The cell it runs is in the same process, with the right parent and the same rules.
     assert (rule, inner_here) == ("a rule", [*planes.ids(b), b, "/a/inner"])
     assert pid == inner_pid != os.getpid()
-    assert planes.cells.run_sync(Run(planes.ids(b)[0]).parent()) == planes.ids(a)[0]
+    assert planes.cells.run_sync(Run.from_id(planes.ids(b)[0]).parent()) == planes.ids(a)[0]
     assert planes.exits(a) == planes.exits(b) == ["ok"]
     assert planes.said == [7]
 
 
 async def test_from_there_a_cell_goes_on_to_another_process(planes, shared, seen):
-    inner = Cell(Here.cell).at("inner")
+    inner = Cell.from_id(Here.cell).at("inner")
     a = planes.does("a", note() >> run(inner), cls=["far"])
     b = echo(planes, "inner", a, "far", "noted")
     program = rules({".far": in_process, ".noted": noted}, body=run(a))
     await planes.cells.run(pool(shared, body=program))
     assert len({os.getpid(), *(pid for _, pid, *_ in seen())}) == 3
-    assert planes.cells.run_sync(Run(planes.ids(b)[0]).parent()) == planes.ids(a)[0]
+    assert planes.cells.run_sync(Run.from_id(planes.ids(b)[0]).parent()) == planes.ids(a)[0]
 
 
 async def test_with_no_rules_in_force_it_can_be_used_by_hand(planes, shared, seen):
@@ -124,7 +124,7 @@ async def test_an_error_there_and_a_worker_that_dies_are_a_failed_run(
     with pytest.raises(error):
         await planes.cells.run(pool(shared, body=run(a)))
     assert planes.exits(a) == ["failed"]
-    assert said in planes.cells.run_sync(Run(planes.ids(a)[0]).error)
+    assert said in planes.cells.run_sync(Run.from_id(planes.ids(a)[0]).error)
 
 
 async def test_a_cancel_reaches_the_program_there(planes, shared, seen):

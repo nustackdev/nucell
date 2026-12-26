@@ -87,7 +87,7 @@ async def test_a_change_wakes_the_cell_each_time(space):
             await space.went(space.indexer, *["ok"] * n)
         assert space.tried(space.indexer, "by") == [mail] * 3
         # ``ctl`` runs the cell, and not the reaction.
-        parents = {space.read(Run(id).parent()) for id in space.planes.ids(space.indexer)}
+        parents = {space.read(Run.from_id(id).parent()) for id in space.planes.ids(space.indexer)}
         assert parents.isdisjoint(space.planes.ids(mail))
 
 
@@ -98,12 +98,12 @@ async def test_it_is_a_child_with_the_spec_and_starts_when_it_is_added(space):
         mail = await space.watches("mail")
         await space.changes()
         await space.asked(space.indexer, 1)
-    assert space.read(Cell(mail).spec) == "nuspace_std.reaction"
+    assert space.read(Cell.from_id(mail).spec) == "nuspace_std.reaction"
     assert space.read(REACTIONS.children().to_list()) == [mail]
     assert find_spec("nuspace_std.reaction").body is reaction
     # Its Run is a child of the one of ``/sys/reactions``.
     (id,) = space.planes.ids(mail)
-    assert space.read(Run(id).parent().cell) == space.read(REACTIONS)
+    assert space.read(Run.from_id(id).parent().cell) == space.read(REACTIONS)
 
 
 CHANGES = {
@@ -166,7 +166,7 @@ async def test_one_that_is_removed_ends_and_leaves_its_name(space):
         assert space.planes.exits(other) == [None]
         # The cell is still there, but nowhere.
         assert space.read(Cell.from_id(mail).exists())
-        assert space.read(Cell(mail).path().fallback(None)) is None
+        assert space.read(Cell.from_id(mail).path().fallback(None)) is None
         await space.do(add("mail", change=CHAT, wake=space.indexer))
         await space.watches("mail")
         await space.changes()
@@ -184,8 +184,8 @@ async def test_a_mistake_shows_in_its_run_and_the_others_go_on(space):
         await space.asked(space.indexer, 1)
         for name, why in {"text": "nope", "place": "nowhere"}.items():
             failed = runs_of(space.child(name)).first()
-            await space.until(lambda run=failed: space.read(Run(run).error.fallback(None)))
-            assert why in space.read(Run(failed).error)
+            await space.until(lambda run=failed: space.read(Run.from_id(run).error.fallback(None)))
+            assert why in space.read(Run.from_id(failed).error)
 
 
 def test_what_cannot_be_added_or_removed_is_refused(space):

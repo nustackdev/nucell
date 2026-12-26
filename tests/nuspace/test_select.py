@@ -46,7 +46,7 @@ def ids(tree):
 
 
 async def found(cells, tree, selector, cell=ROOT):
-    return [tree[id] for id in await cells.run(Cell(cell).select(selector).to_list())]
+    return [tree[id] for id in await cells.run(Cell.from_id(cell).select(selector).to_list())]
 
 
 # --- what is found ---
@@ -91,7 +91,7 @@ async def test_select_from_root_finds_what_matches_says(cells, tree):
     for selector, names in SELECTORS.items():
         assert await found(cells, tree, selector) == names, selector
         matching = {
-            name for id, name in tree.items() if await cells.run(Cell(id).matches(selector))
+            name for id, name in tree.items() if await cells.run(Cell.from_id(id).matches(selector))
         }
         assert matching - {"/"} == set(names), selector
         assert ("/" in matching) == (selector == "*")
@@ -121,9 +121,9 @@ async def test_a_star_is_any_cell_and_root_only_when_matching(cells, tree, ids):
     ]
     assert await found(cells, tree, "* > * > *") == ["inner/chart", "inner/status"]
     assert await found(cells, tree, "* * * *") == []
-    assert await cells.run(Cell(ids["team"]).matches("* *"))
-    assert await cells.run(Cell(ids["inner/chart"]).matches("* * * *"))
-    assert not await cells.run(Cell(ids["inner/chart"]).matches("* * * * *"))
+    assert await cells.run(Cell.from_id(ids["team"]).matches("* *"))
+    assert await cells.run(Cell.from_id(ids["inner/chart"]).matches("* * * *"))
+    assert not await cells.run(Cell.from_id(ids["inner/chart"]).matches("* * * * *"))
 
 
 async def test_an_id_finds_its_cell_only_below_the_start(cells, tree, ids):
@@ -137,21 +137,21 @@ async def test_matches_counts_every_ancestor_root_too(cells, tree):
     await cells.run(edit(ROOT, cls=["home"]))
     draft = Cell.from_path("/draft")
     assert await cells.run(draft.matches(".home > draft"))
-    assert await cells.run(Cell(ROOT).matches(".home"))
+    assert await cells.run(Cell.from_id(ROOT).matches(".home"))
     assert await found(cells, tree, ".home > draft") == []
 
 
 async def test_nothing_matches_a_selector_that_needs_a_start(cells, tree):
     for id in tree:
-        assert await cells.run(Cell(id).matches("> *")) is False
-        assert await cells.run(Cell(id).matches("> * > *")) is False
+        assert await cells.run(Cell.from_id(id).matches("> *")) is False
+        assert await cells.run(Cell.from_id(id).matches("> * > *")) is False
 
 
 async def test_a_detached_cell_is_found_from_its_own_top_only(cells, tree, ids):
     await cells.run(detach(ids["inner"]))
     assert await found(cells, tree, "status") == ["/status"]
     assert await found(cells, tree, ".web", ids["inner"]) == ["inner/chart"]
-    chart = Cell(ids["inner/chart"])
+    chart = Cell.from_id(ids["inner/chart"])
     assert await cells.run(chart.matches("inner > chart"))
     assert not await cells.run(chart.matches("team chart"))
 
@@ -180,11 +180,11 @@ async def test_a_detached_cell_is_found_from_its_own_top_only(cells, tree, ids):
     ],
 )
 async def test_a_value_is_compared_as_text(cells, value, same, others):
-    cell = Cell(cells.made(add, ROOT, "a", attributes={"v": value}))
+    cell = Cell.from_id(cells.made(add, ROOT, "a", attributes={"v": value}))
 
     async def is_found(selector):
         matching = await cells.run(cell.matches(selector))
-        assert matching == (await cells.run(Cell(ROOT).select(selector).count()) == 1)
+        assert matching == (await cells.run(Cell.from_id(ROOT).select(selector).count()) == 1)
         return matching
 
     def quoted(text):
@@ -200,12 +200,12 @@ async def test_a_number_too_long_to_write_equals_no_text(cells):
     huge = 10**5000
     await cells.run(edit(ROOT, attributes={"n": huge}) >> add(ROOT, "a", attributes={"n": huge}))
     for selector, finds in (("[n]", True), ("[n=1]", False), ("[n=None]", False)):
-        assert await cells.run(Cell(ROOT).matches(selector)) == finds
-        assert await cells.run(Cell(ROOT).select(selector).count()) == finds
+        assert await cells.run(Cell.from_id(ROOT).matches(selector)) == finds
+        assert await cells.run(Cell.from_id(ROOT).select(selector).count()) == finds
 
 
 async def test_a_name_or_class_that_is_not_there_is_not_had(cells):
-    root = Cell(ROOT)
+    root = Cell.from_id(ROOT)
     assert await cells.run(root.matches("[id]"))
     assert not await cells.run(root.matches("[name]"))
     assert not await cells.run(root.matches("[class]"))
@@ -218,8 +218,8 @@ async def test_an_attribute_is_never_taken_for_what_every_cell_has(cells):
     marked = cells.made(add, ROOT, "a", cls=["real"], attributes=taken)
     cells.made(add, ROOT, "b", cls=["real"])
     for name in taken:
-        assert await cells.run(Cell(ROOT).select(f"[{name}]").to_list()) == [marked]
-        assert await cells.run(Cell(ROOT).select(f"[{name}=real]").to_list()) == []
+        assert await cells.run(Cell.from_id(ROOT).select(f"[{name}]").to_list()) == [marked]
+        assert await cells.run(Cell.from_id(ROOT).select(f"[{name}=real]").to_list()) == []
 
 
 async def test_bad_text_is_refused_on_no_cell_too(cells):
@@ -239,7 +239,7 @@ def agree(cells, tree, parts, how):
     def differs(parts):
         text = spell(rng, parts)
         for id in tree.nodes:
-            cell = Cell(id)
+            cell = Cell.from_id(id)
             chosen = cells.run_sync(cell.select(text).to_list())
             if chosen != tree.select(id, parts):
                 return f"select({text!r}) from #{id}: {chosen}, not {tree.select(id, parts)}"
@@ -273,7 +273,7 @@ def test_many_ways_to_match_find_a_cell_once(cells):
     line = [ROOT]
     for _ in range(12):
         line.append(cells.made(add, line[-1], "a"))
-    assert cells.run_sync(Cell(ROOT).select("a " * 6).to_list()) == line[6:]
+    assert cells.run_sync(Cell.from_id(ROOT).select("a " * 6).to_list()) == line[6:]
 
 
 # --- what is read ---
@@ -292,24 +292,25 @@ def reads(cells, tree):
 
 
 async def test_select_goes_no_deeper_than_a_match_can_be(reads):
-    root = Cell(ROOT)
+    # The root is read once more than a match needs, as ``from_id`` looks it up.
+    root = Cell.from_id(ROOT)
     looked, opened = await reads(root.select("> .web").to_list())
-    assert (looked, opened) == (["team", "/status", "/draft"], ["/"])
+    assert (looked, opened) == (["/", "team", "/status", "/draft"], ["/"])
     looked, opened = await reads(root.select("> team > .web").to_list())
     assert (looked, opened) == (
-        ["team", "inner", "team/helper", "/status", "/draft"],
+        ["/", "team", "inner", "team/helper", "/status", "/draft"],
         ["/", "team"],
     )
     looked, opened = await reads(root.children().to_list())
-    assert (looked, opened) == ([], ["/"])
+    assert (looked, opened) == (["/"], ["/"])
 
 
 async def test_select_stops_reading_when_it_is_no_longer_pulled(reads):
-    root = Cell(ROOT)
-    assert await reads(root.select(".web").first()) == [["team", "inner"], ["/", "team"]]
-    assert await reads(root.descendants().first()) == [[], ["/"]]
+    root = Cell.from_id(ROOT)
+    assert await reads(root.select(".web").first()) == [["/", "team", "inner"], ["/", "team"]]
+    assert await reads(root.descendants().first()) == [["/"], ["/"]]
     assert await reads(root.select("status").map(lambda _: True).any()) == [
-        ["team", "inner", "inner/chart", "inner/status"],
+        ["/", "team", "inner", "inner/chart", "inner/status"],
         ["/", "team", "inner", "inner/chart"],
     ]
 
@@ -326,7 +327,7 @@ async def test_matches_reads_upwards_and_only_as_far_as_it_has_to(cells, tree, i
         (".nope .web", 4, 4),
     ):
         cells.keys.clear()
-        await cells.run(Cell(ids["inner/chart"]).matches(selector))
+        await cells.run(Cell.from_id(ids["inner/chart"]).matches(selector))
         assert [tree[id] for id in cells.read("nodes")] == line[:looked_at], selector
         assert [tree[id] for id in cells.read("indexes", "parents")] == line[:climbed_from], (
             selector
@@ -336,7 +337,7 @@ async def test_matches_reads_upwards_and_only_as_far_as_it_has_to(cells, tree, i
 
 @pytest.mark.parametrize("cells", ["sqlite"], indirect=True)
 async def test_children_are_read_one_by_one_as_they_are_pulled(cells):
-    wide, root = Cell(cells.made(add, ROOT, "wide")), Cell(ROOT)
+    wide, root = Cell.from_id(cells.made(add, ROOT, "wide")), Cell.from_id(ROOT)
     many = nu.ForRangeDo(0, 300, lambda n: add(wide, nu.Str("n") + nu.str(n)))
     await cells.run(kv.atomic(many))
     for stream in (wide.children(), wide.select("[id]"), root.select("wide > *")):
@@ -350,7 +351,7 @@ async def test_a_cell_is_looked_at_once_however_many_parts_it_may_be(cells):
     grow_down = add(Held.id, "a", cls=["a"], into=Held.id)
     await cells.run(kv.atomic(nu.ForRangeDo(0, 40, lambda _: grow_down)))
     cells.keys.clear()
-    assert await cells.run(Cell(ROOT).select(".a " * 20).count()) == 21
+    assert await cells.run(Cell.from_id(ROOT).select(".a " * 20).count()) == 21
     classes = [key[2] for key in cells.keys if key[-1] == "cls"]
     assert len(classes) == len(set(classes)) == 40
 
@@ -359,18 +360,18 @@ async def test_a_cell_is_looked_at_once_however_many_parts_it_may_be(cells):
 
 
 STREAMS = {
-    "children": (lambda ids: Cell(ids["team"]).children(), ["inner", "team/helper"]),
-    "siblings": (lambda ids: Cell(ids["/draft"]).siblings(), ["team", "/status"]),
-    "ancestors": (lambda ids: Cell(ids["inner/chart"]).ancestors(), ["inner", "team", "/"]),
-    "descendants": (lambda ids: Cell(ids["team"]).descendants(), SELECTORS["*"][1:5]),
-    "select": (lambda ids: Cell(ROOT).select(".web"), SELECTORS[".web"]),
+    "children": (lambda ids: Cell.from_id(ids["team"]).children(), ["inner", "team/helper"]),
+    "siblings": (lambda ids: Cell.from_id(ids["/draft"]).siblings(), ["team", "/status"]),
+    "ancestors": (lambda ids: Cell.from_id(ids["inner/chart"]).ancestors(), ["inner", "team", "/"]),
+    "descendants": (lambda ids: Cell.from_id(ids["team"]).descendants(), SELECTORS["*"][1:5]),
+    "select": (lambda ids: Cell.from_id(ROOT).select(".web"), SELECTORS[".web"]),
 }
 
 CHANGES = {
     "detach each": lambda id: nu.IfDo(id != ROOT, detach(id)),
     "unmark each": lambda id: edit(id, cls=[], attributes={}),
     "add below each": lambda id: add(id, "new", cls=["web"], first=True),
-    "move each to the end": lambda id: nu.IfDo(id != ROOT, attach(id, Cell(id).parent())),
+    "move each to the end": lambda id: nu.IfDo(id != ROOT, attach(id, Cell.from_id(id).parent())),
 }
 
 LOG = Held.log
@@ -378,7 +379,7 @@ LOG = Held.log
 
 def named(stream):
     """The names of the cells of a stream."""
-    return stream.map(lambda id: Cell(id).name).to_list()
+    return stream.map(lambda id: Cell.from_id(id).name).to_list()
 
 
 @pytest.mark.parametrize(
@@ -395,25 +396,35 @@ def test_a_stream_goes_on_with_what_was_there(cells, drive, tree, ids, stream, c
 
 @BOTH
 def test_what_is_pulled_late_is_as_old_as_the_first(cells, tree, ids):
-    stream = cells.run_sync(Cell(ROOT).select("*"))
+    stream = cells.run_sync(Cell.from_id(ROOT).select("*"))
     assert tree[next(stream)] == "team"
     cells.run_sync(detach(ids["inner"]) >> attach(ids["/draft"], ids["team"], first=True))
     assert [tree[id] for id in stream] == SELECTORS["*"][1:]
-    assert cells.run_sync(named(Cell(ROOT).select("*"))) == ["team", "draft", "helper", "status"]
+    assert cells.run_sync(named(Cell.from_id(ROOT).select("*"))) == [
+        "team",
+        "draft",
+        "helper",
+        "status",
+    ]
 
 
 @BOTH
 async def test_a_loop_reads_what_it_changed(cells, tree):
     """Only the stream is old. A read in the body is a new one."""
     again = nu.IfDo(Cell.from_path("/made").exists().not_(), add(ROOT, "made"))
-    await cells.run(nu.ForEachDo(Cell(ROOT).descendants(), lambda _: again))
-    assert await cells.run(named(Cell(ROOT).children())) == ["team", "status", "draft", "made"]
+    await cells.run(nu.ForEachDo(Cell.from_id(ROOT).descendants(), lambda _: again))
+    assert await cells.run(named(Cell.from_id(ROOT).children())) == [
+        "team",
+        "status",
+        "draft",
+        "made",
+    ]
 
 
 @BOTH
 @pytest.mark.parametrize("change", ["detach each", "add below each", "move each to the end"])
 async def test_in_an_atomic_a_list_is_taken_first_and_changed_after(cells, tree, change):
-    webs = Cell(ROOT).select(".web").to_list()
+    webs = Cell.from_id(ROOT).select(".web").to_list()
     loop = nu.ForEachDo(webs, lambda id: LOG.append(id) >> CHANGES[change](id))
     await cells.run(LOG.set([]) >> kv.atomic(loop))
     assert [tree[id] for id in await cells.run(LOG)] == SELECTORS[".web"]
@@ -422,16 +433,18 @@ async def test_in_an_atomic_a_list_is_taken_first_and_changed_after(cells, tree,
 @BOTH
 async def test_in_an_atomic_a_stream_reads_what_was_written_before_it(cells, tree, ids):
     change = detach(ids["inner"]) >> add(ids["team"], "new", cls=["web"], first=True)
-    await cells.run(kv.atomic(change >> LOG.set(named(Cell(ids["team"]).select(".web")))))
+    await cells.run(kv.atomic(change >> LOG.set(named(Cell.from_id(ids["team"]).select(".web")))))
     assert await cells.run(LOG) == ["new", "helper"]
 
 
 @BOTH
 async def test_a_refused_change_ends_the_loop_and_undoes_only_its_own_atomic(cells, tree):
-    root = Cell(ROOT)
+    root = Cell.from_id(ROOT)
     loop = nu.ForEachDo(
         root.children().to_list(),
-        lambda id: nu.Reject(Cell(id).name == "status", "no", exc_cls=Refused) >> detach(id),
+        lambda id: (
+            nu.Reject(Cell.from_id(id).name == "status", "no", exc_cls=Refused) >> detach(id)
+        ),
     )
     with pytest.raises(Refused):
         await cells.run(kv.atomic(loop))
@@ -444,21 +457,23 @@ async def test_a_refused_change_ends_the_loop_and_undoes_only_its_own_atomic(cel
 @BOTH
 def test_a_stream_dropped_halfway_leaves_the_space_free(cells, tree, ids):
     for n in range(20):
-        stream = cells.run_sync(Cell(ROOT).select("*"))
+        stream = cells.run_sync(Cell.from_id(ROOT).select("*"))
         assert tree[next(stream)] == "team"
         if n % 2:
             stream.close()
-        assert cells.run_sync(Cell(ROOT).select("*").first()) == ids["team"]
+        assert cells.run_sync(Cell.from_id(ROOT).select("*").first()) == ids["team"]
         cells.run_sync(add(ids["/draft"], f"n{n}"))
-    assert cells.run_sync(Cell(ids["/draft"]).children().count()) == 20
+    assert cells.run_sync(Cell.from_id(ids["/draft"]).children().count()) == 20
 
 
 @BOTH
 async def test_loops_over_streams_nest(cells, tree):
-    root = Cell(ROOT)
+    root = Cell.from_id(ROOT)
     inside = nu.ForEachDo(
         root.children(),
-        lambda id: nu.ForEachDo(Cell(id).children(), lambda kid: LOG.append(kid) >> detach(kid)),
+        lambda id: nu.ForEachDo(
+            Cell.from_id(id).children(), lambda kid: LOG.append(kid) >> detach(kid)
+        ),
     )
     await cells.run(LOG.set([]) >> inside)
     assert [tree[id] for id in await cells.run(LOG)] == ["inner", "team/helper"]

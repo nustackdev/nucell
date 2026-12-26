@@ -175,7 +175,7 @@ async def test_an_attribute_keeps_its_value_and_its_type(space, ids, value):
         >> edit(ids["helper"], attributes={"size": value})
         >> add(ROOT, "x", attributes={"size": value})
     )
-    for cell in (Cell(ids["ideas"]), Cell(ids["helper"]), Cell.from_path("/x")):
+    for cell in (Cell.from_id(ids["ideas"]), Cell.from_id(ids["helper"]), Cell.from_path("/x")):
         kept = (await space.run(cell.attributes))["size"]
         assert (type(kept), repr(kept)) == (type(value), repr(value))
 
