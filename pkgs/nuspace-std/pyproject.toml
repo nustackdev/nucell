@@ -24,6 +24,9 @@ all = [
     "nuspace-std[blob]",
 ]
 
+[project.entry-points."nuspace.specs"]
+nuspace_std = "nuspace_std.specs:SPECS"
+
 [project.urls]
 Repository = "https://github.com/nustackdev/nuspace"
 

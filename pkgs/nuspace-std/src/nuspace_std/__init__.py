@@ -11,8 +11,10 @@ One import, then dot-access::
 - ``blob``: bytes too big for a kv store.
 - ``pool``: worker processes that a program sends work to.
 - ``capture``: what a program printed, kept by run.
+- ``presets``: rules for the everyday cases, by class.
+- ``orchestration``: terms for a cell that runs other cells.
 
-Each is complete by itself: what you bind, and the terms that use it. Nothing is
+Each fabric is complete by itself: what you bind, and the terms that use it. Nothing is
 bound for you, so a space has the ones you put around it and no others. They
 load on first use. The core, ``nuspace``, knows none of them.
 """
@@ -34,10 +36,10 @@ del _version, PackageNotFoundError
 if TYPE_CHECKING:
     from types import ModuleType
 
-    from . import blob, capture, entity, pool, state
+    from . import blob, capture, entity, orchestration, pool, presets, state
 
 
-__all__ = ["blob", "capture", "entity", "pool", "state"]
+__all__ = ["blob", "capture", "entity", "orchestration", "pool", "presets", "state"]
 
 
 def __getattr__(name: str) -> ModuleType:

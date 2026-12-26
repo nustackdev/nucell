@@ -12,6 +12,9 @@ separately here.
 
 ## Unreleased
 
+- nuspace-std: a cell can keep its children running, or run them all once
+- nuspace-std: give a cell a process of its own by its class
+- Be told when what a cell runs has changed
 - Put a space together in your own script, from the blocks you want
 - nuspace-std: keep what a cell prints, by run
 - nuspace-std: send work to other processes that share the space's stores

@@ -9,12 +9,18 @@ verbs of ``nustd.pool.pools.mp``, in reach here as ``mp``::
     mp.teleport(work)       # wait for what it yields
     mp.dispatch(work)       # start it, and get a handle for mp.status, mp.stop, ...
 
+To have a whole cell run there, make it a rule::
+
+    rules({".mp-proc": in_process, ".gpu": in_pool("gpu")}, body=program)
+
 - :mod:`.workers`: ``pool``, the provider.
+- :mod:`.in_process`: ``in_process`` and ``in_pool``, the transforms.
 """
 
 from nustd.pool.pools import mp
 
+from .in_process import in_pool, in_process
 from .workers import pool
 
 
-__all__ = ["mp", "pool"]
+__all__ = ["in_pool", "in_process", "mp", "pool"]

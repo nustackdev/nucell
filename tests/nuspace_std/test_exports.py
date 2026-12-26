@@ -31,9 +31,14 @@ MODULES = {
         "kind_name",
         "search",
     },
-    "pool": {"mp", "pool"},
+    "orchestration": {"keep", "restart", "run_all", "stop", "supervise"},
+    "pool": {"in_pool", "in_process", "mp", "pool"},
+    "presets": {"presets"},
     "state": {"State", "clear", "state"},
 }
+
+#: The other modules that one uses.
+USES = {"entity": {"state"}, "orchestration": {"state"}, "presets": {"capture", "pool"}}
 
 
 def loaded_by(code):
@@ -81,10 +86,10 @@ def imported(path):
 
 
 @pytest.mark.parametrize("name", MODULES)
-def test_a_module_uses_no_other_but_entity_uses_state(name):
-    allowed = {("nuspace_std", name)} | ({("nuspace_std", "state")} if name == "entity" else set())
-    folder = Path(importlib.import_module(f"nuspace_std.{name}").__file__).parent
-    for path in folder.rglob("*.py"):
+def test_a_module_uses_no_other_but_these(name):
+    allowed = {("nuspace_std", used) for used in {name} | USES.get(name, set())}
+    file = Path(importlib.import_module(f"nuspace_std.{name}").__file__)
+    for path in file.parent.rglob("*.py") if file.name == "__init__.py" else [file]:
         assert {use for use in imported(path) if use[0] == "nuspace_std"} <= allowed, path
 
 

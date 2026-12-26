@@ -7,3 +7,4 @@ rules = rules:SPECS
 state = state:SPECS
 entities = entities:SPECS
 assembly = assembly:SPECS
+orchestration = orchestration:SPECS

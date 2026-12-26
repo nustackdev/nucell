@@ -113,10 +113,11 @@ dev = [
 testpaths = [
     "tests",
 ]
-# `tests/_lib` is the only test directory on sys.path, and `_support` the only
-# thing in it: shared helpers, importable by spawned workers too.
+# `tests/_lib` has the shared helpers. The root is there for spawned workers,
+# which import a test module by its full name.
 pythonpath = [
     "tests/_lib",
+    ".",
 ]
 # Tests of 0.9 code, kept to read.
 norecursedirs = ["_old", ".*", "node_modules"]
