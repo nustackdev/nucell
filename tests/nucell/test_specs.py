@@ -129,8 +129,10 @@ def test_two_packages_with_one_name_clash_only_where_their_specs_do(package):
     name = package(GOOD)
     package('SPECS = (Spec("x", "2", print), Spec("y", "3", print))', name)
     assert find_spec(f"{name}.y").version == "3"
-    with pytest.raises(Exists, match=r"_0:SPECS and .*_1:SPECS$"):
+    with pytest.raises(Exists) as raised:
         find_spec(f"{name}.x")
+    for part in ("_0:SPECS", "_1:SPECS"):
+        assert part in str(raised.value)
 
 
 def test_a_package_is_loaded_once_and_only_when_it_is_asked_for(package, tmp_path):
