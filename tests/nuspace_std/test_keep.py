@@ -100,7 +100,7 @@ async def test_the_wait_doubles_and_starts_small_again(runs):
 
 async def test_a_wake_cuts_the_wait_short(runs):
     cell = runs.cells.made(add, ROOT, "a")
-    change = Cell(cell).on_change()
+    change = nu.ReactOnce(Cell(cell).on_change())
 
     def woken():
         runs.cells.run_sync(set_attribute(cell, "n", 1))
@@ -112,9 +112,22 @@ async def test_a_wake_cuts_the_wait_short(runs):
 
 
 async def test_the_wait_ends_by_itself_when_nothing_wakes_it(runs):
-    change = Cell(ROOT).on_change()
+    change = nu.ReactOnce(Cell(ROOT).on_change())
     await runs.cells.run(keep(fails_on(1), wake=change, shortest=0.01))
     assert runs.said == [1, 2]
+
+
+async def test_a_wake_that_holds_already_leaves_no_wait(runs):
+    came = nu.WaitUntil(Cell(ROOT).on_change(), Held.log.len() == 1)
+    with runs.meanwhile(keep(fails_on(1, 2), wake=came, shortest=60)) as task:
+        await runs.until(lambda: len(runs.said) == 2)
+        assert not task.done()
+
+
+async def test_again_is_read_when_the_body_ends(runs):
+    body = fails_on(1, 2) >> Held.text.set("never")
+    await runs.cells.run(Held.text.set("always") >> keep(body, again=Held.text, **AT_ONCE))
+    assert runs.said == [1, 2, 3]
 
 
 class _Given(nu.Shape):

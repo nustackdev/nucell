@@ -23,7 +23,6 @@ AGAIN = ("never", "on-failure", "always")
 class _Keep(nu.Shape):
     """What one ``keep`` was given, each read once, and where it is."""
 
-    again = nu.StrRef.slot()
     #: ``None`` for no end.
     tries = nu.ObjectRef.slot()
     shortest = nu.FloatRef.slot()
@@ -66,11 +65,13 @@ def keep(
 
     Args:
         body: Any term that does something, not only a ``run``.
-        again: ``never``, ``on-failure`` or ``always``.
+        again: ``never``, ``on-failure`` or ``always``. Read when ``body`` ends,
+            so a ref can change it meanwhile.
         tries: How often it may fail in a row, then the last error goes on.
             ``None`` for no end.
-        wake: A change that cuts a wait short, as ``ref.on_change()``. One that
-            comes while ``body`` runs does nothing.
+        wake: What cuts a wait short when it ends, begun with each wait:
+            ``nu.ReactOnce(ref.on_change())``, or a ``nu.WaitUntil`` for
+            something that may have come while ``body`` ran.
         shortest: Seconds of the shortest wait.
         longest: Seconds of the longest wait.
 
@@ -83,22 +84,24 @@ def keep(
     def pause(seconds: nu.FloatArg) -> nu.Nu:
         if wake is UNSET:
             return nu.Delay(seconds)
-        return nu.Timeout(seconds, nu.ReactOnce(wake), on_timeout=nu.Noop())
+        return nu.Timeout(seconds, wake, on_timeout=nu.Noop())
 
     def after_failure(error: nu.Ref) -> nu.Nu:
         no_more = nu.And(k.tries.is_(None).not_(), k.failed >= k.tries)
         ran = nustd.time.monotonic() - k.began
         return (
             k.failed.set(k.failed + 1)
-            >> nu.IfDo(nu.Or(k.again == "never", no_more), nu.Raise(error))
+            >> nu.IfDo(nu.Or(nu.Str(again) == "never", no_more), nu.Raise(error))
             >> nu.IfDo(ran > k.longest, k.wait.set(k.shortest))
             >> pause(k.wait)
             >> k.wait.set(nu.List.of(k.wait * 2, k.longest).iter().min())
         )
 
     fresh = k.failed.set(0) >> k.wait.set(k.shortest)
-    after_good_end = nu.IfDo(k.again == "always", fresh >> pause(k.shortest), k.going.set(False))
+    after_good_end = nu.IfDo(
+        nu.Str(again) == "always", fresh >> pause(k.shortest), k.going.set(False)
+    )
     once = nu.TryCatch(body, catch=after_failure, else_=after_good_end)
     kept = fresh >> nu.WhileDo(k.going, k.began.set(nustd.time.monotonic()) >> once)
-    given = {"again": again, "tries": tries, "shortest": shortest, "longest": longest}
-    return nu.let(_Keep, ensure_again(k.again) >> kept, going=True, **given)
+    given = {"tries": tries, "shortest": shortest, "longest": longest}
+    return nu.let(_Keep, ensure_again(again) >> kept, going=True, **given)
