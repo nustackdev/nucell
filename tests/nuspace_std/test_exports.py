@@ -1,0 +1,93 @@
+"""What ``nuspace_std`` loads and when, and who may import whom."""
+
+from __future__ import annotations
+
+import ast
+import importlib
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+import nuspace
+import nuspace_std
+
+
+MODULES = {
+    "blob": {"Blobs", "blobs"},
+    "capture": {"CAP", "Printed", "capture", "printed", "save"},
+    "entity": {
+        "Entity",
+        "SupportsForm",
+        "SupportsMatch",
+        "SupportsRender",
+        "SupportsRepr",
+        "SupportsSearchForm",
+        "SupportsStr",
+        "collection",
+        "item",
+        "kind_name",
+        "search",
+    },
+    "pool": {"mp", "pool"},
+    "state": {"State", "clear", "state"},
+}
+
+
+def loaded_by(code):
+    code += "\nimport json, sys; print(json.dumps(sorted(sys.modules)))"
+    out = subprocess.run([sys.executable, "-c", code], capture_output=True, check=True)  # noqa: S603
+    return set(json.loads(out.stdout))
+
+
+def test_importing_it_loads_nothing_and_a_module_loads_on_first_use():
+    loaded = loaded_by("import nuspace_std")
+    assert not {name for name in loaded if name.split(".")[0] in ("nu", "nustd", "nuspace")}
+    assert not {name for name in loaded if name.startswith("nuspace_std.")}
+    loaded = loaded_by("import nuspace_std; nuspace_std.entity.search")
+    used = {name.split(".")[1] for name in loaded if name.startswith("nuspace_std.")}
+    assert used == {"entity", "state"}
+
+
+def test_no_module_pulls_in_a_server():
+    loaded = loaded_by(f"import nuspace_std\nfor m in {list(MODULES)}: getattr(nuspace_std, m)")
+    assert not loaded & {"uvicorn", "starlette", "websockets", "redis", "lmdb", "nustd.ui"}
+
+
+@pytest.mark.parametrize("name", MODULES)
+def test_a_module_exports_what_is_public(name):
+    module = getattr(nuspace_std, name)
+    assert set(module.__all__) == MODULES[name]
+    assert all(hasattr(module, public) for public in module.__all__)
+
+
+def test_there_is_nothing_else():
+    assert set(nuspace_std.__all__) == set(MODULES)
+    with pytest.raises(AttributeError, match="no attribute 'assembly'"):
+        nuspace_std.assembly  # noqa: B018
+
+
+def imported(path):
+    """The packages and parts of ours that the module at ``path`` imports."""
+    names = set()
+    for node in ast.walk(ast.parse(path.read_text())):
+        if isinstance(node, ast.Import):
+            names |= {alias.name for alias in node.names}
+        elif isinstance(node, ast.ImportFrom) and not node.level:
+            names |= {f"{node.module}.{alias.name}" for alias in node.names}
+    return {tuple(name.split(".")[:2]) for name in names}
+
+
+@pytest.mark.parametrize("name", MODULES)
+def test_a_module_uses_no_other_but_entity_uses_state(name):
+    allowed = {("nuspace_std", name)} | ({("nuspace_std", "state")} if name == "entity" else set())
+    folder = Path(importlib.import_module(f"nuspace_std.{name}").__file__).parent
+    for path in folder.rglob("*.py"):
+        assert {use for use in imported(path) if use[0] == "nuspace_std"} <= allowed, path
+
+
+def test_the_core_does_not_know_it():
+    for path in Path(nuspace.__file__).parent.rglob("*.py"):
+        assert "nuspace_std" not in {use[0] for use in imported(path)}, path

@@ -84,6 +84,7 @@ nucore = { path = "../nu", editable = true }
 nustd = { path = "../nu/pkgs/nustd", editable = true }
 nuverse = { path = "../nuverse/pkgs/nuverse", editable = true }
 nudemos = { path = "../nuverse/pkgs/nudemos", editable = true }
+nuspace-std = { path = "./pkgs/nuspace-std", editable = true }
 nuspace-testing = { path = "./tests/_ext", editable = true }
 
 [tool.uv]
@@ -93,6 +94,8 @@ default-groups = ["dev"]
 dev = [
     # The demos, for trying `nuspace run --with` by hand.
     "nudemos",
+    # Its tests and the examples need it. The core does not know it.
+    "nuspace-std[all]",
     # The tests' Entity kinds, installed: a kind is found by its entry point.
     "nuspace-testing",
     "ruff>=0.8.0",
@@ -197,6 +200,7 @@ convention = "google"
 [tool.ruff.lint.isort]
 known-first-party = [
     "nuspace",
+    "nuspace_std",
     "nu",
     "nustd",
     "nudemos",

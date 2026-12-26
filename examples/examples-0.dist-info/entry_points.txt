@@ -4,3 +4,6 @@ living = run:SPECS
 hello = hello:SPECS
 reports = runs:SPECS
 rules = rules:SPECS
+state = state:SPECS
+entities = entities:SPECS
+assembly = assembly:SPECS
