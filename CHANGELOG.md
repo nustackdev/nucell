@@ -7,6 +7,10 @@
 
 Below is the changelog for **nucell** and **nucell-std** - the full commit stream. Newest first.
 
+## Unreleased
+
+- Rewrite the readme around the one primitive, the Cell
+
 ## 0.1.0 - 2026-12-26
 
 - Release nucell 0.1.0, nucell-std 0.1.0

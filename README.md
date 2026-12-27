@@ -15,17 +15,19 @@
 
 </div>
 
-nucell is a reflective system of [nu](https://github.com/nustackdev/nu) programs. They live in a tree, run, interact, and change the system they are part of.
+nucell is a reflective system of [nu](https://github.com/nustackdev/nu) programs.
 
 ## About
 
-- **A tree of cells.** A cell has a name, a class, attributes, and a program.
-- **Operations on cells:** make, find, watch, edit, move.
-- **Running them.** Every run is written down: what ran, when, and how it ended.
+nucell is made of one thing: the Cell. nu gives programs, and nucell adds one primitive on top: a Cell, one nu program as one piece of the system. nucell is closed on Cells: everything is a Cell.
 
-Programs use the same operations you do. A cell can add another, change it, watch it or run it, while the system is live. That is what reflective means here: nothing outside is needed to change the system.
+All nucell provides is operations on that one primitive. Cells can be:
 
-The programs are written in [nu](https://github.com/nustackdev/nu).
+1. **inspected**: read, queried, selected
+2. **manipulated**: created, edited, removed
+3. **run**: a given Cell is evaluated
+
+These operations are nu, the same tissue Cells are made of. So Cells both compose the system and edit it. This is what makes nucell reflective: it changes itself while it runs.
 
 ## Example
 
