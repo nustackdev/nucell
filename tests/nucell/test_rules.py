@@ -186,11 +186,11 @@ async def test_rules_reach_runs_at_any_depth(runs):
 
 async def test_a_program_binds_rules_for_the_cells_it_runs_and_not_for_itself(runs):
     child = run(ME.at("child"))
-    plane = runs.does("plane", rules({"*": says("own")}, body=log("plane") >> child) >> child)
-    runs.cell("child", "say", parent=plane)
-    await runs.cells.run(rules({"child": says("outer")}, body=run(plane)))
+    parent = runs.does("parent", rules({"*": says("own")}, body=log("parent") >> child) >> child)
+    runs.cell("child", "say", parent=parent)
+    await runs.cells.run(rules({"child": says("outer")}, body=run(parent)))
     own = ["outer", "own", "hi", "/own", "/outer"]
-    assert runs.said == ["plane", *own, "outer", "hi", "/outer"]
+    assert runs.said == ["parent", *own, "outer", "hi", "/outer"]
 
 
 # --- what a transform can do ---

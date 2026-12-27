@@ -48,27 +48,27 @@ def held(system, cell):
 
 
 @pytest.fixture
-def system(planes):
+def system(parents):
     """Waits that take no time."""
-    return Sys(planes, init_ctl())
+    return Sys(parents, init_ctl())
 
 
 @pytest.fixture
-def slow(planes):
+def slow(parents):
     """Waits that only an ask ends."""
-    return Sys(planes, init_ctl(), LONG)
+    return Sys(parents, init_ctl(), LONG)
 
 
 # --- the ticket ---
 
 
-def test_the_cells_are_added_once_and_are_a_spec(planes):
-    planes.cells.run_sync(init_ctl() >> init_ctl())
-    first = planes.cells.run_sync(CTL)
-    planes.cells.run_sync(init_ctl())
-    assert planes.cells.run_sync(CTL) == first
-    assert planes.cells.run_sync(Cell.from_id(ROOT).descendants().count()) == 2
-    assert planes.cells.run_sync(kv.atomic(Store.content[first].spec)) == "nucell_std.sys.ctl"
+def test_the_cells_are_added_once_and_are_a_spec(parents):
+    parents.cells.run_sync(init_ctl() >> init_ctl())
+    first = parents.cells.run_sync(CTL)
+    parents.cells.run_sync(init_ctl())
+    assert parents.cells.run_sync(CTL) == first
+    assert parents.cells.run_sync(Cell.from_id(ROOT).descendants().count()) == 2
+    assert parents.cells.run_sync(kv.atomic(Store.content[first].spec)) == "nucell_std.sys.ctl"
     assert find_spec("nucell_std.sys.ctl").body is ctl
 
 
@@ -103,15 +103,15 @@ async def test_the_words_only_write_the_ticket_also_when_nothing_runs(system):
     system.read(stop(a, by="ann"))
     assert held(system, a)["by"] == "ann"
     assert system.status(a) == "stopped"
-    assert not system.planes.ids(a)
+    assert not system.parents.ids(a)
 
 
 @pytest.mark.parametrize("word", [start, wake, restart, stop])
-def test_no_such_cell_and_no_ctl_are_refused(planes, word):
-    a = planes.does("a", STAYS)
+def test_no_such_cell_and_no_ctl_are_refused(parents, word):
+    a = parents.does("a", STAYS)
     with pytest.raises(Missing, match="sys"):
-        planes.cells.run_sync(word(a))
-    system = Sys(planes, init_ctl())
+        parents.cells.run_sync(word(a))
+    system = Sys(parents, init_ctl())
     for cell in ("nope", Cell.from_path("/nope")):
         with pytest.raises(Missing, match="nope"):
             system.read(word(cell))
@@ -181,7 +181,7 @@ async def test_one_that_is_idle_and_stopped_stays_down(system):
     with system.opens():
         await system.do(stop(a))
         await system.caught_up()
-        assert (system.status(a), system.planes.ids(a)) == ("stopped", [])
+        assert (system.status(a), system.parents.ids(a)) == ("stopped", [])
         assert system.wanted() == []
 
 
@@ -192,10 +192,10 @@ async def test_start_leaves_one_that_runs_alone_and_only_changes_again(system):
         await system.went(a, None)
         await system.do(start(a, again="never"))
         await system.caught_up()
-        assert system.planes.exits(a) == [None]
+        assert system.parents.exits(a) == [None]
         await system.open(a)
         await system.is_(a, "done")
-        assert system.planes.exits(a) == ["ok"]
+        assert system.parents.exits(a) == ["ok"]
         # And the other way, from a job to a service.
         await system.do(start(a))
         await system.went(a, "ok", None)
@@ -216,7 +216,7 @@ async def test_one_that_is_woken_while_it_runs_runs_once_more_however_often(syst
         await system.went(a, "ok", None)
         await system.open(a)
         await system.is_(a, "done")
-        assert system.planes.exits(a) == ["ok", "ok"]
+        assert system.parents.exits(a) == ["ok", "ok"]
         assert system.tried(a, "ask") == [1, 6]
 
 
@@ -242,7 +242,7 @@ async def test_stop_wins_over_wake_and_start_or_restart_bring_it_back(system, wo
         assert system.status(a) == "stopped"
         await system.do(wake(a))
         await system.caught_up()
-        assert system.planes.exits(a) == ["cancelled"]
+        assert system.parents.exits(a) == ["cancelled"]
         assert system.wanted() == []
         await system.do(word(a))
         await system.went(a, "cancelled", None)
@@ -258,7 +258,7 @@ async def test_a_stop_takes_back_what_was_asked_before_it(system, word):
         await system.went(a, None)
         await system.do(kv.atomic(word(a) >> stop(a)))
         await system.until(lambda: not system.wanted())
-        assert (system.planes.exits(a), system.planes.exits(b)) == (["cancelled"], [])
+        assert (system.parents.exits(a), system.parents.exits(b)) == (["cancelled"], [])
         assert (system.status(a), system.status(b)) == ("stopped", "stopped")
 
 
@@ -289,7 +289,7 @@ async def test_an_ask_cuts_the_wait_short(slow, word):
         await slow.do(word(a))
         await slow.went(a, "failed", None)
         await slow.caught_up()
-        assert slow.planes.exits(a) == ["failed", None]
+        assert slow.parents.exits(a) == ["failed", None]
         assert slow.tried(a, "why")[1] == ("restarted" if word is restart else "asked")
 
 
@@ -300,7 +300,7 @@ async def test_a_stop_ends_the_wait_for_good(slow):
         await slow.until(lambda: not slow.wanted())
         await slow.do(wake(a))
         await slow.caught_up()
-        assert slow.planes.exits(a) == ["failed"]
+        assert slow.parents.exits(a) == ["failed"]
 
 
 async def test_an_ask_that_came_while_it_ran_leaves_no_wait_when_it_fails(slow):
@@ -322,9 +322,9 @@ async def test_again_says_what_happens_when_it_ends(system):
     with system.opens():
         await system.do(start(a) >> start(b, again="always") >> start(c, again="never"))
         await system.went(a, "failed", "failed", "failed", None)
-        await system.until(lambda: len(system.planes.ids(b)) > 3)
+        await system.until(lambda: len(system.parents.ids(b)) > 3)
         await system.is_(c, "done")
-        assert system.planes.exits(c) == ["failed"]
+        assert system.parents.exits(c) == ["failed"]
         why = ["asked", *["failed before"] * 3]
         assert system.tried(a, "ask", "why", "by", "tries") == [
             (1, reason, "", n + 1) for n, reason in enumerate(why)
@@ -350,11 +350,11 @@ async def test_an_attempt_points_to_its_run_while_that_goes(system):
     with system.opens():
         await system.do(start(a, by="gor"))
         await system.until(lambda: system.tried(a, "run") not in ([], [None]))
-        (id,) = system.planes.ids(a)
+        (id,) = system.parents.ids(a)
         assert system.read(attempts(a)) == [
             {"run": id, "ask": 1, "why": "asked", "by": "gor", "tries": 1}
         ]
-        assert system.read(Run.from_id(id).parent()) == system.planes.ids(system.read(CTL))[0]
+        assert system.read(Run.from_id(id).parent()) == system.parents.ids(system.read(CTL))[0]
         assert system.status(a) == "running"
 
 
@@ -364,16 +364,16 @@ async def test_a_ticket_holds_the_last_20_attempts(system):
         await system.do(start(a))
         await system.went(a, *["failed"] * 24, None)
         await system.until(lambda: system.tried(a, "run")[-1])
-        assert system.tried(a, "run") == system.planes.ids(a)[-20:]
+        assert system.tried(a, "run") == system.parents.ids(a)[-20:]
         assert system.tried(a, "tries") == list(range(6, 26))
 
 
 async def test_one_that_does_not_build_is_a_failed_run_and_no_error(system):
-    a = system.planes.cell("a", "raises")
+    a = system.parents.cell("a", "raises")
     with system.opens():
         await system.do(start(a, again="never"))
         await system.is_(a, "done")
-        assert system.tried(a, "run", "error") == [(system.planes.ids(a)[0], None)]
+        assert system.tried(a, "run", "error") == [(system.parents.ids(a)[0], None)]
 
 
 async def test_one_that_is_gone_says_so_and_is_not_tried_until_asked(system):
@@ -397,7 +397,7 @@ async def test_a_run_of_somebody_else_has_no_ticket(system):
     with system.opens():
         await system.do(start(a))
         await system.went(a, None)
-        other = asyncio.create_task(system.planes.cells.run(run(a)))
+        other = asyncio.create_task(system.parents.cells.run(run(a)))
         await system.went(a, None, None)
         await system.do(stop(a))
         await system.went(a, "cancelled", None)
@@ -422,11 +422,11 @@ async def test_wanted_has_only_what_is_left_to_do_and_tickets_stay(system):
     assert found == {"stays": "running", "ends": "done", "fails": "done", "stopped": "stopped"}
 
 
-@pytest.mark.parametrize("planes", ["sqlite"], indirect=True)
+@pytest.mark.parametrize("parents", ["sqlite"], indirect=True)
 async def test_an_ask_reads_nothing_of_the_tickets_that_are_done(system):
     old = [system.does(f"old{n}", nu.Noop()) for n in range(5)]
     a = system.does("a", nu.Noop())
-    cells, codec = system.planes.cells, system.planes.codec
+    cells, codec = system.parents.cells, system.parents.codec
     keys, encode, decode = [], codec.encode_key, codec.decode_key
 
     def noted(key):
@@ -440,7 +440,7 @@ async def test_an_ask_reads_nothing_of_the_tickets_that_are_done(system):
             await system.do(start(cell))
             await system.is_(cell, "done")
         await system.caught_up()
-        ran = system.planes.ids(a)
+        ran = system.parents.ids(a)
         for read in (keys, cells.keys, cells.scanned):
             read.clear()
         await system.do(start(a))
@@ -456,15 +456,15 @@ async def test_one_that_fails_waits_or_is_slow_to_end_holds_up_no_other(slow):
     with slow.opens():
         await slow.do(start(a) >> start(b))
         # Its Run begins a moment before its program does.
-        await slow.until(lambda: "stays" in slow.planes.said)
+        await slow.until(lambda: "stays" in slow.parents.said)
         await slow.do(stop(b))
-        await slow.until(lambda: "leaving" in slow.planes.said)
+        await slow.until(lambda: "leaving" in slow.parents.said)
         await slow.caught_up()
-        assert slow.planes.exits(b) == [None]
+        assert slow.parents.exits(b) == [None]
         # Asked for while it is still ending, it runs once it has.
         await slow.do(start(b))
         await slow.caught_up()
-        assert slow.planes.exits(b) == [None]
+        assert slow.parents.exits(b) == [None]
         await slow.open(b)
         await slow.went(b, "cancelled", None)
         assert slow.tried(b, "why") == ["asked", "asked"]
@@ -472,30 +472,30 @@ async def test_one_that_fails_waits_or_is_slow_to_end_holds_up_no_other(slow):
 
 
 async def test_a_rule_around_ctl_says_how_a_cell_runs(system):
-    a = system.planes.does("a", log("a"), cls=["noted"])
+    a = system.parents.does("a", log("a"), cls=["noted"])
     around = {".noted": lambda program: log("before") >> program}
-    with system.planes.meanwhile(rules(around, body=run(CTL))):
+    with system.parents.meanwhile(rules(around, body=run(CTL))):
         await system.do(start(a))
         await system.is_(a, "done")
-    assert system.planes.said == ["before", "a"]
+    assert system.parents.said == ["before", "a"]
 
 
 Dies = nu.host(lambda: __import__("os")._exit(3), name="Dies")
 
 
-@pytest.mark.parametrize("planes", ["sqlite"], indirect=True)
+@pytest.mark.parametrize("parents", ["sqlite"], indirect=True)
 async def test_a_worker_that_dies_is_a_failure_like_any_other(system, tmp_path):
     files = {"store": Store, "state": State}
     shared = nu.With(
         *(kv.sqlite_navigator(str(tmp_path / f"{at}.db"), tags=(tag,)) for at, tag in files.items())
     )
-    a = system.planes.does("a", fails_first(0), cls=["far"])
+    a = system.parents.does("a", fails_first(0), cls=["far"])
     b = system.does("b", in_process(log(Dies())))
     around = {".far": in_process}
-    with system.planes.meanwhile(nu.With(shared, pool(shared), rules(around), body=run(CTL))):
+    with system.parents.meanwhile(nu.With(shared, pool(shared), rules(around), body=run(CTL))):
         await system.do(start(a) >> start(b, again="never"))
         await system.is_(b, "done")
-        assert system.planes.exits(b) == ["failed"]
+        assert system.parents.exits(b) == ["failed"]
         await system.went(a, None)
 
 
@@ -503,7 +503,7 @@ async def test_many_run_at_once_whatever_the_budget_of_threads(system):
     cells = [system.does(f"c{n}", STAYS) for n in range(6)]
     for cell in cells:
         system.read(start(cell))
-    task = asyncio.create_task(nu.arun(run(CTL), system.planes.cells.ctx, max_parallel=2))
+    task = asyncio.create_task(nu.arun(run(CTL), system.parents.cells.ctx, max_parallel=2))
     for cell in cells:
         await system.went(cell, None)
     task.cancel()
@@ -558,12 +558,12 @@ async def test_nor_when_it_is_stopped_and_started_again_and_again(slow):
                 await asyncio.sleep(0)
         await slow.until(lambda: slow.tried(a, "by")[-1:] == ["59"])
         # Its attempt is written down a moment before its Run begins.
-        await slow.until(lambda: slow.planes.exits(a)[-1:] == [None])
-        assert slow.planes.exits(a).count(None) == 1
+        await slow.until(lambda: slow.parents.exits(a)[-1:] == [None])
+        assert slow.parents.exits(a).count(None) == 1
         assert slow.status(a) == "running"
 
 
-@pytest.mark.parametrize("planes", ["memory", "sqlite"], indirect=True)
+@pytest.mark.parametrize("parents", ["memory", "sqlite"], indirect=True)
 async def test_several_programs_ask_at_once_and_each_ask_counts(system):
     a = system.does("a", nu.Noop())
     with system.opens():
@@ -573,7 +573,7 @@ async def test_several_programs_ask_at_once_and_each_ask_counts(system):
             await asyncio.gather(*asks)
         await system.is_(a, "done")
         assert system.asks(a) == system.tried(a, "ask")[-1] == 40
-        assert set(system.planes.exits(a)) == {"ok"}
+        assert set(system.parents.exits(a)) == {"ok"}
 
 
 # --- closing and opening again ---
@@ -589,8 +589,8 @@ async def closing(system, *starts, until):
 
 
 async def test_what_was_cut_off_runs_again_when_the_system_opens(opened):
-    with opened() as planes:
-        system = Sys(planes, init_ctl(), LONG)
+    with opened() as parents:
+        system = Sys(parents, init_ctl(), LONG)
         does = {"job": STAYS, "service": STAYS, "once": STAYS, "waits": FAILS, "ended": nu.Noop()}
         cells = {name: system.does(name, term) for name, term in does.items()}
         cells |= {name: system.does(name, STAYS) for name in ("stopped", "asked")}
@@ -598,15 +598,15 @@ async def test_what_was_cut_off_runs_again_when_the_system_opens(opened):
         starts = [start(cell, again=again.get(name, "on-failure")) for name, cell in cells.items()]
         exits = {"job": None, "service": None, "once": None, "stopped": None, "asked": None}
         exits |= {"waits": "failed", "ended": "ok"}
-        done = lambda: all(planes.exits(cells[name]) == [how] for name, how in exits.items())  # noqa: E731
+        done = lambda: all(parents.exits(cells[name]) == [how] for name, how in exits.items())  # noqa: E731
         await closing(system, *starts, until=done)
         # All that ran ended with it.
-        ended = {name: planes.exits(cells[name]) for name in exits}
+        ended = {name: parents.exits(cells[name]) for name in exits}
         assert ended == {name: [how or "cancelled"] for name, how in exits.items()}
         assert system.status(cells["job"]) == "waiting"
 
-    with opened() as planes:
-        system = Sys(planes, init_ctl(), LONG)
+    with opened() as parents:
+        system = Sys(parents, init_ctl(), LONG)
         # Asked for in between, while nothing runs.
         system.read(stop(cells["stopped"]) >> start(cells["asked"], again="never"))
         with system.opens():
@@ -617,7 +617,7 @@ async def test_what_was_cut_off_runs_again_when_the_system_opens(opened):
             going = {cells[name] for name in ("job", "service", "asked", "waits")}
             assert set(system.wanted()) == going
             for name in ("once", "ended", "stopped"):
-                assert planes.exits(cells[name]) == ended[name]
+                assert parents.exits(cells[name]) == ended[name]
             why = {name: system.tried(cell, "why")[1:] for name, cell in cells.items()}
     assert why == {
         "job": ["cut off"],

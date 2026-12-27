@@ -19,7 +19,7 @@ def rules(given: nu.DictArg[str, nu.Transform], *, body: nu.Nu | Unset = UNSET) 
         def noted(program):
             return nu.TryCatch(program, finally_=nu.print("ended", Here.run))
 
-        rules({".noted": noted, ".web .card[lang=en]": framed}, body=run(plane))
+        rules({".noted": noted, ".web .card[lang=en]": framed}, body=run(parent))
 
     A transform is a function that takes the program, a term, and returns the one
     to run instead. It is called each time a matching cell runs, before anything

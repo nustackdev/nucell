@@ -9,6 +9,7 @@ Below is the changelog for **nucell** and **nucell-std** - the full commit strea
 
 ## Unreleased
 
+- Say parent instead of plane, a word of the old nuspace
 - Rewrite the readme around the one primitive, the Cell
 
 ## 0.1.0 - 2026-12-26

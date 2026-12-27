@@ -1,4 +1,4 @@
-"""A system that changes itself: a plane that runs its cells, and a cell that adds more of them.
+"""A system that changes itself: a parent that runs its cells, and a cell that adds more of them.
 
 ``/home`` runs its children and follows them. ``clock`` ticks into an attribute
 of its own, ``watcher`` prints when it does, ``maker`` adds a second watcher,
@@ -55,23 +55,23 @@ def watcher(source: nu.StrArg) -> nu.Nu:
     """Print the ticks of the cell at ``source`` whenever that changes."""
     seen = me.at(source)
     said = nu.print("   ", me.name, "sees", seen.attributes.get_item("ticks", 0))
-    # Taken out of its plane, this cell has no neighbours any more.
+    # Taken out of its parent, this cell has no neighbours any more.
     return nu.ReactEvery(seen.on_change(), kv.atomic(nu.IfDo(seen.exists(), said)))
 
 
 def maker(source: nu.StrArg, wait: nu.FloatArg = 1.0) -> nu.Nu:
     """Add a cell with the content of the one at ``source``, rename it, and take it out again."""
-    pause, like, plane = nu.Delay(wait), me.at(source), me.at("..")
+    pause, like, parent = nu.Delay(wait), me.at(source), me.at("..")
     return (
         pause
         >> nu.print("maker: add second")
-        >> add(plane, "second", spec=like.spec, version=like.version, args=like.args)
+        >> add(parent, "second", spec=like.spec, version=like.version, args=like.args)
         >> pause
         >> nu.print("maker: call it renamed")
-        >> edit(plane.at("second"), name="renamed")
+        >> edit(parent.at("second"), name="renamed")
         >> pause
         >> nu.print("maker: detach it")
-        >> detach(plane.at("renamed"))
+        >> detach(parent.at("renamed"))
     )
 
 

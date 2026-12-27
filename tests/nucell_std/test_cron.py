@@ -42,8 +42,8 @@ def looks_often(monkeypatch):
 class Cron(Sys):
     """A system with cells that ``cron`` wakes, on a clock that only a test moves."""
 
-    def __init__(self, planes, clock):
-        super().__init__(planes, init_sys())
+    def __init__(self, parents, clock):
+        super().__init__(parents, init_sys())
         self.clock = clock
 
     def times(self, cell):
@@ -79,8 +79,8 @@ def clock(monkeypatch):
 
 
 @pytest.fixture
-def system(planes, clock):
-    return Cron(planes, clock)
+def system(parents, clock):
+    return Cron(parents, clock)
 
 
 # --- what is set ---
@@ -154,10 +154,10 @@ def test_no_such_cell_and_ctl_itself_are_refused(system, word):
 
 
 @pytest.mark.parametrize("word", WORDS.values(), ids=WORDS)
-def test_without_the_cell_nothing_can_be_set(planes, word):
-    a = planes.does("a", STAYS)
+def test_without_the_cell_nothing_can_be_set(parents, word):
+    a = parents.does("a", STAYS)
     with pytest.raises(Missing, match="sys"):
-        planes.cells.run_sync(word(a))
+        parents.cells.run_sync(word(a))
 
 
 # --- the next time ---
@@ -277,10 +277,10 @@ async def test_times_that_come_while_it_runs_make_it_run_once_more(system, clock
             clock[0] += 60
             await system.asked(a, n)
         await system.caught_up()
-        assert system.planes.exits(a) == [None]
+        assert system.parents.exits(a) == [None]
         await system.open(a, 2)
         await system.is_(a, "done")
-        assert system.planes.exits(a) == ["ok", "ok"]
+        assert system.parents.exits(a) == ["ok", "ok"]
 
 
 async def test_one_that_is_stopped_stays_so(system, clock):
@@ -291,7 +291,7 @@ async def test_one_that_is_stopped_stays_so(system, clock):
             clock[0] += 60
             await system.looked()
         await system.caught_up()
-        assert system.planes.exits(a) == []
+        assert system.parents.exits(a) == []
         # Its times went by all the same.
         assert system.next(a) > clock[0]
 
@@ -344,7 +344,7 @@ async def test_what_was_cut_off_and_goes_again_is_not_run_once_more_for_a_missed
         await system.looked()
         await system.open(a, 2)
         await system.is_(a, "done")
-        assert system.planes.exits(a) == ["cancelled", "ok"]
+        assert system.parents.exits(a) == ["cancelled", "ok"]
         # Its times go on.
         clock[0] += HOUR
         await system.went(a, "cancelled", "ok", None)
@@ -372,12 +372,12 @@ async def test_all_that_is_due_when_it_opens_is_one_ask(system, clock):
         assert system.asks(a) == 1
 
 
-@pytest.mark.parametrize("planes", ["sqlite"], indirect=True)
+@pytest.mark.parametrize("parents", ["sqlite"], indirect=True)
 def test_which_opening_it_is_costs_the_same_after_many(system):
-    cells = system.planes.cells
+    cells = system.parents.cells
     for _ in range(5):
         cells.run_sync(add_run(CTL))
-    old = system.planes.ids(CTL)[:-1]
+    old = system.parents.ids(CTL)[:-1]
     a = system.does("a", nu.Noop())
     cells.keys.clear()
     cells.scanned.clear()
@@ -390,7 +390,7 @@ def test_which_opening_it_is_costs_the_same_after_many(system):
 # --- arms ---
 
 
-@pytest.mark.parametrize("planes", ["memory", "sqlite"], indirect=True)
+@pytest.mark.parametrize("parents", ["memory", "sqlite"], indirect=True)
 async def test_cells_come_and_go_and_the_others_do_not_notice(system, clock):
     a, b = system.does("a", nu.Noop()), system.does("b", nu.Noop())
     with system.opens():

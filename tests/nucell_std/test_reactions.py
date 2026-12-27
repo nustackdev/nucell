@@ -50,8 +50,8 @@ def watch(what):
 class Reactions(Sys):
     """A system with ``/chat``, which changes, and ``/indexer``, which is woken."""
 
-    def __init__(self, planes):
-        super().__init__(planes, init_sys())
+    def __init__(self, parents):
+        super().__init__(parents, init_sys())
         self.chat = self.does("chat", nu.Noop())
         self.indexer = self.does("indexer", nu.Noop())
 
@@ -61,7 +61,7 @@ class Reactions(Sys):
     async def watches(self, name):
         """Wait until the reaction ``name`` watches."""
         cell = self.child(name)
-        await self.until(lambda: self.planes.exits(cell)[-1:] == [None])
+        await self.until(lambda: self.parents.exits(cell)[-1:] == [None])
         # Its Run begins a moment before its program does. What is asked for later runs later.
         await self.caught_up()
         return cell
@@ -73,8 +73,8 @@ class Reactions(Sys):
 
 
 @pytest.fixture
-def system(planes):
-    return Reactions(planes)
+def system(parents):
+    return Reactions(parents)
 
 
 async def test_a_change_wakes_the_cell_each_time(system):
@@ -88,9 +88,9 @@ async def test_a_change_wakes_the_cell_each_time(system):
         assert system.tried(system.indexer, "by") == [mail] * 3
         # ``ctl`` runs the cell, and not the reaction.
         parents = {
-            system.read(Run.from_id(id).parent()) for id in system.planes.ids(system.indexer)
+            system.read(Run.from_id(id).parent()) for id in system.parents.ids(system.indexer)
         }
-        assert parents.isdisjoint(system.planes.ids(mail))
+        assert parents.isdisjoint(system.parents.ids(mail))
 
 
 async def test_it_is_a_child_with_the_spec_and_starts_when_it_is_added(system):
@@ -104,7 +104,7 @@ async def test_it_is_a_child_with_the_spec_and_starts_when_it_is_added(system):
     assert system.read(REACTIONS.children().to_list()) == [mail]
     assert find_spec("nucell_std.reaction").body is reaction
     # Its Run is a child of the one of ``/sys/reactions``.
-    (id,) = system.planes.ids(mail)
+    (id,) = system.parents.ids(mail)
     assert system.read(Run.from_id(id).parent().cell) == system.read(REACTIONS)
 
 
@@ -138,7 +138,7 @@ async def test_a_burst_while_the_cell_runs_gives_one_more_run(system):
         await system.went(slow, "ok", None)
         await system.open(slow)
         await system.is_(slow, "done")
-        assert system.planes.exits(slow) == ["ok", "ok"]
+        assert system.parents.exits(slow) == ["ok", "ok"]
 
 
 async def test_a_change_while_the_system_is_off_starts_nothing(system):
@@ -165,7 +165,7 @@ async def test_one_that_is_removed_ends_and_leaves_its_name(system):
         await system.changes()
         await system.asked(system.chat, 1)
         assert system.asks(system.indexer) == 0
-        assert system.planes.exits(other) == [None]
+        assert system.parents.exits(other) == [None]
         # The cell is still there, but nowhere.
         assert system.read(Cell.from_id(mail).exists())
         assert system.read(Cell.from_id(mail).path().fallback(None)) is None

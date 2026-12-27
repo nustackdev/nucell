@@ -30,8 +30,8 @@ pytestmark = pytest.mark.timeout(60)
 
 
 @pytest.fixture
-def system(planes):
-    return Sys(planes, init_sys())
+def system(parents):
+    return Sys(parents, init_sys())
 
 
 def test_one_term_adds_all_three_and_changes_nothing_after(system):
@@ -57,7 +57,7 @@ def test_one_term_adds_all_three_and_changes_nothing_after(system):
 
 async def test_ctl_keeps_the_other_two_running(system):
     cron, reactions = system.read(CRON), system.read(REACTIONS)
-    assert system.planes.ids(cron) == system.planes.ids(reactions) == []
+    assert system.parents.ids(cron) == system.parents.ids(reactions) == []
     for exits in ([None], ["cancelled", None]):
         with system.opens() as task:
             await system.went(cron, *exits)
@@ -71,7 +71,7 @@ async def test_one_that_was_stopped_stays_so_on_the_next_start(system):
     with system.opens():
         await system.went(system.read(REACTIONS), None)
         await system.caught_up()
-        assert system.planes.ids(system.read(CRON)) == []
+        assert system.parents.ids(system.read(CRON)) == []
 
 
 class Seen(nu.Shape):

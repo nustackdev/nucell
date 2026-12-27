@@ -36,7 +36,7 @@ def runs(cells):
     return Runs(cells)
 
 
-class Planes(Runs):
+class Parents(Runs):
     """``Runs`` with a ``State`` store, that also tells how the runs of a cell went."""
 
     def does(self, name, term, parent=ROOT, cls=()):
@@ -58,7 +58,7 @@ class Planes(Runs):
 
 
 @contextmanager
-def open_planes(kind, tmp_path):
+def open_parents(kind, tmp_path):
     """A system with a ``State``, in memory, or in the files ``store.db`` and ``state.db``."""
     transport = InMemoryTransport()
     with (
@@ -72,20 +72,20 @@ def open_planes(kind, tmp_path):
         cells.held["log"] = []
         ctx = cells.ctx.bind(Navigator, Navigator(storage), State)
         cells.ctx = ctx.bind(ObserverProtocol, observer, State)
-        planes = Planes(cells)
+        parents = Parents(cells)
         #: Of the ``State`` store.
-        planes.codec = storage.codec
-        yield planes
+        parents.codec = storage.codec
+        yield parents
 
 
 @pytest.fixture
-def planes(request, tmp_path):
+def parents(request, tmp_path):
     """``runs`` for cells that run others. On memory, or on what the test asks for."""
-    with open_planes(getattr(request, "param", "memory"), tmp_path) as planes:
-        yield planes
+    with open_parents(getattr(request, "param", "memory"), tmp_path) as parents:
+        yield parents
 
 
 @pytest.fixture
 def opened(tmp_path):
     """Opens the system that is in files, as often as a test wants."""
-    return lambda: open_planes("sqlite", tmp_path)
+    return lambda: open_parents("sqlite", tmp_path)

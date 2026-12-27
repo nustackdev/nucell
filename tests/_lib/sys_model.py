@@ -45,25 +45,25 @@ def gated(then: nu.Nu | None = None) -> nu.Nu:
 class Sys:
     """The system, and what the tests ask of it. ``added`` adds the cells of ``/sys``."""
 
-    def __init__(self, planes, added: nu.Nu, waits: str = AT_ONCE) -> None:
-        self.planes, self.does, self.went = planes, planes.does, planes.went
-        self.until = planes.until
+    def __init__(self, parents, added: nu.Nu, waits: str = AT_ONCE) -> None:
+        self.parents, self.does, self.went = parents, parents.does, parents.went
+        self.until = parents.until
         self.lasts = 0
         self.read(added)
         self.read(set_content(CTL, "nucell_std.sys.ctl", "0.1.0", waits))
 
     def read(self, term: nu.Nu) -> object:
-        return self.planes.cells.run_sync(term)
+        return self.parents.cells.run_sync(term)
 
     async def do(self, term: nu.Nu) -> None:
-        await self.planes.cells.run(term)
+        await self.parents.cells.run(term)
 
     # --- open and closed ---
 
     @contextmanager
     def opens(self) -> Iterator[asyncio.Task]:
         """The system is open: ``ctl`` runs."""
-        with self.planes.meanwhile(run(CTL)) as task:
+        with self.parents.meanwhile(run(CTL)) as task:
             yield task
 
     async def closes(self, task: asyncio.Task) -> None:

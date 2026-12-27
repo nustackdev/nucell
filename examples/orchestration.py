@@ -1,6 +1,6 @@
 """Orchestration: a cell that keeps its children running, and one that runs them once.
 
-``/plane`` supervises three children. ``flaky`` fails once and comes back,
+``/parent`` supervises three children. ``flaky`` fails once and comes back,
 ``sign`` is edited while it runs, and ``engine``, which has a process of its
 own by its class, is stopped and restarted. Then ``/job`` runs its two
 children until both are done. It ends by itself after a few seconds.
@@ -65,16 +65,16 @@ SPECS = tuple(Spec(body.__name__, "0.1.0", body) for body in (sign, flaky, engin
 
 # --- the cells, and what happens to them ---
 
-plane, job, signed, engined = (
-    Cell.from_path(path) for path in ("/plane", "/job", "/plane/sign", "/plane/engine")
+parent, job, signed, engined = (
+    Cell.from_path(path) for path in ("/parent", "/job", "/parent/sign", "/parent/engine")
 )
 
 cells = (
     init_store()
-    >> add(ROOT, "plane", spec="nucell_std.supervise", version="0.1.0")
-    >> add(plane, "flaky", spec="orchestration.flaky", version="0.1.0")
-    >> add(plane, "sign", spec="orchestration.sign", version="0.1.0", args='args = {"text": "hi"}')
-    >> add(plane, "engine", spec="orchestration.engine", version="0.1.0", cls=["mp-proc"])
+    >> add(ROOT, "parent", spec="nucell_std.supervise", version="0.1.0")
+    >> add(parent, "flaky", spec="orchestration.flaky", version="0.1.0")
+    >> add(parent, "sign", spec="orchestration.sign", version="0.1.0", args='args = {"text": "hi"}')
+    >> add(parent, "engine", spec="orchestration.engine", version="0.1.0", cls=["mp-proc"])
     >> add(ROOT, "job", spec="nucell_std.run_all", version="0.1.0")
     >> add(job, "one", spec="orchestration.task", version="0.1.0")
     >> add(job, "two", spec="orchestration.task", version="0.1.0")
@@ -106,8 +106,8 @@ def runs(id: nu.Ref) -> nu.Nu:
 
 program = (
     cells
-    # The plane never ends by itself, so it goes when the events are over.
-    >> nu.Race(run(plane), events)
+    # The parent never ends by itself, so it goes when the events are over.
+    >> nu.Race(run(parent), events)
     >> nu.print("run the job")
     >> run(job)
     >> nu.ForEachDo(Cell.from_id(ROOT).descendants().to_list(), runs)
