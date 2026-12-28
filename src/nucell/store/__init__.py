@@ -11,12 +11,13 @@ from .cell import CellShape, Content
 from .init import init_store
 from .new import new_cell, new_id, new_run_id
 from .root import FORMAT, ROOT, Info, Store
-from .run import EXITS, RunRecord
+from .run import EXITS, GOING, RunRecord
 
 
 __all__ = [
     "EXITS",
     "FORMAT",
+    "GOING",
     "ROOT",
     "CellShape",
     "Content",

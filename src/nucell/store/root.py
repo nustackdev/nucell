@@ -18,6 +18,8 @@
         └── runs
             ├── parent[id]          the id of the run that started it
             ├── by_cell[cell]       ids[id], in order
+            ├── by_spec[spec]       ids[id], in order
+            ├── by_state[state]     ids[id], in order: going, ok, failed or cancelled
             └── tops[id]            the ones no run started, in order
 
 Every record is by id, and none repeats it. Two cells or runs are only in

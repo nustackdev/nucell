@@ -6,11 +6,14 @@ import nu
 import nustd.kv as kv
 
 
-__all__ = ["EXITS", "RunIds", "RunIndexes", "RunRecord"]
+__all__ = ["EXITS", "GOING", "RunIds", "RunIndexes", "RunRecord"]
 
 
 #: How a run can end.
 EXITS = ("ok", "failed", "cancelled")
+
+#: The state of a run until it ends, and from then on it is one of :data:`EXITS`.
+GOING = "going"
 
 
 class RunRecord(nu.Shape):
@@ -46,5 +49,9 @@ class RunIndexes(nu.Shape):
     parent = kv.DictRef.slot(str)
     #: By cell id: its runs. Absent for a cell that never ran.
     by_cell = kv.DictRef.slot(RunIds)
+    #: By the id of a Spec: the runs that began with it.
+    by_spec = kv.DictRef.slot(RunIds)
+    #: By :data:`GOING` or one of :data:`EXITS`: the runs in that state now.
+    by_state = kv.DictRef.slot(RunIds)
     #: By the id of a run that no run started, in the order they began. Always ``True``.
     tops = kv.LogDictRef.slot(bool)

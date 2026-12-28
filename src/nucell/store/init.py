@@ -43,6 +43,8 @@ def init_store() -> nu.Nu:
         >> Store.run_children.init({})
         >> runs.parent.init({})
         >> runs.by_cell.init({})
+        >> runs.by_spec.init({})
+        >> runs.by_state.init({})
         >> runs.tops.init({})
         >> nu.IfDo(Store.cells.contains(ROOT).not_(), new_cell(ROOT))
     )

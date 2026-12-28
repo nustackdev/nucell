@@ -10,7 +10,7 @@ import nustd.time
 from nu.lang import UNSET, Unset
 from nucell.cell.reach import known as known_cell
 from nucell.run.record import known_or_none
-from nucell.store import Store, new_run_id
+from nucell.store import GOING, Store, new_run_id
 
 
 if TYPE_CHECKING:
@@ -45,7 +45,10 @@ def add(
     run, indexes = _Args.run, Store.indexes.runs
     record, held = Store.runs[run], Store.cell_content[_Args.cell]
     content = (
-        record.spec.set(held.spec) >> record.version.set(held.version) >> record.args.set(held.args)
+        record.spec.set(held.spec)
+        >> record.version.set(held.version)
+        >> record.args.set(held.args)
+        >> indexes.by_spec[held.spec].ids.set_item(run, True)
     )
     siblings = Store.run_children[_Args.parent].ids
     below = siblings.set_item(run, True) >> indexes.parent.set_item(run, _Args.parent)
@@ -55,6 +58,7 @@ def add(
         >> record.started_at.set(nustd.time.time())
         >> Store.run_children[run].ids.set({})
         >> indexes.by_cell[_Args.cell].ids.set_item(run, True)
+        >> indexes.by_state[GOING].ids.set_item(run, True)
         >> nu.IfDo(_Args.parent.is_(None), indexes.tops.set_item(run, True), below)
     )
     if into is not UNSET:

@@ -222,7 +222,7 @@ async def test_a_watch_on_what_is_not_there_is_missing(cells, ids):
             await cells.run(watch)
 
 
-@pytest.mark.parametrize("what", ["cell"])
+@pytest.mark.parametrize("what", ["cell", "spec", "state"])
 async def test_a_watch_by_nothing_is_missing_and_by_what_nobody_has_is_not(cells, what):
     watch = getattr(Runs, f"on_by_{what}_change")
     with pytest.raises(Missing, match=f"no {what} "):

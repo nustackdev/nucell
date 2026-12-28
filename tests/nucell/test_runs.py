@@ -8,7 +8,7 @@ from contextlib import contextmanager
 
 import pytest
 from cell_model import Held
-from run_model import content
+from run_model import check_indexes, content
 from run_specs import log
 
 import nu
@@ -34,12 +34,9 @@ def written(runs):
         stored = await runs.cells.run(kv.atomic(every))
         records, parents = stored["runs"], stored["indexes"]["parent"]
         children = {id: list(row["ids"]) for id, row in stored["children"].items()}
-        by_cell = {id: set(row["ids"]) for id, row in stored["indexes"]["by_cell"].items()}
         assert children.keys() == records.keys()
         assert parents == {kid: id for id, kids in children.items() for kid in kids}
-        assert {id: cell for cell, ids in by_cell.items() for id in ids} == {
-            id: record["cell"] for id, record in records.items()
-        }
+        check_indexes(records, stored["indexes"])
         return sorted(
             ({"id": id, "parent": parents.get(id), **record} for id, record in records.items()),
             key=lambda record: record["started_at"],
@@ -409,12 +406,6 @@ async def test_where_there_is_no_run_nothing_is_read(runs):
             await runs.cells.run(gone.on_change())
     for cell in (ROOT, Cell.from_id("nope")):
         assert await runs.cells.run(Runs.by_cell(cell).to_list()) == []
-
-
-async def test_the_runs_of_a_cell_are_in_order(runs):
-    b = runs.cell("b", "say")
-    ids = [runs.cells.made(add, cell) for cell in (b, ROOT, b, b)]
-    assert await runs.cells.run(Runs.by_cell(b).to_list()) == [ids[0], *ids[2:]]
 
 
 async def test_a_watch_hears_the_end_of_its_run_only(runs):

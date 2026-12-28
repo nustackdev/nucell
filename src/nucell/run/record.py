@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING
 import nu
 import nustd.kv as kv
 from nucell.cell.cell import Cell
-from nucell.store import Store
+from nucell.store import GOING, Store
 from nucell.tree import Many, One, Rows, walk
 
 
@@ -61,7 +61,7 @@ class Run(One["Runs"]):
         me.children().each(lambda run: nu.print(run.cell.path(), run.exit))
 
     A run that is going has no ``ended_at`` and no ``exit``. Neither has one
-    whose process died.
+    whose process died, so its ``state`` stays ``going``.
     """
 
     _rows = RUNS
@@ -104,6 +104,16 @@ class Run(One["Runs"]):
         return nu.Str(kv.atomic(Store.runs[self._key].exit))
 
     @property
+    def state(self) -> nu.Str:
+        """``going`` until it ends, then its ``exit``."""
+
+        def body(me: nu.Ref) -> nu.Nu:
+            state = Store.runs[me].exit.fallback(GOING)
+            return nu.If(Store.runs.contains(me), state, nu.NullForm())
+
+        return nu.Str(kv.atomic(nu.let(body, me=self._key)))
+
+    @property
     def error(self) -> nu.Str:
         """What went wrong. NULL unless it failed."""
         return nu.Str(kv.atomic(Store.runs[self._key].error))
@@ -131,15 +141,15 @@ class Runs(Many[Run]):
     and how its functions are used, is said in :class:`~nucell.tree.Many`::
 
         Runs.by_cell(team).last().error
-        Runs.tops().map(lambda run: run.cell.path())
+        Runs.by_state("going").map(lambda run: run.cell.path())
 
-    **Lookups** are ``tops()`` and ``by_cell(...)``. Each
-    asks an index and scans nothing. They give runs in the order they began, by the
+    **Lookups** are ``tops()``, ``by_cell(...)``, ``by_spec(...)`` and ``by_state(...)``. Each
+    asks an index and scans nothing. The first three give runs in the order they began, by the
     clock of the machine: one that begins after the clock was set back can come too early. One
     that nothing is found by, or that reads NULL, finds none.
 
     **Watches** are the same names with ``on_`` and ``_change``, like
-    ``on_by_cell_change(team)``. Each is told of a run that comes to what the lookup
+    ``on_by_state_change("going")``. Each is told of a run that comes to what the lookup
     finds and of one that goes, and hands on its id. It can be opened before there is any.
     What it is by is read once, when the subscription opens, and one that reads NULL raises
     :class:`~nucell.errors.Missing`. Else they are as those of a ``Cell``.
@@ -158,6 +168,29 @@ class Runs(Many[Run]):
     def on_by_cell_change(cls, cell: nu.StrArg) -> nu.Nu[str]:
         """Told when a run of ``cell`` begins."""
         return cls._on_by(Store.indexes.runs.by_cell, cell, "cell")
+
+    @classmethod
+    def by_spec(cls, spec: nu.StrArg) -> Runs:
+        """All runs that began with this Spec, by its id, in the order they began."""
+        return cls._by(Store.indexes.runs.by_spec, spec)
+
+    @classmethod
+    def on_by_spec_change(cls, spec: nu.StrArg) -> nu.Nu[str]:
+        """Told when a run with this Spec begins."""
+        return cls._on_by(Store.indexes.runs.by_spec, spec, "spec")
+
+    @classmethod
+    def by_state(cls, state: nu.StrArg) -> Runs:
+        """The runs that are ``going``, or that ended ``ok``, ``failed`` or ``cancelled``.
+
+        In the order they got there. One whose process died stays among the ``going``.
+        """
+        return cls._by(Store.indexes.runs.by_state, state)
+
+    @classmethod
+    def on_by_state_change(cls, state: nu.StrArg) -> nu.Nu[str]:
+        """Told when a run gets into this state, or out of it: for ``going``, when any begins or ends."""
+        return cls._on_by(Store.indexes.runs.by_state, state, "state")
 
 
 Run._many = Runs

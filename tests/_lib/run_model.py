@@ -2,6 +2,7 @@
 
 - :class:`Runs`: a system whose cells are run.
 - :class:`Past`: runs as dicts and lists, with their walks by definition, as :class:`~cell_model.Tree`.
+- :func:`check_indexes`: whether what is found of runs without a scan is what a scan finds.
 - :func:`begin_and_end`: random runs in a system, and their ``Past``.
 """
 
@@ -28,7 +29,7 @@ if TYPE_CHECKING:
     import nu
 
 
-__all__ = ["Past", "Runs", "begin_and_end", "content"]
+__all__ = ["Past", "Runs", "begin_and_end", "check_indexes", "content"]
 
 
 def content(spec: str, args: str = "") -> dict[str, str]:
@@ -118,6 +119,27 @@ class Past(Tree):
             return [own, *(row for kid in self.kids[id] for row in line(kid, depth + 1))]
 
         return "\n".join(row for top in self.tops() for row in line(top, 0))
+
+
+def check_indexes(records: dict[str, dict], indexes: dict) -> None:
+    """Check each index of runs against all ``records``. ``parent`` counts as right."""
+
+    def rows(key: Callable[[dict], str | None]) -> dict[str, set[str]]:
+        found: dict[str, set[str]] = {}
+        for id, record in records.items():
+            if key(record) is not None:
+                found.setdefault(key(record), set()).add(id)
+        return found
+
+    for name, key in {
+        "by_cell": lambda record: record["cell"],
+        "by_spec": lambda record: record.get("spec"),
+        "by_state": lambda record: record["exit"] if "ended_at" in record else "going",
+    }.items():
+        # A row stays when its last run is gone.
+        held = {at: set(row["ids"]) for at, row in indexes[name].items() if row["ids"]}
+        assert held == rows(key), name
+    assert set(indexes["tops"]) == records.keys() - indexes["parent"].keys()
 
 
 def begin_and_end(cells: Cells, rng: random.Random, size: int) -> Past:
