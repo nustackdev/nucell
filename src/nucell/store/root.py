@@ -17,7 +17,8 @@
         │   └── tops[id]            the ones with no parent
         └── runs
             ├── parent[id]          the id of the run that started it
-            └── by_cell[cell]       ids[id], in order
+            ├── by_cell[cell]       ids[id], in order
+            └── tops[id]            the ones no run started, in order
 
 Every record is by id, and none repeats it. Two cells or runs are only in
 relation to each other in ``cell_children``, ``run_children`` and ``parent``.

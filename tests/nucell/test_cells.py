@@ -11,6 +11,7 @@ import nu
 import nustd.kv as kv
 from nucell.cell import Cell, Cells, add, make
 from nucell.errors import Missing, Refused
+from nucell.run import Run, Runs
 from nucell.store import ROOT, Store
 
 
@@ -123,6 +124,13 @@ async def test_a_test_is_a_selector_a_function_or_some_cells(cells, ids, named):
         assert await named(every.filter(test)) == fit
         left = [name for name in "a a1 deep a2 b b1 c".split() if name not in fit.split()]
         assert await named(every.exclude(test)) == " ".join(left)
+
+
+def test_what_can_be_no_test_is_refused():
+    for test in (Run.from_id("x"), Runs.tops(), 3, None):
+        for keep in (Cells.tops().filter, Cells.tops().exclude):
+            with pytest.raises(TypeError, match="a test is a function, a Cell or some to be one"):
+                keep(test)
 
 
 async def test_filters_go_on_from_filters(ids, named):

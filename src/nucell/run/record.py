@@ -1,45 +1,37 @@
-"""``Run``: a term that says how to reach what is written down of one run."""
+"""``Run``: a term that says how to reach what is written down of one run. ``Runs``: of many.
+
+They are to runs what :class:`~nucell.cell.Cell` and :class:`~nucell.cell.Cells` are to
+cells. A run is a child of the one whose program started it. It never moves and has no
+name, so there are no paths and no changes.
+"""
 
 from __future__ import annotations
 
 from operator import itemgetter
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import nu
 import nustd.kv as kv
-from nu.lang import Form, Null, Surface, is_null
 from nucell.cell.cell import Cell
-from nucell.errors import Missing
 from nucell.store import Store
+from nucell.tree import Many, One, Rows, walk
 
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
-
     from nu.lang import NoneArg
 
 
-__all__ = ["Run", "known", "known_or_none", "runs_of"]
+__all__ = ["RUNS", "Run", "Runs", "known", "known_or_none"]
 
 
-@nu.host
-def _LookUp(id: str | Null, runs: Mapping) -> str | Null:  # noqa: N802
-    return id if is_null(id) or id in runs else Null(str(id))
-
-
-def _known(run: str | Null, runs: Mapping) -> str:
-    if is_null(run) or run not in runs:
-        msg = f"no run {(run.hint or repr(run)) if is_null(run) else run}"
-        raise Missing(msg)
-    return run
-
-
-_Known = nu.host(_known, name="Known")
-
-
-@nu.host
-def _KnownOrNone(run: str | Null | None, runs: Mapping) -> str | None:  # noqa: N802
-    return None if run is None else _known(run, runs)
+#: The rows of the runs, for the walks.
+RUNS = Rows(
+    "run",
+    Store.runs,
+    Store.run_children,
+    Store.indexes.runs.parent,
+    Store.indexes.runs.tops,
+)
 
 
 def known(run: nu.StrArg) -> nu.Nu:
@@ -48,53 +40,33 @@ def known(run: nu.StrArg) -> nu.Nu:
     Raises:
         Missing: It is NULL, a ``Run`` that leads nowhere, or an id that is no run.
     """
-    return _Known(run, Store.runs)
+    return walk.known(RUNS, run)
 
 
 def known_or_none(run: nu.StrArg | NoneArg) -> nu.Nu:
     """As :func:`known`, but ``None`` is no run and stays ``None``."""
-    return _KnownOrNone(run, Store.runs)
+    # In a list, as it may read NULL.
+    return nu.let(lambda held: nu.If(held[0].is_(None), None, known(held[0])), held=nu.List.of(run))
 
 
-def _ids(rows: nu.Ref, key: nu.StrArg) -> nu.Iterator:
-    """The run ids in the row at ``key``, in order. None when there is no such row."""
-    return nu.Iterator(kv.atomic(nu.Iter(nu.If(rows.contains(key), rows[key].ids.keys(), []))))
-
-
-class Run(Surface, Form[str]):
+class Run(One["Runs"]):
     """One run, or none. Yields its id, or NULL.
 
     Make one with :meth:`from_id`. As with a :class:`~nucell.cell.Cell`, what
     it has is a property, what has to be looked for is a method, and all of it
-    reads NULL or is empty when there is no run. Streams yield ids::
+    reads NULL or is empty when there is no run. **Walks** give one ``Run`` or
+    :class:`Runs`, see :class:`~nucell.tree.One`::
 
-        it = Run.from_id(id)
-        nu.ForEachDo(it.children(), lambda id: nu.print(Run.from_id(id).exit))
+        me = Run.from_id(Here.run)
+        me.children().each(lambda run: nu.print(run.cell.path(), run.exit))
 
     A run that is going has no ``ended_at`` and no ``exit``. Neither has one
     whose process died.
     """
 
-    @classmethod
-    def from_id(cls, id: nu.StrArg) -> Run:
-        """The run with this id. None when the store has no such run."""
-        return cls(kv.atomic(_LookUp(id, Store.runs)))
-
-    @property
-    def _key(self) -> nu.Nu:
-        """The id, ``""`` when there is no run. Nothing is ever stored under ``""``."""
-        return nu.Fallback(self, "")
+    _rows = RUNS
 
     # --- what it has ---
-
-    def exists(self) -> nu.Bool:
-        """Whether there is a run."""
-        return self.is_null().not_()
-
-    @property
-    def id(self) -> nu.Str:
-        """Its id."""
-        return nu.Str(self)
 
     @property
     def cell(self) -> Cell:
@@ -136,19 +108,9 @@ class Run(Surface, Form[str]):
         """What went wrong. NULL unless it failed."""
         return nu.Str(kv.atomic(Store.runs[self._key].error))
 
-    # --- the runs around it ---
-
-    def parent(self) -> Run:
-        """The run whose program started it. None for a root run."""
-        return Run(kv.atomic(Store.indexes.runs.parent[self._key]))
-
-    def children(self) -> nu.Iterator:
-        """The ids of the runs its program started, in order."""
-        return _ids(Store.run_children, self._key)
-
     # --- watching ---
 
-    def on_change(self) -> nu.Nu[Any]:
+    def on_change(self) -> nu.Nu[str]:
         """Told when it ends. Hands on its id. For a reactive flow, as the watches of a ``Cell``.
 
         Raises:
@@ -158,6 +120,44 @@ class Run(Surface, Form[str]):
         return kv.atomic(Store.runs[known(self)].on_change(emit=itemgetter(2)))
 
 
-def runs_of(cell: nu.StrArg) -> nu.Iterator:
-    """The ids of all runs of ``cell``, in the order they began."""
-    return _ids(Store.indexes.runs.by_cell, nu.Fallback(cell, ""))
+# --- many ---
+
+
+class Runs(Many[Run]):
+    """Any number of runs, each once, in the order they are found.
+
+    A stream of ids. The walks of a :class:`Run` give one, :meth:`of` makes one from
+    single runs, and the others look them up. What it shares with any stream of a forest,
+    and how its functions are used, is said in :class:`~nucell.tree.Many`::
+
+        Runs.by_cell(team).last().error
+        Runs.tops().map(lambda run: run.cell.path())
+
+    **Lookups** are ``tops()`` and ``by_cell(...)``. Each
+    asks an index and scans nothing. They give runs in the order they began, by the
+    clock of the machine: one that begins after the clock was set back can come too early. One
+    that nothing is found by, or that reads NULL, finds none.
+
+    **Watches** are the same names with ``on_`` and ``_change``, like
+    ``on_by_cell_change(team)``. Each is told of a run that comes to what the lookup
+    finds and of one that goes, and hands on its id. It can be opened before there is any.
+    What it is by is read once, when the subscription opens, and one that reads NULL raises
+    :class:`~nucell.errors.Missing`. Else they are as those of a ``Cell``.
+    """
+
+    _one = Run
+
+    # --- looked up ---
+
+    @classmethod
+    def by_cell(cls, cell: nu.StrArg) -> Runs:
+        """All runs of ``cell``, in the order they began."""
+        return cls._by(Store.indexes.runs.by_cell, cell)
+
+    @classmethod
+    def on_by_cell_change(cls, cell: nu.StrArg) -> nu.Nu[str]:
+        """Told when a run of ``cell`` begins."""
+        return cls._on_by(Store.indexes.runs.by_cell, cell, "cell")
+
+
+Run._many = Runs

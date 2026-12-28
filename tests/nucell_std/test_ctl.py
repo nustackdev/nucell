@@ -13,7 +13,7 @@ import nu
 import nustd.kv as kv
 from nucell.cell import Cell
 from nucell.errors import Missing, Refused
-from nucell.run import Here, Run, rules, run, runs_of
+from nucell.run import Here, Run, Runs, rules, run
 from nucell.spec import find_spec
 from nucell.store import ROOT, Store
 from nucell_std.pool import in_process, pool
@@ -38,7 +38,7 @@ FAILS = nu.raise_(KeyError, "x")
 
 
 def fails_first(times, then=STAYS):
-    return nu.IfDo(runs_of(Here.cell).count() <= times, FAILS) >> then
+    return nu.IfDo(Runs.by_cell(Here.cell).count() <= times, FAILS) >> then
 
 
 def held(system, cell):

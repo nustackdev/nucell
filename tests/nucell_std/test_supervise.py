@@ -11,7 +11,7 @@ import nu
 import nustd.kv as kv
 from nucell.cell import Cell, add
 from nucell.errors import Missing
-from nucell.run import Here, Run, rules, run, runs_of
+from nucell.run import Here, Run, Runs, rules, run
 from nucell.spec import find_spec
 from nucell.store import ROOT, Store
 from nucell_std.orchestration import restart, stop, supervise
@@ -29,7 +29,7 @@ FAILS = nu.raise_(KeyError, "x")
 
 def fails_first(times):
     """Fails in the first ``times`` runs of its cell, then stays."""
-    return nu.IfDo(runs_of(Here.cell).count() <= times, FAILS) >> STAYS
+    return nu.IfDo(Runs.by_cell(Here.cell).count() <= times, FAILS) >> STAYS
 
 
 @pytest.fixture

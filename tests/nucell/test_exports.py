@@ -43,7 +43,7 @@ AREAS = {
         "make",
     },
     "errors": {"Exists", "Missing", "NucellError", "Refused", "Unbuildable"},
-    "run": {"Here", "Run", "Rules", "RulesRef", "add", "end", "rules", "run", "runs_of"},
+    "run": {"Here", "Run", "Runs", "Rules", "RulesRef", "add", "end", "rules", "run"},
     "spec": {"GROUP", "Spec", "find_spec"},
 }
 

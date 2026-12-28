@@ -33,7 +33,7 @@ class RunRecord(nu.Shape):
 
 
 class RunIds(nu.Shape):
-    """Some runs, in the order they began."""
+    """Some runs, in the order they were added here."""
 
     #: By run id. Always ``True``.
     ids = kv.LogDictRef.slot(bool)
@@ -42,7 +42,9 @@ class RunIds(nu.Shape):
 class RunIndexes(nu.Shape):
     """What is found of runs without a scan. Written in the same commit as the fact."""
 
-    #: By run id: the id of the run that started it. Absent for a root run.
+    #: By run id: the id of the run that started it. Absent for a top.
     parent = kv.DictRef.slot(str)
     #: By cell id: its runs. Absent for a cell that never ran.
     by_cell = kv.DictRef.slot(RunIds)
+    #: By the id of a run that no run started, in the order they began. Always ``True``.
+    tops = kv.LogDictRef.slot(bool)

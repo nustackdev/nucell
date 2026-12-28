@@ -25,7 +25,7 @@ class _Args(nu.Shape):
 
     run = nu.StrRef.slot()
     cell = nu.StrRef.slot()
-    #: ``None`` for a root run.
+    #: ``None`` for a top.
     parent = nu.StrRef.slot()
 
 
@@ -36,25 +36,26 @@ def add(
 
     Args:
         cell: The cell. Its content is copied, if it has any.
-        parent: The run that started this one. ``None`` for a root run.
+        parent: The run that started this one. ``None`` for a top.
         into: A ref set to the new id.
 
     Raises:
         Missing: No such cell or parent.
     """
-    run, parents = _Args.run, Store.indexes.runs.parent
+    run, indexes = _Args.run, Store.indexes.runs
     record, held = Store.runs[run], Store.cell_content[_Args.cell]
     content = (
         record.spec.set(held.spec) >> record.version.set(held.version) >> record.args.set(held.args)
     )
-    below = Store.run_children[_Args.parent].ids.set_item(run, True)
+    siblings = Store.run_children[_Args.parent].ids
+    below = siblings.set_item(run, True) >> indexes.parent.set_item(run, _Args.parent)
     added = (
         record.cell.set(_Args.cell)
         >> nu.IfDo(held.spec.exists(), content)
         >> record.started_at.set(nustd.time.time())
         >> Store.run_children[run].ids.set({})
-        >> Store.indexes.runs.by_cell[_Args.cell].ids.set_item(run, True)
-        >> nu.IfDo(_Args.parent.is_(None).not_(), below >> parents.set_item(run, _Args.parent))
+        >> indexes.by_cell[_Args.cell].ids.set_item(run, True)
+        >> nu.IfDo(_Args.parent.is_(None), indexes.tops.set_item(run, True), below)
     )
     if into is not UNSET:
         added = added >> into.set(run)

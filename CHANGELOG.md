@@ -9,6 +9,7 @@ Below is the changelog for **nucell** and **nucell-std** - the full commit strea
 
 ## Unreleased
 
+- Rewrite how you ask for runs: they can be walked as cells can
 - What one and many cells can do is written once, for runs too
 - The walks around a cell are ready to go around a run as well
 - A cell without a parent is the top of a tree, as root is

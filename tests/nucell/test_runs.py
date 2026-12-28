@@ -16,7 +16,7 @@ import nustd.kv as kv
 from nucell.cell import Cell
 from nucell.cell import add as cell_add
 from nucell.errors import Missing, Refused, Unbuildable
-from nucell.run import Here, Run, add, end, run, runs_of
+from nucell.run import Here, Run, Runs, add, end, run
 from nucell.store import ROOT, Store, init_store
 
 
@@ -301,7 +301,7 @@ async def test_a_run_in_another_system_is_a_root_run_there(runs, written):
         kv.memory_navigator(tags=(Store,)),
         body=init_store()
         >> nu.TryCatch(run(ROOT), catch=nu.Noop())
-        >> log(Run.from_id(runs_of(ROOT).first()).parent()),
+        >> log(Runs.by_cell(ROOT).first().parent()),
     )
     await runs.run(runs.does("a", there))
     assert runs.said == [None]
@@ -320,7 +320,7 @@ async def test_into_has_the_id_before_the_program_is_built(runs):
     told = nu.TryCatch(run(ROOT, into=Mine.run), catch=log(Mine.run, Run.from_id(Mine.run).exit))
     await runs.cells.run(nu.let(Mine, told, run=""))
     id, exit = runs.said
-    assert (exit, await runs.cells.run(runs_of(ROOT).to_list())) == ("failed", [id])
+    assert (exit, await runs.cells.run(Runs.by_cell(ROOT).to_list())) == ("failed", [id])
 
 
 async def test_into_can_be_in_the_store_and_is_set_when_the_run_begins(runs):
@@ -408,13 +408,13 @@ async def test_where_there_is_no_run_nothing_is_read(runs):
         with pytest.raises(Missing, match="no run"):
             await runs.cells.run(gone.on_change())
     for cell in (ROOT, Cell.from_id("nope")):
-        assert await runs.cells.run(runs_of(cell).to_list()) == []
+        assert await runs.cells.run(Runs.by_cell(cell).to_list()) == []
 
 
 async def test_the_runs_of_a_cell_are_in_order(runs):
     b = runs.cell("b", "say")
     ids = [runs.cells.made(add, cell) for cell in (b, ROOT, b, b)]
-    assert await runs.cells.run(runs_of(b).to_list()) == [ids[0], *ids[2:]]
+    assert await runs.cells.run(Runs.by_cell(b).to_list()) == [ids[0], *ids[2:]]
 
 
 async def test_a_watch_hears_the_end_of_its_run_only(runs):
@@ -441,7 +441,7 @@ async def test_runs_are_written_on_any_store(open_store, kind, sync):
         with pytest.raises(Unbuildable):
             await system.run(run(ROOT))
         for cell, exit in (Cell.from_path("/a"), "ok"), (ROOT, "failed"):
-            assert await system.run(Run.from_id(runs_of(cell).first()).exit) == exit
+            assert await system.run(Runs.by_cell(cell).first().exit) == exit
 
 
 async def test_two_that_hold_one_store_run_side_by_side(open_store):
@@ -451,7 +451,7 @@ async def test_two_that_hold_one_store_run_side_by_side(open_store):
         await one.run(init_store() >> cell_add(ROOT, "a", **content("kinds")))
         ten = nu.ParallelAsync(*[run(a)] * 10)
         await asyncio.gather(one.run(ten), other.run(ten))
-        exits = runs_of(a).map(lambda id: Run.from_id(id).exit).to_list()
+        exits = Runs.by_cell(a).map(lambda run: run.exit).to_list()
         assert await one.run(exits) == ["ok"] * 20
 
 
