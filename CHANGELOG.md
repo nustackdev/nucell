@@ -9,6 +9,7 @@ Below is the changelog for **nucell** and **nucell-std** - the full commit strea
 
 ## Unreleased
 
+- Place, copy and wrap many cells at once, straight from a Cell
 - Set the name, class and attributes from the cell itself, one by one
 - Go from a cell to any around it, from many as from one
 - Find cells by what is beside, inside or above them, anywhere in the tree

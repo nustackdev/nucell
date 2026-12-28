@@ -2,33 +2,42 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 import nu
-import nustd.kv as kv
-from nucell.cell.walk import known
 from nucell.store import Store
 
-from .checks import Args, SpecArgs, SpecId, SpecVersion, given
+from .checks import Args, SpecArgs, SpecId, SpecVersion, change
 
 
-__all__ = ["fill", "set_content"]
+if TYPE_CHECKING:
+    from .checks import Change
 
 
-def fill(cell: nu.Ref) -> nu.Nu:
-    """Give ``cell`` the content in ``Args``, and list it under that Spec and no other."""
-    held, by_spec, spec = Store.content[cell], Store.indexes.by_spec, SpecId(Args.spec)
+__all__ = ["fill", "fill_given", "set_content"]
+
+
+def fill(cell: nu.Ref, spec: nu.StrArg, version: nu.StrArg, args: nu.StrArg) -> nu.Nu:
+    """Write the content of ``cell``, and list it under that Spec and no other."""
+    held, by_spec = Store.content[cell], Store.indexes.by_spec
     leave = nu.IfDo(held.spec.exists(), by_spec[held.spec].ids.del_item(cell))
     enter = by_spec[spec].ids.set_item(cell, True)
     return (
         nu.IfDo(held.spec.fallback("") != spec, leave >> enter)
         >> held.spec.set(spec)
-        >> held.version.set(SpecVersion(Args.version))
-        >> held.args.set(SpecArgs(Args.args))
+        >> held.version.set(version)
+        >> held.args.set(args)
     )
+
+
+def fill_given(cell: nu.Ref) -> nu.Nu:
+    """Give ``cell`` the content in ``Args``."""
+    return fill(cell, SpecId(Args.spec), SpecVersion(Args.version), SpecArgs(Args.args))
 
 
 def set_content(
     cell: nu.StrArg, spec: nu.StrArg, version: nu.StrArg, args: nu.StrArg = ""
-) -> nu.Nu:
+) -> Change:
     """Give a cell its content: a Spec, a version of it and args. Replaces what it had.
 
     Only written down. Whether there is such a Spec, and what the args say, is
@@ -47,5 +56,4 @@ def set_content(
         Refused: ``spec`` is not an id, ``version`` not a text or empty, or
             ``args`` not a text.
     """
-    values = given(spec=spec, version=version, args=args)
-    return kv.atomic(nu.let(Args, fill(Args.cell), cell=known(cell), **values))
+    return change(cell, fill_given(Args.cell), spec=spec, version=version, args=args)

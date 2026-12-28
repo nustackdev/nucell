@@ -6,7 +6,17 @@ import pytest
 
 import nu
 import nustd.kv as kv
-from nucell.cell import Cell, add, attach, del_attribute, detach, edit, set_attribute, set_content
+from nucell.cell import (
+    Cell,
+    add,
+    attach,
+    del_attribute,
+    detach,
+    edit,
+    ops,
+    set_attribute,
+    set_content,
+)
 from nucell.errors import Missing, Refused
 from nucell.store import ROOT, Store, init_store
 
@@ -28,6 +38,16 @@ OPS = {
         c, s("new"), spec=s("x.spec"), version=s("1"), args=s("{'n': 1}")
     ),
     "set_content": lambda c, ideas, team, s: set_content(c, s("x.spec"), s("1"), s("{'n': 1}")),
+    "append": lambda c, ideas, team, s: ops.append(ideas, c),
+    "before": lambda c, ideas, team, s: ops.before(team, c, ideas),
+    "replace_with": lambda c, ideas, team, s: ops.replace_with(ideas, c),
+    "replace_children": lambda c, ideas, team, s: ops.replace_children(team, c),
+    "wrap_all": lambda c, ideas, team, s: ops.wrap_all(c, ideas),
+    "unwrap": lambda c, ideas, team, s: ops.unwrap(c),
+    "set_name": lambda c, ideas, team, s: ops.set_name(c, s("new")),
+    "add_class": lambda c, ideas, team, s: ops.add_class(c, s("web"), s("a")),
+    "toggle_class": lambda c, ideas, team, s: ops.toggle_class(c, s("web")),
+    "remove_attribute": lambda c, ideas, team, s: ops.remove_attribute(c, s("icon")),
 }
 
 CELL_FORMS = {
@@ -139,6 +159,17 @@ CELL_ARGUMENTS = {
     "add parent": lambda x: add(x, "x"),
     "add before": lambda x: add(ROOT, "x", before=x),
     "add after": lambda x: add(ROOT, "x", after=x),
+    "append into": lambda x: ops.append(x),
+    "append": lambda x: ops.append(ROOT, x),
+    "after": lambda x: ops.after(x, Cell.from_path("/team")),
+    "replace_with": lambda x: ops.replace_with(Cell.from_path("/team"), x),
+    "wrap_all": lambda x: ops.wrap_all(x, Cell.from_path("/team")),
+    "wrap_all parent": lambda x: ops.wrap_all(Cell.from_path("/team"), x),
+    "unwrap": ops.unwrap,
+    "set_name": lambda x: ops.set_name(x, "x"),
+    "add_class": lambda x: ops.add_class(x, "x"),
+    "remove_attribute": lambda x: ops.remove_attribute(x, "x"),
+    "clone": lambda x: ops.clone(x, into=Store.cells[ROOT].attributes["copy"]),
 }
 
 
@@ -206,11 +237,22 @@ async def test_an_argument_is_read_once(system, ids):
         (del_attribute, {"cell": helper, "name": "size"}),
         (detach, {"cell": helper}),
         (set_content, {"cell": helper, "spec": "x.spec", "version": "1", "args": "{}"}),
+        (ops.append, (team, helper)),
+        (ops.after, (team, helper)),
+        (ops.replace_children, (helper, ids["ideas"])),
+        (ops.wrap_all, (helper, ids["ideas"])),
+        (ops.unwrap, (helper,)),
+        (ops.toggle_class, (helper, "web", True)),
+        (ops.add_class, (helper, "a", "b")),
         (add, {"parent": team, "name": "w", "spec": "x.spec", "version": "1", "args": "{}"}),
     ):
         read.clear()
-        await system.run(op(**{name: Noted(value) for name, value in args.items()}))
-        assert sorted(map(repr, read)) == sorted(map(repr, args.values()))
+        if isinstance(args, dict):
+            await system.run(op(**{name: Noted(value) for name, value in args.items()}))
+            args = args.values()
+        else:
+            await system.run(op(*map(Noted, args)))
+        assert sorted(map(repr, read)) == sorted(map(repr, args))
 
 
 async def test_add_reads_the_system_as_it_was(system):

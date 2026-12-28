@@ -1,4 +1,4 @@
-"""``make`` and ``add``: new cells."""
+"""``make``, ``add`` and ``clone``: new cells."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ import pytest
 import nu
 import nustd.kv as kv
 from nucell.cell import Cell, add, attach, edit, make
-from nucell.errors import Exists, Refused
+from nucell.errors import Exists, Missing, Refused
 from nucell.store import ROOT, Store
 
 
@@ -27,6 +27,21 @@ async def test_make_gives_a_detached_cell_with_nothing_on_it(system, ids):
     stored["indexes"]["detached"][id] = True
     assert await system.stored() == stored
     assert await system.tree() == tree
+
+
+async def test_make_takes_all_a_cell_can_have(system):
+    slots = {"cls": ["web"], "attributes": {"size": 1}, "spec": "x.a", "version": "1", "args": "{}"}
+    made = await system.made(make, "x", **slots)
+    added = await system.made(add, ROOT, "x", **slots)
+    stored = await system.stored()
+    assert stored["cells"][made] == stored["cells"][added]
+    assert stored["cells"][made]["name"] == "x"
+    assert stored["content"][made] == stored["content"][added]
+    assert set(stored["indexes"]["detached"]) == {made}
+    with pytest.raises(TypeError, match=r"^a content is a spec and a version"):
+        make(spec="x.a")
+    await system.refused(make("a b"), Refused, "^the name 'a b' is not a slug$")
+    await system.refused(make(name=Cell.from_path("/nope").name), Refused, "^name is missing")
 
 
 async def test_a_cell_is_made_detached_then_named_and_attached(system):
@@ -136,3 +151,56 @@ async def test_into_can_be_a_place_in_the_system(system, ids):
     await system.run(add(ROOT, "new", into=Store.cells[team].attributes["made"]))
     new = await system.run(Cell.from_path("/new"))
     assert await system.run(Cell.from_id(team).attributes) == {"made": new}
+
+
+# --- clone ---
+
+
+CONTENT = {"spec": "x.a", "version": "1", "args": "args = {}"}
+
+
+async def test_a_copy_has_what_the_cell_has_and_an_id_of_its_own(system, ids):
+    team = Cell.from_id(ids["team"])
+    await system.run(team.set_class(["web", "web"]) >> team.set_attribute("size", 1))
+    await system.run(team.set_content(**CONTENT))
+    stored = await system.stored()
+    copy = await system.made(team.clone)
+    stored["cells"][copy] = {"name": "team", "cls": ["web", "web"], "attributes": {"size": 1}}
+    stored["entries"][copy] = {"children": []}
+    stored["content"][copy] = CONTENT
+    stored["indexes"]["by_name"][copy] = {"ids": {}}
+    stored["indexes"]["by_spec"]["x.a"]["ids"][copy] = True
+    stored["indexes"]["detached"][copy] = True
+    assert await system.stored() == stored
+    await system.run(Cell.from_id(copy).set_attribute("size", 2) >> team.add_class("new"))
+    cells = (await system.stored())["cells"]
+    assert cells[ids["team"]]["attributes"] == {"size": 1}
+    assert cells[copy]["cls"] == ["web", "web"]
+
+
+async def test_a_copy_of_a_subtree_is_all_new_cells_in_the_same_order(system, ids):
+    await system.run(add(ids["ideas"], "deep", **CONTENT) >> add(ids["team"], "a", first=True))
+    old = set((await system.stored())["cells"])
+    copy = await system.made(Cell.from_id(ids["team"]).clone, subtree=True, name="twin")
+    await system.run(Cell.from_id(ROOT).append(copy))
+    tree = await system.tree()
+    assert tree["twin"] == tree["team"] == {"a": {}, "ideas": {"deep": {}}, "helper": {}}
+    assert [list(tree[name]) for name in ("twin", "team")] == [["a", "ideas", "helper"]] * 2
+    stored = await system.stored()
+    assert len(stored["cells"]) == len(old) + 5
+    assert len(stored["indexes"]["by_spec"]["x.a"]["ids"]) == 2
+
+
+async def test_root_and_a_cell_with_no_name_can_be_copied(system, ids):
+    copy = await system.made(Cell.from_id(ROOT).clone, subtree=nu.Int(1) == 1)
+    stored = await system.stored()
+    assert "name" not in stored["cells"][copy]
+    assert len(stored["entries"][copy]["children"]) == 1
+    await system.refused(Cell.from_id(ROOT).append(copy), Refused, "has no name$")
+    await system.run(Cell.from_id(copy).set_name("home"))
+
+
+async def test_a_copy_can_be_refused(system, ids):
+    into = Store.cells[ids["team"]].attributes["x"]
+    await system.refused(Cell.from_id("nope").clone(into=into), Missing, "^no cell nope$")
+    await system.refused(Cell.from_id(ids["team"]).clone(into=into, name="a b"), Refused, "slug$")

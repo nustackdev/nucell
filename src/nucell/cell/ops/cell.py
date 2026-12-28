@@ -1,14 +1,13 @@
-"""A new cell, and changes of a cell itself: its name, its attributes and its class."""
+"""Changes of a cell itself: its name, its attributes and its class."""
 
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
 import nu
-import nustd.kv as kv
 from nu.lang import UNSET, Unset
 from nucell.errors import Refused
-from nucell.store import Store, new_cell, new_id
+from nucell.store import Store
 
 from .checks import (
     Args,
@@ -36,7 +35,6 @@ __all__ = [
     "add_class",
     "del_attribute",
     "edit",
-    "make",
     "mark",
     "remove_attribute",
     "remove_class",
@@ -72,21 +70,6 @@ def _rename(cell: nu.Ref, name: nu.Ref) -> nu.Nu:
         >> nu.IfDo(placed, take_name(cell, parent))
     )
     return nu.IfDo(name != held.name.fallback(None), nu.IfDo(name.is_(None), clear, change))
-
-
-def make(*, into: nu.Ref | Unset = UNSET) -> nu.Nu:
-    """Make a new cell: detached, with no name, class or attributes.
-
-    Args:
-        into: A ref set to the new id.
-
-    Raises:
-        Exists: No free id was found.
-    """
-    made = new_cell(Args.cell) >> Store.indexes.detached.set_item(Args.cell, True)
-    if into is not UNSET:
-        made = made >> into.set(Args.cell)
-    return kv.atomic(nu.let(Args, made, cell=new_id()))
 
 
 # --- the name ---

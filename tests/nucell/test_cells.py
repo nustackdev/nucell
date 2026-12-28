@@ -282,7 +282,7 @@ async def test_a_function_inside_itself_has_its_own_cell(cells, ids, read):
         return cell.children().each(
             lambda c: (
                 (mark(c, depth - 1) if depth else nu.Noop())
-                >> set_attribute(c, "in", cell.name.fallback("root"))
+                >> c.set_attribute("in", cell.name.fallback("root"))
             )
         )
 

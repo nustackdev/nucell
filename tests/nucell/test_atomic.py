@@ -14,6 +14,7 @@ from nucell.cell import (
     detach,
     edit,
     make,
+    ops,
     set_attribute,
     set_content,
 )
@@ -34,6 +35,15 @@ GOOD = {
     "del_attribute": del_attribute(HELPER, "icon"),
     "add with a spec": add(TEAM, "new", spec="x.spec", version="1", args="{}"),
     "set_content": set_content(IDEAS, "x.spec", "1", "{}"),
+    "make with a spec": make("new", cls=["web"], spec="x.spec", version="1"),
+    "clone": TEAM.clone(into=Store.cells[ROOT].attributes["copy"], subtree=True),
+    "append": Cell.from_id(ROOT).append(IDEAS, TEAM),
+    "after": IDEAS.after(HELPER, IDEAS),
+    "replace_with": IDEAS.replace_with(HELPER),
+    "replace_children": TEAM.replace_children(HELPER),
+    "add_class": ops.add_class(TEAM.children(), "web"),
+    "wrap_all": ops.wrap_all(IDEAS, HELPER),
+    "unwrap": kv.atomic(add(IDEAS, "deep") >> ops.unwrap(IDEAS.at("deep"))),
 }
 
 #: Refusals that leave the names in ``GOOD`` alone, some of them after the op has begun to write.
@@ -41,6 +51,7 @@ BAD = {
     "missing": (detach("nope"), Missing),
     "exists": (add(ROOT, "team"), Exists),
     "refused": (edit(HELPER, name="fine", cls=["fine"], attributes={"id": 1}), Refused),
+    "refused among many": (Cell.from_id(ROOT).append(TEAM, ROOT), Refused),
     "refused content": (add(TEAM, "fine", spec="x.spec", version="1", args=5), Refused),
 }
 

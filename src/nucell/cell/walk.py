@@ -48,7 +48,6 @@ __all__ = [
     "siblings",
     "top",
     "up",
-    "upwards",
 ]
 
 
@@ -139,11 +138,6 @@ def up(cell: nu.StrArg) -> nu.Iterator:
     parents = Store.indexes.parents
     line = it.accumulate(it.repeat(cell), lambda at, _: parents[at])
     return it.takewhile(lambda at: at.is_null().not_(), line)
-
-
-def upwards(cell: nu.StrArg) -> nu.List:
-    """What :func:`up` finds, as a list."""
-    return up(cell).to_list()
 
 
 def ancestors(cell: nu.StrArg) -> nu.Iterator:

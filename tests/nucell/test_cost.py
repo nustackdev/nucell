@@ -14,10 +14,11 @@ from nucell.cell import (
     detach,
     edit,
     make,
+    ops,
     set_attribute,
     set_content,
 )
-from nucell.store import ROOT, init_store
+from nucell.store import ROOT, Store, init_store
 
 
 N0, N1, N9 = (Cell.from_path(path) for path in ("/n0", "/n1", "/n9"))
@@ -42,6 +43,15 @@ OPS = {
     "del_attribute": del_attribute(N1, "size"),
     "set_content": set_content(N1, "x.other", "1"),
     "add with a spec": add(ROOT, "new", spec="x.spec", version="1"),
+    "clone": N1.clone(into=Store.cells[ROOT].attributes["copy"]),
+    "append many": N0.append(N1, N9),
+    "before": N1.before(N9),
+    "before itself": N1.before(N1),
+    "after": N9.after(N1),
+    "replace_with": N1.replace_with(N9),
+    "replace_children": N9.replace_children(N1),
+    "add_class": N1.add_class("web"),
+    "wrap_all": ops.wrap_all(nu.List.of(N1, N9), N0),
 }
 
 
@@ -61,6 +71,7 @@ def test_an_op_costs_the_same_in_a_large_system(small_and_large, op):
 
 
 ideas, team = Cell.from_path("/team/ideas"), Cell.from_path("/team")
+last = Cell.from_path("/team/last")
 
 #: The records each op writes: by the names of the cells, or with ``new`` for the one it makes.
 RECORDS = {
@@ -101,9 +112,23 @@ RECORDS = {
             "indexes parents ideas",
         },
     ),
-    "reorder": (
-        attach(ideas, team),
-        {"entries team children", "indexes by_name team", "indexes parents ideas"},
+    "reorder": (attach(ideas, team), {"entries team children", "indexes parents ideas"}),
+    "reorder two": (
+        team.prepend(last, ideas),
+        {"entries team children", "indexes parents last"},
+    ),
+    "next to itself": (ideas.before(ideas), set()),
+    "where it is": (team.append(last), set()),
+    "an added class it has": (ideas.add_class(), set()),
+    "a removed class it has not": (ideas.remove_class("x"), set()),
+    "replace_with": (
+        ideas.replace_with(last),
+        {
+            "entries team children",
+            "indexes by_name team",
+            "indexes parents ideas",
+            "indexes detached ideas",
+        },
     ),
     "detach": (
         detach(ideas),
@@ -138,7 +163,7 @@ RECORDS = {
 async def test_an_op_writes_these_records_and_no_other(traced, op):
     """``ideas`` has a cell in it, and that one is never written."""
     op, records = RECORDS[op]
-    traced.trace(add(ROOT, "team") >> add(team, "ideas") >> add(ideas, "deep"))
+    traced.trace(add(ROOT, "team") >> add(team, "ideas") >> add(ideas, "deep") >> add(team, "last"))
     cells = (await traced.stored())["cells"]
     names = {ROOT: ROOT} | {id: cell["name"] for id, cell in cells.items() if id != ROOT}
     traced.trace(op)

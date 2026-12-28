@@ -304,6 +304,53 @@ class Cell(Surface, Form[str]):
     # Each is one commit, all or nothing, and part of a bigger ``atomic`` around it.
     # What they raise is said in :mod:`.ops`.
 
+    def clone(
+        self,
+        *,
+        into: nu.Ref,
+        subtree: nu.BoolArg = False,
+        name: nu.StrArg | Unset = UNSET,
+    ) -> nu.Nu:
+        """Make a copy, detached and with an id of its own, which ``into`` is set to.
+
+        Its content is copied, its Runs and State are not. With ``subtree``
+        all cells inside it are copied too. ``name`` is for the copy.
+        """
+        return ops.clone(self, into=into, subtree=subtree, name=name)
+
+    def append(self, *cells: CellsArg) -> nu.Nu:
+        """Put cells into it as its last children.
+
+        Takes any number: a ``Cell``, an id, a stream or a list of ids. They
+        go in side by side, in the order given. One that has a parent is
+        moved, with all inside it. So it is wherever cells are placed.
+        """
+        return ops.append(self, *cells)
+
+    def prepend(self, *cells: CellsArg) -> nu.Nu:
+        """Put cells into it as its first children."""
+        return ops.prepend(self, *cells)
+
+    def before(self, *cells: CellsArg) -> nu.Nu:
+        """Put cells right before it. Refused when it has no parent."""
+        return ops.before(self, *cells)
+
+    def after(self, *cells: CellsArg) -> nu.Nu:
+        """Put cells right after it. Refused when it has no parent."""
+        return ops.after(self, *cells)
+
+    def replace_with(self, *cells: CellsArg) -> nu.Nu:
+        """Put cells where it is and detach it, unless it is one of them."""
+        return ops.replace_with(self, *cells)
+
+    def replace_children(self, *cells: CellsArg) -> nu.Nu:
+        """Make these its children, and detach the ones it had."""
+        return ops.replace_children(self, *cells)
+
+    def detach(self) -> nu.Nu:
+        """Take it out of its parent, with all inside it. It still exists."""
+        return ops.detach(self)
+
     def set_name(self, name: nu.StrArg | NoneArg) -> nu.Nu:
         """Give it another name. ``None`` takes it away, only when it has no parent."""
         return ops.set_name(self, name)

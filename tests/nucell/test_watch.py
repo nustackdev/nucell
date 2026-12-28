@@ -131,6 +131,7 @@ WAKES = {
     # nothing
     "make": (lambda c: make(), set()),
     "the name it has": (lambda c: edit(c["ideas"], name="ideas"), set()),
+    "the place it has": (lambda c: attach(c["last"], c["team"]), set()),
     "an edit of nothing": (lambda c: edit(c["ideas"]), set()),
     "del no attribute": (lambda c: del_attribute(c["ideas"], "zip"), set()),
     "detach a detached one": (lambda c: detach(c["loose"]), set()),
@@ -282,7 +283,10 @@ async def test_react_every_hands_on_the_id_of_what_changed(cells, ids, runs):
     heard = lambda id: nu.IfDo(log.contains(id).not_(), log.append(id))  # noqa: E731
     runs(nu.ReactEvery(Cell.from_path("/team").on_children_change(), heard))
     # Nothing tells when the subscription is open, so change until it is heard.
-    await until(cells, log.contains(ids["ideas"]), meanwhile=attach(ids["ideas"], ids["team"]))
+    there_and_back = attach(ids["ideas"], ids["team"]) >> attach(
+        ids["ideas"], ids["team"], first=True
+    )
+    await until(cells, log.contains(ids["ideas"]), meanwhile=there_and_back)
     await cells.run(edit(ids["helper"], cls=["x"]) >> detach(ids["last"]))
     await until(cells, log.contains(ids["last"]))
     assert await cells.run(log) == [ids["ideas"], ids["last"]]
