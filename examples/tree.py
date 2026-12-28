@@ -9,31 +9,34 @@ from __future__ import annotations
 
 import nu
 import nustd.kv as kv
-from nucell.cell import Cell, add
+from nucell.cell import Cell, Cells, add
 from nucell.store import ROOT, Store, init_store
 
 
 @nu.host
-def Drawn(cells: dict, children: dict, tops: dict) -> str:  # noqa: N802
-    """Each tree as text, the one of root first."""
+def Line(depth: int, name: str, cls: list, attributes: dict) -> str:  # noqa: N802
+    """One cell as text."""
+    marks = "".join(f" .{word}" for word in cls)
+    return f"{'    ' * depth}{name}{marks}{f' {attributes}' if attributes else ''}"
 
-    def draw(id: str, depth: int) -> list[str]:
-        cell = cells[id]
-        marks = "".join(f" .{c}" for c in cell["cls"])
-        attributes = f" {dict(cell['attributes'])}" if cell["attributes"] else ""
-        line = f"{'    ' * depth}{cell.get('name', '(no name)')}{marks}{attributes}"
-        return [line, *(d for kid in children[id]["ids"] for d in draw(kid, depth + 1))]
 
-    lines = draw(ROOT, 0)
-    for id in set(tops) - {ROOT}:
-        lines += ["another tree:", *draw(id, 1)]
-    return "\n".join(lines) + "\n"
+def tree(top: Cell, depth: int = 0) -> nu.Nu:
+    """Print ``top`` and all inside it, each further in than what it is in."""
+
+    def line(cell: Cell) -> nu.Nu:
+        name = cell.name.fallback("(no name)")
+        return nu.print(Line(cell.ancestors().count() + depth, name, cell.cls, cell.attributes))
+
+    return Cells.of(top, top.descendants()).each(line)
 
 
 def show(title: str) -> nu.Nu:
-    """Print the whole tree, read as one."""
-    drawn = Drawn(Store.cells, Store.cell_children, Store.indexes.cells.tops)
-    return nu.print(f"-- {title}") >> kv.atomic(nu.print(drawn))
+    """Print each tree, the one of root first, all read as one."""
+    others = Cells.tops().filter(lambda top: top.id != ROOT)
+    drawn = tree(Cell.from_id(ROOT)) >> others.each(
+        lambda top: nu.print("another tree:") >> tree(top, 1)
+    )
+    return nu.print(f"-- {title}") >> kv.atomic(drawn) >> nu.print()
 
 
 def steps(team_id: nu.Ref, helper_id: nu.Ref) -> nu.Nu:
