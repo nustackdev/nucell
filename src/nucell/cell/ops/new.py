@@ -16,6 +16,7 @@ from .cell import mark
 from .checks import Args, Slug, given
 from .content import fill, fill_given
 from .entry import child_before, seat
+from .facts import write_attributes, write_class, write_name
 
 
 if TYPE_CHECKING:
@@ -47,7 +48,7 @@ def _set_up(cell: nu.Ref, values: dict[str, nu.Nu]) -> nu.Nu:
     """Write the new ``cell`` with those of the ``values`` in ``Args`` that are about itself."""
     made = new_cell(cell)
     if "name" in values:
-        made = made >> Store.cells[cell].name.set(Slug(Args.name))
+        made = made >> write_name(cell, Slug(Args.name))
     made = made >> mark(cell, values)
     return made >> fill_given(cell) if "spec" in values else made
 
@@ -174,13 +175,12 @@ class _Copies(nu.Shape):
 
 
 def _copy(cell: nu.Ref, new: nu.Ref) -> nu.Nu:
-    """Write ``new`` with what ``cell`` has and holds. Not where it is, nor what is inside."""
-    held, copy, content = Store.cells[cell], Store.cells[new], Store.cell_content[cell]
+    """Write ``new`` with what ``cell`` has and holds. Not its name, where it is or what is inside."""
+    held, content = Store.cells[cell], Store.cell_content[cell]
     return (
         new_cell(new)
-        >> nu.IfDo(held.name.exists(), copy.name.set(held.name))
-        >> copy.cls.set(held.cls)
-        >> copy.attributes.set(held.attributes.extract())
+        >> write_class(new, held.cls)
+        >> write_attributes(new, held.attributes.extract())
         >> nu.IfDo(
             Store.cell_content.contains(cell),
             fill(new, content.spec, content.version, content.args),
@@ -203,8 +203,13 @@ def clone(
         parent = copies[parents[cell]]
         last = Store.cell_children[parent].ids.last(default="")
         enter = nu.let(lambda parent, at: seat(new, parent, at), parent=parent, at=last)
+        held = Store.cells[cell].name
+        named = nu.IfDo(held.exists(), write_name(new, held))
+        if name is not UNSET:
+            named = nu.IfDo(cell == Args.cell, write_name(new, Slug(Args.name)), named)
         return (
             _copy(cell, new)
+            >> named
             >> copies.set_item(cell, new)
             >> nu.IfDo(cell != Args.cell, enter, Store.indexes.cells.tops.set_item(new, True))
         )
@@ -213,8 +218,6 @@ def clone(
     cells = nu.If(Args.subtree, top + nu.Collect(Below(CELLS, Args.cell)), top)
     copy = copies[Args.cell]
     made = nu.ForEachDo(cells, lambda cell: nu.let(copied, cell=cell, new=new_id()))
-    if name is not UNSET:
-        made = made >> Store.cells[copy].name.set(Slug(Args.name))
     values = given(subtree=subtree, name=name)
     return kv.atomic(
         nu.let(Args, nu.let(_Copies, made >> into.set(copy), ids={}), cell=known(cell), **values)

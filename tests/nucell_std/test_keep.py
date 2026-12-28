@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import itertools
 import time
 
 import pytest
@@ -102,8 +103,11 @@ async def test_a_wake_cuts_the_wait_short(runs):
     cell = runs.cells.made(add, ROOT, "a")
     change = nu.ReactOnce(Cell.from_id(cell).on_change())
 
+    # Another value each time, as the same one again is no change.
+    values = itertools.count()
+
     def woken():
-        runs.cells.run_sync(Cell.from_id(cell).set_attribute("n", 1))
+        runs.cells.run_sync(Cell.from_id(cell).set_attribute("n", next(values)))
         return len(runs.said) == 3
 
     with runs.meanwhile(keep(fails_on(1, 2), wake=change, shortest=60, longest=60)) as task:

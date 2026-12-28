@@ -89,6 +89,7 @@ RECORDS = {
             "indexes cells child new",
             "indexes cells child team",
             "indexes cells parent new",
+            "indexes cells by_name x",
         },
     ),
     "move": (
@@ -128,11 +129,39 @@ RECORDS = {
             "indexes cells tops ideas",
         },
     ),
-    "rename": (ideas.set_name("x"), {"cells ideas name", "indexes cells child team"}),
+    "rename": (
+        ideas.set_name("x"),
+        {
+            "cells ideas name",
+            "indexes cells child team",
+            "indexes cells by_name ideas",
+            "indexes cells by_name x",
+        },
+    ),
     "the same name": (ideas.set_name("ideas"), set()),
-    "class": (ideas.set_class(["web"]), {"cells ideas cls"}),
-    "attributes": (ideas.set_attributes({"size": 1}), {"cells ideas attributes"}),
-    "set_attribute": (ideas.set_attribute("size", 1), {"cells ideas attributes"}),
+    "class": (ideas.set_class(["web"]), {"cells ideas cls", "indexes cells by_class web"}),
+    "the class it has": (last.set_class(["web", "x"]), set()),
+    "one word more, one less": (
+        last.set_class(["y", "x"]),
+        {"cells last cls", "indexes cells by_class web", "indexes cells by_class y"},
+    ),
+    "the same words again": (last.set_class(["x", "web", "x"]), {"cells last cls"}),
+    "attributes": (
+        ideas.set_attributes({"size": 1}),
+        {"cells ideas attributes", "indexes cells by_attribute size"},
+    ),
+    "the attributes it has": (last.set_attributes({"n": 1, "at": ""}), set()),
+    "another value among attributes": (
+        last.set_attributes({"n": 2, "at": ""}),
+        {"cells last attributes"},
+    ),
+    "set_attribute": (
+        ideas.set_attribute("size", 1),
+        {"cells ideas attributes", "indexes cells by_attribute size"},
+    ),
+    "the value it has": (last.set_attribute("n", 1), set()),
+    "another value": (last.set_attribute("n", 2), {"cells last attributes"}),
+    "the same number of another type": (last.set_attribute("n", 1.0), {"cells last attributes"}),
     "remove_attribute": (ideas.remove_attribute("size"), set()),
     "first content": (
         ideas.set_content("x.spec", "1"),
@@ -151,7 +180,12 @@ RECORDS = {
 async def test_an_op_writes_these_records_and_no_other(traced, op):
     """``ideas`` has a cell in it, and that one is never written."""
     op, records = RECORDS[op]
-    traced.trace(add(ROOT, "team") >> add(team, "ideas") >> add(ideas, "deep") >> add(team, "last"))
+    traced.trace(
+        add(ROOT, "team")
+        >> add(team, "ideas")
+        >> add(ideas, "deep")
+        >> add(team, "last", cls=["web", "x"], attributes={"n": 1, "at": ""})
+    )
     cells = (await traced.stored())["cells"]
     names = {ROOT: ROOT} | {id: cell["name"] for id, cell in cells.items() if id != ROOT}
     traced.trace(op)

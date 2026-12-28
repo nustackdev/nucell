@@ -47,8 +47,15 @@ def forget(cell: nu.StrArg) -> nu.Nu:
     """Remove a top and all inside it from the store, as if it had never been there."""
     indexes = Store.indexes.cells
 
+    def unlisted(id, by, words):
+        return nu.ForEachDo(nu.set(words), lambda word: by[word].ids.del_item(id))
+
     def gone(id):
+        held = Store.cells[id]
         out = nu.IfDo(indexes.parent.contains(id), indexes.parent.del_item(id))
+        out = out >> nu.IfDo(held.name.exists(), indexes.by_name[held.name].ids.del_item(id))
+        out = out >> unlisted(id, indexes.by_class, held.cls)
+        out = out >> unlisted(id, indexes.by_attribute, held.attributes)
         for rows in (Store.cells, Store.cell_children, indexes.child):
             out = out >> rows.del_item(id)
         return out

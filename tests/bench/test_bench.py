@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import pytest
+from model import LISTED, used
 
 import nu
 import nustd.kv as kv
@@ -38,6 +39,9 @@ def tree(trees, request):
 def test_a_case_runs_and_leaves_the_tree_as_it_was(tree, case):
     def stored():
         rest, children = nu.eval(STORED, tree.ctx)[0]
+        cells = rest["indexes"]["cells"]
+        # A word that a case used for the first time leaves an empty row.
+        cells |= {by: used(cells[by]) for by in LISTED}
         return rest, {id: list(row["ids"]) for id, row in children.items()}
 
     before = stored()

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import pytest
+from model import indexed
 
 import nu
 import nustd.kv as kv
@@ -23,7 +24,7 @@ async def test_make_gives_a_top_with_nothing_on_it(system, ids):
     stored["cell_children"][id] = {"ids": []}
     stored["indexes"]["child"][id] = {"ids": {}}
     stored["indexes"]["tops"][id] = True
-    assert await system.stored() == stored
+    assert await system.stored() == indexed(stored)
     assert await system.tree() == tree
 
 
@@ -59,7 +60,7 @@ async def test_add_writes_a_cell_and_an_entry_and_nothing_else(system, ids):
     stored["indexes"]["parent"][id] = team
     stored["indexes"]["child"][id] = {"ids": {}}
     stored["indexes"]["child"][team]["ids"]["notes"] = id
-    assert await system.stored() == stored
+    assert await system.stored() == indexed(stored)
 
 
 async def test_add_with_a_name_alone_gives_no_class_and_no_attributes(system):
@@ -184,9 +185,8 @@ async def test_a_copy_has_what_the_cell_has_and_an_id_of_its_own(system, ids):
     stored["cell_children"][copy] = {"ids": []}
     stored["cell_content"][copy] = CONTENT
     stored["indexes"]["child"][copy] = {"ids": {}}
-    stored["indexes"]["by_spec"]["x.a"]["ids"][copy] = True
     stored["indexes"]["tops"][copy] = True
-    assert await system.stored() == stored
+    assert await system.stored() == indexed(stored)
     await system.run(Cell.from_id(copy).set_attribute("size", 2) >> team.add_class("new"))
     cells = (await system.stored())["cells"]
     assert cells[ids["team"]]["attributes"] == {"size": 1}

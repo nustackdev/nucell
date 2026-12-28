@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 
 import pytest
 from cell_model import open_cells
-from model import Labels, check_store
+from model import LISTED, Labels, check_store, used
 from run_model import Runs
 from virtuals import Navigator
 from virtuals.codecs import BinaryCodec
@@ -73,11 +73,15 @@ class OpenStore:
         return (await nu.aeval(program, self.ctx))[0]
 
     async def stored(self):
-        """Everything stored of cells, once it is found to agree. Children are lists, in order."""
+        """Everything stored of cells, once it is found to agree.
+
+        Children are lists, in order. Rows of an index that list nothing are left out.
+        """
         stored = await self._read(STORED)
         check_store(stored)
         children = {id: {"ids": list(e["ids"])} for id, e in stored["cell_children"].items()}
-        return stored | {"cell_children": children}
+        indexes = stored["indexes"] | {by: used(stored["indexes"][by]) for by in LISTED}
+        return stored | {"cell_children": children, "indexes": indexes}
 
     async def tree(self):
         """The names under root, nested, once everything stored is found to agree."""

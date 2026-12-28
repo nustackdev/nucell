@@ -20,7 +20,15 @@ EMPTY = {
     "cells": {ROOT: {"cls": [], "attributes": {}}},
     "cell_children": {ROOT: {"ids": []}},
     "cell_content": {},
-    "indexes": {"parent": {}, "child": {ROOT: {"ids": {}}}, "by_spec": {}, "tops": {ROOT: True}},
+    "indexes": {
+        "parent": {},
+        "child": {ROOT: {"ids": {}}},
+        "by_name": {},
+        "by_class": {},
+        "by_attribute": {},
+        "by_spec": {},
+        "tops": {ROOT: True},
+    },
 }
 
 
@@ -58,7 +66,14 @@ async def test_init_again_changes_nothing(system, ids):
 
 
 @pytest.mark.parametrize(
-    "part", [Store.cell_content, Store.indexes.cells.by_spec, Store.indexes.cells.tops]
+    "part",
+    [
+        Store.cell_content,
+        Store.indexes.cells.by_class,
+        Store.indexes.cells.by_attribute,
+        Store.indexes.cells.by_spec,
+        Store.indexes.cells.tops,
+    ],
 )
 async def test_init_makes_what_is_missing_and_keeps_the_rest(system, ids, part):
     stored = await system.stored()
@@ -123,6 +138,9 @@ async def test_a_new_cell_is_empty_and_has_no_name(system):
         "indexes": {
             "parent": {},
             "child": {ROOT: {"ids": {}}, "n1": {"ids": {}}},
+            "by_name": {},
+            "by_class": {},
+            "by_attribute": {},
             "by_spec": {},
             "tops": {ROOT: True, "n1": True},
         },

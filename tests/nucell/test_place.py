@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import pytest
+from model import indexed
 
 import nu
 import nustd.kv as kv
@@ -32,7 +33,7 @@ async def test_a_top_goes_under_a_parent(system, ids):
     stored["indexes"]["parent"][loose] = ids["team"]
     stored["indexes"]["child"][loose] = {"ids": {}}
     stored["indexes"]["child"][ids["team"]]["ids"]["loose"] = loose
-    assert await system.stored() == stored
+    assert await system.stored() == indexed(stored)
 
 
 async def test_moving_a_cell_brings_its_subtree(system, ids):

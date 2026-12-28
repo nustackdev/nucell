@@ -6,6 +6,7 @@ import enum
 import math
 
 import pytest
+from model import indexed
 
 import nu
 import nustd.kv as kv
@@ -56,7 +57,7 @@ async def test_a_part_is_replaced_and_the_rest_is_left(system, cell, part, value
     stored = await system.stored()
     await system.run(SETS[part](Cell.from_id(cell), value))
     stored["cells"][cell][part] = value
-    assert await system.stored() == stored
+    assert await system.stored() == indexed(stored)
 
 
 async def test_a_class_is_kept_as_it_is_given(system, cell):
@@ -119,7 +120,7 @@ async def test_a_rename_changes_the_name_and_no_entry(system, ids, cell):
     stored["cells"][cell]["name"] = "aide"
     names = stored["indexes"]["child"][team]["ids"]
     names["aide"] = names.pop("helper")
-    assert await system.stored() == stored
+    assert await system.stored() == indexed(stored)
     assert await system.tree() == {"team": {"ideas": {}, "aide": {}}}
 
 
@@ -210,14 +211,14 @@ async def test_set_attribute_adds_or_replaces_one(system, cell):
         >> Cell.from_id(cell).set_attribute("done", True)
     )
     stored["cells"][cell]["attributes"] = {"icon": "bot", "size": "big", "done": True}
-    assert await system.stored() == stored
+    assert await system.stored() == indexed(stored)
 
 
 async def test_remove_attribute_removes_one(system, cell):
     stored = await system.stored()
     await system.run(Cell.from_id(cell).remove_attribute("icon"))
     stored["cells"][cell]["attributes"] = {"size": 1}
-    assert await system.stored() == stored
+    assert await system.stored() == indexed(stored)
 
 
 async def test_remove_attribute_leaves_a_cell_without_it_as_it_is(system, cell):
@@ -273,7 +274,7 @@ async def test_the_class_is_changed_name_by_name(system, cell, was, change, now)
     stored = await system.stored()
     await system.run(change(Cell.from_id(cell)))
     stored["cells"][cell]["cls"] = now
-    assert await system.stored() == stored
+    assert await system.stored() == indexed(stored)
 
 
 async def test_a_name_that_is_no_slug_is_refused_whatever_the_class_is(system, ids, cell):

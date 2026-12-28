@@ -13,6 +13,9 @@
         ├── cells
         │   ├── parent[id]          the id of its parent
         │   ├── child[parent]       ids[name of a child], the id of that child
+        │   ├── by_name[name]       ids[id]
+        │   ├── by_class[word]      ids[id]
+        │   ├── by_attribute[name]  ids[id]
         │   ├── by_spec[spec]       ids[id]
         │   └── tops[id]            the ones with no parent
         └── runs

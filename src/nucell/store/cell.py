@@ -66,7 +66,15 @@ class CellIndexes(nu.Shape):
     parent = kv.DictRef.slot(str)
     #: By the id of a parent: its children by name.
     child = kv.DictRef.slot(ChildNames)
-    #: By the id of a Spec. A row stays when its last cell is gone.
+    # What is by a word lists the cells that have it. Such a row is there once a cell had the
+    # word, and stays when the last one is gone.
+    #: By name, wherever they are.
+    by_name = kv.DictRef.slot(CellIds)
+    #: By each word of their class.
+    by_class = kv.DictRef.slot(CellIds)
+    #: By the name of an attribute, whatever its value.
+    by_attribute = kv.DictRef.slot(CellIds)
+    #: By the id of the Spec they hold.
     by_spec = kv.DictRef.slot(CellIds)
     #: By the id of a cell with no parent. Root is one. Always ``True``.
     tops = kv.DictRef.slot(bool)

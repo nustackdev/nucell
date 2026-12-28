@@ -2,6 +2,7 @@
 
 - :class:`Model`: the structure and the changes, as the spec says them. Slow and simple.
 - :func:`check_store`: the rules a store obeys whatever was done to it.
+- :func:`listed`: what the indexes hold, by a scan.
 - :class:`Change` and :func:`random_steps`: changes as data, so a run can be played again.
 - :func:`play`: the same steps on a real system and on the model, compared after each one.
 - :func:`outcomes`: what a run gets to see, by the model alone.
@@ -320,6 +321,35 @@ def _is_value(value):
 # --- the rules of a store ---
 
 
+#: The indexes that list cells by a word, and the words of a cell and its content for each.
+LISTED = {
+    "by_name": lambda cell, content: [cell["name"]] if "name" in cell else [],
+    "by_class": lambda cell, content: cell["cls"],
+    "by_attribute": lambda cell, content: cell["attributes"],
+    "by_spec": lambda cell, content: [content["spec"]] if content else [],
+}
+
+
+def listed(stored):
+    """What the indexes in ``LISTED`` have to hold, by a scan of every cell."""
+    rows = {by: {} for by in LISTED}
+    for id, cell in stored["cells"].items():
+        for by, words in LISTED.items():
+            for word in words(cell, stored["cell_content"].get(id)):
+                rows[by].setdefault(word, {"ids": {}})["ids"][id] = True
+    return rows
+
+
+def used(rows):
+    """The rows of an index that list something. One that was used once stays, empty."""
+    return {word: row for word, row in rows.items() if row["ids"]}
+
+
+def indexed(stored):
+    """``stored`` with the indexes in ``LISTED`` as its cells ask for, for one that was changed by hand."""
+    return stored | {"indexes": stored["indexes"] | listed(stored)}
+
+
 def check_store(stored):
     """That cells, their children and the indexes agree and form trees."""
     cells, indexes = stored["cells"], stored["indexes"]
@@ -344,8 +374,9 @@ def check_store(stored):
     }
     contents = stored["cell_content"]
     assert set(contents) <= set(cells), "a content is for a cell that is there"
-    listed = {(spec, id) for spec, row in indexes["by_spec"].items() for id in row["ids"]}
-    assert listed == {(content["spec"], id) for id, content in contents.items()}
+    assert set(indexes) == {"parent", "child", "tops", *LISTED}
+    for by, rows in listed(stored).items():
+        assert used(indexes[by]) == rows, f"{by} lists the cells that have it, and no other"
     reached, tops = set(), [*indexes["tops"]]
     while tops:
         reached.add(id := tops.pop())
