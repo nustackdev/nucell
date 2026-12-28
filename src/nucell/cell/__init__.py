@@ -1,9 +1,11 @@
 """Cells: reaching one, reading it, finding others from it, and changing them.
 
-- :mod:`.cell`: the ``Cell``.
 - :mod:`.walk`: from an id or a path to a cell, and up to the top.
 - :mod:`.find`: selectors.
-- :mod:`.ops`: the changes. It uses the ones above, and none of them uses it.
+- :mod:`.ops`: the changes. They take ids.
+- :mod:`.cell`: the ``Cell``.
+
+Each uses only the ones above it.
 """
 
 from .cell import Cell
