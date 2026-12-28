@@ -17,8 +17,7 @@ import nu
 import nustd.kv as kv
 from nucell.cell import Cell, Cells, add, make
 from nucell.errors import Exists, Missing, Refused
-from nucell.run import Run, Runs
-from nucell.run import add as add_run
+from nucell.run import Run, Runs, begin
 from nucell.store import GOING, ROOT
 
 
@@ -119,7 +118,7 @@ async def test_a_lookup_reads_only_its_index(cells):
 @pytest.mark.parametrize("cells", ["sqlite"], indirect=True)
 def test_the_last_is_found_without_the_others(cells):
     """In a lookup, among the tops and among children, for cells and runs alike."""
-    first = cells.made(add_run, ROOT, parent=None)
+    first = cells.made(begin, ROOT, parent=None)
     some = {
         "Cells.tops": Cells.tops(),
         **{what: by(what, word) for what, word in WORDS.items()},
@@ -135,8 +134,8 @@ def test_the_last_is_found_without_the_others(cells):
         for n in range(start, stop):
             cells.made(make, "card", **CARD)
             cells.made(add, ROOT, f"n{n}")
-            cells.made(add_run, ROOT)
-            cells.made(add_run, ROOT, parent=first)
+            cells.made(begin, ROOT)
+            cells.made(begin, ROOT, parent=first)
         counts = {}
         for name, these in some.items():
             ids = cells.run_sync(these.to_list())

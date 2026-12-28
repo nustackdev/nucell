@@ -7,16 +7,15 @@ import nustd.kv as kv
 
 
 __all__ = [
+    "CellChildren",
     "CellIds",
     "CellIndexes",
-    "CellShape",
-    "ChildIds",
+    "CellRecord",
     "ChildNames",
-    "Content",
 ]
 
 
-class CellShape(nu.Shape):
+class CellRecord(nu.Shape):
     """A cell itself. Says nothing about where it is."""
 
     #: Absent while the cell has none.
@@ -27,22 +26,11 @@ class CellShape(nu.Shape):
     attributes = kv.DictRef.slot(object)
 
 
-class ChildIds(nu.Shape):
+class CellChildren(nu.Shape):
     """The children of one cell."""
 
     #: By cell id, in order. Always ``True``.
     ids = kv.OrderedDictRef.slot(bool)
-
-
-class Content(nu.Shape):
-    """What a cell holds of a Spec."""
-
-    #: The id of the Spec.
-    spec = kv.StrRef.slot()
-    #: Of the Spec, as it was given.
-    version = kv.StrRef.slot()
-    #: Python source that sets ``args``, a dict. ``""`` for none.
-    args = kv.StrRef.slot()
 
 
 class ChildNames(nu.Shape):

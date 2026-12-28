@@ -1,4 +1,4 @@
-"""What is written down of a run: by ``run``, by ``add`` and ``end``, and how it is read."""
+"""What is written down of a run: by ``run``, by ``begin`` and ``end``, and how it is read."""
 
 from __future__ import annotations
 
@@ -13,10 +13,9 @@ from run_specs import log
 
 import nu
 import nustd.kv as kv
-from nucell.cell import Cell
-from nucell.cell import add as cell_add
+from nucell.cell import Cell, add
 from nucell.errors import Missing, Refused, Unbuildable
-from nucell.run import Here, Run, Runs, add, end, run
+from nucell.run import Here, Run, Runs, begin, end, run
 from nucell.store import ROOT, Store, init_store
 
 
@@ -27,18 +26,27 @@ BOTH = pytest.mark.parametrize("cells", ["memory", "sqlite"], indirect=True)
 
 @pytest.fixture
 def written(runs):
-    """Reads all records, oldest first, once the children and the indexes are found to agree."""
+    """Reads all records, each with its content, oldest first, once the children and the indexes are found to agree."""
 
     async def written():
-        every = nu.Dict.of(runs=Store.runs, children=Store.run_children, indexes=Store.indexes.runs)
+        every = nu.Dict.of(
+            runs=Store.runs,
+            children=Store.run_children,
+            contents=Store.run_content,
+            indexes=Store.indexes.runs,
+        )
         stored = await runs.cells.run(kv.atomic(every))
-        records, parents = stored["runs"], stored["indexes"]["parent"]
+        records, contents = stored["runs"], stored["contents"]
+        parents = stored["indexes"]["parent"]
         children = {id: list(row["ids"]) for id, row in stored["children"].items()}
         assert children.keys() == records.keys()
         assert parents == {kid: id for id, kids in children.items() for kid in kids}
-        check_indexes(records, stored["indexes"])
+        check_indexes(records, contents, stored["indexes"])
         return sorted(
-            ({"id": id, "parent": parents.get(id), **record} for id, record in records.items()),
+            (
+                {"id": id, "parent": parents.get(id), **record, **contents.get(id, {})}
+                for id, record in records.items()
+            ),
             key=lambda record: record["started_at"],
         )
 
@@ -342,11 +350,11 @@ async def test_a_run_is_watched_while_it_goes(runs):
 # --- the ops ---
 
 
-async def test_add_and_end_write_a_run_by_hand(runs, written):
+async def test_begin_and_end_write_a_run_by_hand(runs, written):
     cell, made = runs.cell("a", "say"), runs.cells.made
-    outer = made(add, cell)
-    inner = made(add, cell, parent=Run.from_id(outer))
-    empty = made(add, ROOT, parent=nu.Literal(None))
+    outer = made(begin, cell)
+    inner = made(begin, cell, parent=Run.from_id(outer))
+    empty = made(begin, ROOT, parent=nu.Literal(None))
     await runs.cells.run(end(inner, "failed", error="why") >> end(outer, "ok"))
     first, second, third = await written()
     assert (first["id"], first["parent"], first["exit"]) == (outer, None, "ok")
@@ -357,9 +365,9 @@ async def test_add_and_end_write_a_run_by_hand(runs, written):
 @pytest.mark.parametrize(
     ("op", "error", "reason"),
     [
-        (lambda _: add("nope"), Missing, "no cell nope"),
-        (lambda _: add(ROOT, parent="nope"), Missing, "no run nope"),
-        (lambda _: add(ROOT, parent=Run.from_id("nope")), Missing, "no run nope"),
+        (lambda _: begin("nope"), Missing, "no cell nope"),
+        (lambda _: begin(ROOT, parent="nope"), Missing, "no run nope"),
+        (lambda _: begin(ROOT, parent=Run.from_id("nope")), Missing, "no run nope"),
         (lambda _: end("nope", "ok"), Missing, "no run nope"),
         (lambda id: end(id, "fine"), Refused, "ok, failed, cancelled, not 'fine'"),
         (lambda id: end(id, "ok", error="x"), Refused, "ends ok has no error"),
@@ -368,7 +376,7 @@ async def test_add_and_end_write_a_run_by_hand(runs, written):
     ],
 )
 async def test_the_ops_refuse(runs, written, op, error, reason):
-    id = runs.cells.made(add, ROOT)
+    id = runs.cells.made(begin, ROOT)
     before = await written()
     with pytest.raises(error, match=reason):
         await runs.cells.run(kv.atomic(op(id)))
@@ -380,10 +388,12 @@ async def test_the_ops_refuse(runs, written, op, error, reason):
 
 async def test_a_run_reads_what_is_stored(runs):
     cell = runs.cell("a", "say", "args = {}")
-    id = runs.cells.made(add, cell)
-    child = runs.cells.made(add, ROOT, parent=id)
+    id = runs.cells.made(begin, cell)
+    child = runs.cells.made(begin, ROOT, parent=id)
     await runs.cells.run(end(id, "failed", error="why") >> Cell.from_id(cell).detach())
     it = Run.from_id(id)
+    # What the cell holds later is not what it ran.
+    await runs.cells.run(Cell.from_id(cell).set_content("a.b", "2", "args = {'n': 1}"))
     fields = nu.List.of(
         it.id, it.cell, it.cell.name, it.spec, it.version, it.args, it.exit, it.error
     )
@@ -398,8 +408,9 @@ async def test_a_run_reads_what_is_stored(runs):
 async def test_where_there_is_no_run_nothing_is_read(runs):
     it = Run.from_id("nope")
     for gone in (it, it.parent()):
-        values = (gone.id, gone.cell, gone.spec, gone.started_at, gone.exit, gone.parent())
-        assert await runs.cells.run(nu.List.of(*(v.fallback(None) for v in values))) == [None] * 6
+        values = (gone.id, gone.cell, gone.spec, gone.version, gone.args)
+        values += (gone.started_at, gone.exit, gone.parent())
+        assert await runs.cells.run(nu.List.of(*(v.fallback(None) for v in values))) == [None] * 8
         assert await runs.cells.run(gone.children().to_list()) == []
         assert not await runs.cells.run(gone.exists())
         with pytest.raises(Missing, match="no run"):
@@ -409,10 +420,10 @@ async def test_where_there_is_no_run_nothing_is_read(runs):
 
 
 async def test_a_watch_hears_the_end_of_its_run_only(runs):
-    one, other = (runs.cells.made(add, ROOT) for _ in range(2))
+    one, other = (runs.cells.made(begin, ROOT) for _ in range(2))
     heard = []
     await runs.cells.listen(Run.from_id(one).on_change(), heard.append)
-    await runs.cells.run(end(other, "ok") >> add(ROOT, parent=one))
+    await runs.cells.run(end(other, "ok") >> begin(ROOT, parent=one))
     runs.cells.settle()
     assert heard == []
     await runs.cells.run(end(one, "ok"))
@@ -427,7 +438,7 @@ async def test_a_watch_hears_the_end_of_its_run_only(runs):
 @pytest.mark.parametrize("kind", ["memory", "sqlite", "lmdb"])
 async def test_runs_are_written_on_any_store(open_store, kind, sync):
     with open_store(kind, sync=sync) as system:
-        await system.run(init_store() >> cell_add(ROOT, "a", **content("kinds")))
+        await system.run(init_store() >> add(ROOT, "a", **content("kinds")))
         await system.run(run(Cell.from_path("/a")))
         with pytest.raises(Unbuildable):
             await system.run(run(ROOT))
@@ -439,7 +450,7 @@ async def test_two_that_hold_one_store_run_side_by_side(open_store):
     """As two processes do: neither knows of the other but by the file."""
     a = Cell.from_path("/a")
     with open_store("sqlite", "shared") as one, open_store("sqlite", "shared") as other:
-        await one.run(init_store() >> cell_add(ROOT, "a", **content("kinds")))
+        await one.run(init_store() >> add(ROOT, "a", **content("kinds")))
         ten = nu.ParallelAsync(*[run(a)] * 10)
         await asyncio.gather(one.run(ten), other.run(ten))
         exits = Runs.by_cell(a).map(lambda run: run.exit).to_list()
@@ -448,7 +459,7 @@ async def test_two_that_hold_one_store_run_side_by_side(open_store):
 
 async def test_an_older_store_gets_them_on_the_next_open(runs, written):
     cell = runs.cell("a", "say")
-    parts = (Store.runs, Store.run_children, Store.indexes.runs)
+    parts = (Store.runs, Store.run_children, Store.run_content, Store.indexes.runs)
     await runs.cells.run(kv.atomic(nu.Sequential(*(part.erase() for part in parts))))
     await runs.cells.run(init_store())
     assert await written() == []

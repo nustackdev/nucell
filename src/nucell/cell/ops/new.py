@@ -9,7 +9,7 @@ import nustd.kv as kv
 from nu.lang import UNSET, Unset
 from nucell.cell.reach import CELLS, known
 from nucell.errors import Refused
-from nucell.store import Store, new_cell, new_id
+from nucell.store import Store, new_cell, new_cell_id
 from nucell.tree.walk import Below
 
 from .cell import mark
@@ -120,7 +120,7 @@ def make(
     made = _set_up(Args.cell, values) >> Store.indexes.cells.tops.set_item(Args.cell, True)
     if into is not UNSET:
         made = made >> into.set(Args.cell)
-    return kv.atomic(nu.let(Args, made, cell=new_id(), **values))
+    return kv.atomic(nu.let(Args, made, cell=new_cell_id(), **values))
 
 
 def add(
@@ -164,7 +164,9 @@ def add(
     added = _side_fits(where) >> _set_up(Args.cell, values) >> placed
     if into is not UNSET:
         added = added >> into.set(Args.cell)
-    return kv.atomic(nu.let(Args, added, cell=new_id(), parent=known(parent), **values, **where))
+    return kv.atomic(
+        nu.let(Args, added, cell=new_cell_id(), parent=known(parent), **values, **where)
+    )
 
 
 class _Copies(nu.Shape):
@@ -217,7 +219,7 @@ def clone(
     top = nu.List.of(Args.cell)
     cells = nu.If(Args.subtree, top + nu.Collect(Below(CELLS, Args.cell)), top)
     copy = copies[Args.cell]
-    made = nu.ForEachDo(cells, lambda cell: nu.let(copied, cell=cell, new=new_id()))
+    made = nu.ForEachDo(cells, lambda cell: nu.let(copied, cell=cell, new=new_cell_id()))
     values = given(subtree=subtree, name=name)
     return kv.atomic(
         nu.let(Args, nu.let(_Copies, made >> into.set(copy), ids={}), cell=known(cell), **values)

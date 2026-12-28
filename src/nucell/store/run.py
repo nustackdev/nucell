@@ -6,7 +6,7 @@ import nu
 import nustd.kv as kv
 
 
-__all__ = ["EXITS", "GOING", "RunIds", "RunIndexes", "RunRecord"]
+__all__ = ["EXITS", "GOING", "RunChildren", "RunIds", "RunIndexes", "RunRecord"]
 
 
 #: How a run can end.
@@ -17,14 +17,10 @@ GOING = "going"
 
 
 class RunRecord(nu.Shape):
-    """One run of a cell. The content is the one the cell had when the run began."""
+    """A run itself. Says nothing about the content it began with, or what started it."""
 
     #: The id of the cell.
     cell = kv.StrRef.slot()
-    #: The id of the Spec. Absent when the cell had no content, as the next two.
-    spec = kv.StrRef.slot()
-    version = kv.StrRef.slot()
-    args = kv.StrRef.slot()
     #: In seconds since the epoch.
     started_at = kv.FloatRef.slot()
     #: Absent while it runs, as ``exit``.
@@ -33,6 +29,13 @@ class RunRecord(nu.Shape):
     exit = kv.StrRef.slot()
     #: What went wrong. Only when it failed.
     error = kv.StrRef.slot()
+
+
+class RunChildren(nu.Shape):
+    """The runs that one run started."""
+
+    #: By run id, in the order they began. Always ``True``.
+    ids = kv.LogDictRef.slot(bool)
 
 
 class RunIds(nu.Shape):

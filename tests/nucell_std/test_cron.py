@@ -13,7 +13,7 @@ import nustd.kv as kv
 import nustd.time
 from nucell.cell import Cell
 from nucell.errors import Missing, Refused
-from nucell.run import add as add_run
+from nucell.run import begin
 from nucell.spec import find_spec
 from nucell_std.sys import init_sys
 from nucell_std.sys.cron import CRON, at, at_open, cron, every, next_time, program, remove, times
@@ -380,7 +380,7 @@ def test_which_opening_it_is_costs_the_same_after_many(system):
     def scanned(count):
         """How many keys it comes by after ``count`` more runs of ``ctl``."""
         for _ in range(count):
-            cells.run_sync(add_run(CTL))
+            cells.run_sync(begin(CTL))
         system.read(remove(a) >> at_open(a))
         cells.scanned.clear()
         assert system.next(a) is None

@@ -10,7 +10,7 @@ import nustd.time
 from nu.lang import UNSET, Unset
 from nucell.cell.ops.checks import given
 from nucell.errors import Refused
-from nucell.run.record import known
+from nucell.run.reach import known
 from nucell.store import EXITS, GOING, Store
 
 

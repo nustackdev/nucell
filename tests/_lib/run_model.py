@@ -2,7 +2,8 @@
 
 - :class:`Runs`: a system whose cells are run.
 - :class:`Past`: runs as dicts and lists, with their walks by definition, as :class:`~cell_model.Tree`.
-- :func:`check_indexes`: whether what is found of runs without a scan is what a scan finds.
+- :func:`check_indexes`: whether what is found of runs without a scan is what a scan finds,
+  and each content is of a run.
 - :func:`begin_and_end`: random runs in a system, and their ``Past``.
 """
 
@@ -17,8 +18,7 @@ from cell_model import PATIENCE, Cells, Tree
 from run_specs import GIVEN
 
 from nucell.cell import Cell, add
-from nucell.run import add as add_run
-from nucell.run import end, run
+from nucell.run import begin, end, run
 from nucell.store import ROOT
 
 
@@ -95,19 +95,23 @@ class Runs:
 class Past(Tree):
     """Runs as plain data. ``cells`` has the ids of the runs here, in the order they began."""
 
-    #: By run: its cell, its Spec or ``None``, and its state.
-    records: dict[str, tuple[str, str | None, str]] = field(default_factory=dict)
+    #: By run: its cell, the content that one had when it began or ``None``, and its state.
+    records: dict[str, tuple[str, dict[str, str] | None, str]] = field(default_factory=dict)
     #: The runs that ended, in that order.
     ended: list[str] = field(default_factory=list)
 
     def tops(self) -> list[str]:
         return [id for id in self.records if self.parent(id) is None]
 
+    def contents(self) -> dict[str, dict[str, str]]:
+        """By run, only those that began with one."""
+        return {id: record[1] for id, record in self.records.items() if record[1]}
+
     def by_cell(self, cell: str) -> list[str]:
         return [id for id, record in self.records.items() if record[0] == cell]
 
     def by_spec(self, spec: str) -> list[str]:
-        return [id for id, record in self.records.items() if record[1] == spec]
+        return [id for id, content in self.contents().items() if content["spec"] == spec]
 
     def by_state(self, state: str) -> list[str]:
         order = self.records if state == "going" else self.ended
@@ -121,24 +125,30 @@ class Past(Tree):
         return "\n".join(row for top in self.tops() for row in line(top, 0))
 
 
-def check_indexes(records: dict[str, dict], indexes: dict) -> None:
-    """Check each index of runs against all ``records``. ``parent`` counts as right."""
+def check_indexes(records: dict[str, dict], contents: dict[str, dict], indexes: dict) -> None:
+    """Check the ``contents`` and each index of runs against all ``records``. ``parent`` counts as right."""
+    for record in records.values():
+        assert record.keys() <= {"cell", "started_at", "ended_at", "exit", "error"}
+    assert contents.keys() <= records.keys(), "a content is for a run that is there"
+    for content in contents.values():
+        assert content.keys() == {"spec", "version", "args"}, "a content is there as a whole"
 
-    def rows(key: Callable[[dict], str | None]) -> dict[str, set[str]]:
+    def rows(of: dict[str, dict], key: Callable[[dict], str]) -> dict[str, set[str]]:
         found: dict[str, set[str]] = {}
-        for id, record in records.items():
-            if key(record) is not None:
-                found.setdefault(key(record), set()).add(id)
+        for id, row in of.items():
+            found.setdefault(key(row), set()).add(id)
         return found
 
-    for name, key in {
-        "by_cell": lambda record: record["cell"],
-        "by_spec": lambda record: record.get("spec"),
-        "by_state": lambda record: record["exit"] if "ended_at" in record else "going",
+    for name, scan in {
+        "by_cell": rows(records, lambda record: record["cell"]),
+        "by_spec": rows(contents, lambda content: content["spec"]),
+        "by_state": rows(
+            records, lambda record: record["exit"] if "ended_at" in record else "going"
+        ),
     }.items():
         # A row stays when its last run is gone.
         held = {at: set(row["ids"]) for at, row in indexes[name].items() if row["ids"]}
-        assert held == rows(key), name
+        assert held == scan, name
     assert set(indexes["tops"]) == records.keys() - indexes["parent"].keys()
 
 
@@ -149,15 +159,16 @@ def begin_and_end(cells: Cells, rng: random.Random, size: int) -> Past:
     ones it started, or start one after its end.
     """
     past = Past({}, {})
-    held: dict[str, str | None] = {ROOT: None}
+    held: dict[str, dict[str, str] | None] = {ROOT: None}
     for name in "abc":
-        held[cells.made(add, ROOT, name, **content("say"))] = "running.say"
+        held[cells.made(add, ROOT, name, **content("say"))] = content("say")
     while len(past.records) < size:
         roll, going = rng.random(), past.by_state("going")
         cell = rng.choice(list(held))
         if roll < 0.1 and cell != ROOT:
-            held[cell] = rng.choice(("running.say", "running.kinds"))
-            cells.run_sync(Cell.from_id(cell).set_content(**content(held[cell])))
+            # Other args each time, so an old content is not like a new one.
+            held[cell] = content(rng.choice(("say", "kinds")), f"# {len(past.records)}")
+            cells.run_sync(Cell.from_id(cell).set_content(**held[cell]))
         elif roll < 0.5 and going:
             id, exit = rng.choice(going), rng.choice(("ok", "failed", "cancelled"))
             cells.run_sync(end(id, exit))
@@ -165,7 +176,7 @@ def begin_and_end(cells: Cells, rng: random.Random, size: int) -> Past:
             past.ended.append(id)
         else:
             parent = rng.choice(list(past.records)) if past.records and rng.random() < 0.7 else None
-            id = cells.made(add_run, cell, parent=parent)
+            id = cells.made(begin, cell, parent=parent)
             past.cells[id], past.kids[id] = (None, [], {}), []
             past.records[id] = (cell, held[cell], "going")
             if parent:

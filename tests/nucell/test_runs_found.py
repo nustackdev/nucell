@@ -14,10 +14,9 @@ from run_specs import log
 
 import nu
 import nustd.kv as kv
-from nucell.cell import Cell
-from nucell.cell import add as cell_add
+from nucell.cell import Cell, add
 from nucell.errors import Refused
-from nucell.run import Run, Runs, add, end, run
+from nucell.run import Run, Runs, begin, end, run
 from nucell.store import EXITS, GOING, ROOT, Store, init_store
 
 
@@ -26,7 +25,7 @@ pytestmark = pytest.mark.timeout(120)
 BOTH = pytest.mark.parametrize("cells", ["memory", "sqlite"], indirect=True)
 WAYS = pytest.mark.parametrize("how", ["sync", "async"])
 
-EVERYTHING = kv.atomic(nu.Tuple.of(Store.runs, Store.indexes.runs))
+EVERYTHING = kv.atomic(nu.Tuple.of(Store.runs, Store.run_content, Store.indexes.runs))
 
 STATES = (GOING, *EXITS)
 
@@ -39,7 +38,9 @@ STATES = (GOING, *EXITS)
 @pytest.mark.parametrize("seed", range(4))
 async def test_each_finds_what_a_scan_finds_and_in_order(cells, read, seed):
     past = begin_and_end(cells, seeded(seed), size=10 + 15 * seed)
-    check_indexes(*await read(EVERYTHING))
+    records, contents, indexes = await read(EVERYTHING)
+    check_indexes(records, contents, indexes)
+    assert contents == past.contents()
     made = {record[0] for record in past.records.values()}
     for lookup, keys in {
         "by_cell": {*made, ROOT, "nope", ""},
@@ -90,7 +91,7 @@ async def test_a_run_goes_from_going_to_how_it_ended(cells, runs):
 
 
 async def test_an_end_that_is_refused_moves_nothing(cells):
-    id = cells.made(add, ROOT)
+    id = cells.made(begin, ROOT)
     for refused in (end(id, "fine"), end(id, "ok", error="x"), end(id, GOING)):
         with pytest.raises(Refused):
             await cells.run(refused)
@@ -107,7 +108,7 @@ async def test_an_end_that_is_refused_moves_nothing(cells):
 @BOTH
 async def test_each_watch_hears_who_comes_and_goes(cells):
     """All are open before anything is in the row they are on."""
-    a, b = (cells.made(cell_add, ROOT, name, **content("say")) for name in "ab")
+    a, b = (cells.made(add, ROOT, name, **content("say")) for name in "ab")
     heard = {}
     for name, watch in {
         "tops": Runs.on_tops_change(),
@@ -129,11 +130,11 @@ async def test_each_watch_hears_who_comes_and_goes(cells):
             ids.clear()
         return got
 
-    one = cells.made(add, a)
+    one = cells.made(begin, a)
     assert await told() == {name: {one} for name in ("tops", "cell a", "spec", GOING)}
-    two = cells.made(add, b, parent=one)
+    two = cells.made(begin, b, parent=one)
     assert await told() == {name: {two} for name in ("spec", GOING)}
-    bare = cells.made(add, ROOT)
+    bare = cells.made(begin, ROOT)
     assert await told() == {name: {bare} for name in ("tops", GOING)}
     for id, exit in zip((one, two, bare), EXITS, strict=True):
         assert await told(end(id, exit)) == {GOING: {id}, exit: {id}}
@@ -141,7 +142,7 @@ async def test_each_watch_hears_who_comes_and_goes(cells):
         await cells.run(end(one, "ok"))
     assert await told() == {}
     await cells.run(Cell.from_id(b).set_content(**content("kinds")))
-    three = cells.made(add, b)
+    three = cells.made(begin, b)
     assert await told() == {name: {three} for name in ("tops", "other spec", GOING)}
 
 
@@ -158,7 +159,7 @@ async def test_a_program_keeps_up_with_what_is_going(cells):
             await asyncio.sleep(0.002)
 
     try:
-        ids = [cells.made(add, ROOT) for _ in range(3)]
+        ids = [cells.made(begin, ROOT) for _ in range(3)]
         await asyncio.wait_for(until(ids), PATIENCE)
         await cells.run(end(ids[1], "ok"))
         await asyncio.wait_for(until([ids[0], ids[2]]), PATIENCE)
@@ -173,12 +174,12 @@ def test_two_that_begin_write_no_key_of_each_other(traced):
     """So no two writers wait for one row, or lose to each other, once the rows are there."""
     a = Cell.from_path("/a")
     traced.trace(
-        cell_add(ROOT, "a", **content("say")) >> add(a) >> add(a, parent=Runs.tops().last())
+        add(ROOT, "a", **content("say")) >> begin(a) >> begin(a, parent=Runs.tops().last())
     )
-    for begin in (add(a), add(a, parent=Runs.tops().last())):
-        traced.trace(begin)
+    for op in (begin(a), begin(a, parent=Runs.tops().last())):
+        traced.trace(op)
         first = traced.written
-        traced.trace(begin)
+        traced.trace(op)
         assert first
         assert not first & traced.written
 
@@ -186,21 +187,21 @@ def test_two_that_begin_write_no_key_of_each_other(traced):
 def test_a_run_costs_the_same_after_many(traced):
     """To begin and to end one, whatever ran before."""
     a = Cell.from_path("/a")
-    traced.trace(cell_add(ROOT, "a", **content("say")) >> add(a))
+    traced.trace(add(ROOT, "a", **content("say")) >> begin(a))
     last = Runs.by_state(GOING).last()
 
     def cost():
         calls = []
-        for op in (add(a), add(a, parent=Runs.tops().first()), end(last, "ok")):
+        for op in (begin(a), begin(a, parent=Runs.tops().first()), end(last, "ok")):
             traced.trace(op)
             calls.append(traced.calls)
         return calls
 
     cost()
     before = cost()
-    traced.trace(kv.atomic(nu.ForRangeDo(0, 300, lambda _: add(a))))
+    traced.trace(kv.atomic(nu.ForRangeDo(0, 300, lambda _: begin(a))))
     traced.trace(kv.atomic(Runs.by_state(GOING).each(lambda run: end(run, "ok"))))
-    traced.trace(add(a))
+    traced.trace(begin(a))
     cost()
     after = cost()
     assert all(now <= was * 1.2 for was, now in zip(before, after, strict=True)), (before, after)
@@ -209,10 +210,10 @@ def test_a_run_costs_the_same_after_many(traced):
 async def test_processes_that_begin_and_end_at_once_leave_every_index_right(open_store, tmp_path):
     spawn = multiprocessing.get_context("spawn")
     a = Cell.from_path("/a")
-    line = add(a, into=Held.id) >> add(a, parent=Held.id) >> end(Held.id, "ok")
+    line = begin(a, into=Held.id) >> begin(a, parent=Held.id) >> end(Held.id, "ok")
     terms = [nu.let(Held, line, id="", text="", log=nu.List.of())] * 20
     with open_store("sqlite", "shared") as system:
-        await system.run(init_store() >> cell_add(ROOT, "a", **content("say")))
+        await system.run(init_store() >> add(ROOT, "a", **content("say")))
         together, results = spawn.Barrier(4), spawn.Queue()
         args = str(tmp_path / "shared"), cloudpickle.dumps(terms), together, results
         processes = [spawn.Process(target=run_terms, args=args, daemon=True) for _ in range(4)]
@@ -223,8 +224,7 @@ async def test_processes_that_begin_and_end_at_once_leave_every_index_right(open
             assert not any(raised), raised
         for process in processes:
             process.join(30)
-        records, indexes = await system.run(EVERYTHING)
-        check_indexes(records, indexes)
+        check_indexes(*await system.run(EVERYTHING))
         states = nu.List.of(*(Runs.by_state(state).count() for state in STATES))
         assert await system.run(states) == [80, 80, 0, 0]
         assert await system.run(Runs.tops().children().count()) == 80

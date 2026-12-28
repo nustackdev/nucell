@@ -1,4 +1,7 @@
-"""The root shape of the ``Store``, flat by id. What it holds of a cell is in :mod:`.cell`.
+"""The root shape of the ``Store``, flat by id.
+
+What it holds of a cell is in :mod:`.cell`, of a run in :mod:`.run`, and what
+both have alike in :mod:`.content`.
 
 ::
 
@@ -7,8 +10,9 @@
     ├── cells[id]                   name, cls, attributes[name]
     ├── cell_children[id]           ids[id of a child], in order
     ├── cell_content[id]            spec, version, args
-    ├── runs[id]                    cell, spec, version, args, started_at, ended_at, exit, error
+    ├── runs[id]                    cell, started_at, ended_at, exit, error
     ├── run_children[id]            ids[id of a child], in order
+    ├── run_content[id]             spec, version, args
     └── indexes
         ├── cells
         │   ├── parent[id]          the id of its parent
@@ -34,8 +38,9 @@ from __future__ import annotations
 import nu
 import nustd.kv as kv
 
-from .cell import CellIndexes, CellShape, ChildIds, Content
-from .run import RunIds, RunIndexes, RunRecord
+from .cell import CellChildren, CellIndexes, CellRecord
+from .content import Content
+from .run import RunChildren, RunIndexes, RunRecord
 
 
 __all__ = ["FORMAT", "ROOT", "Info", "Store"]
@@ -67,13 +72,15 @@ class Store(nu.Shape):
 
     info = kv.ShapeRef.slot(Info)
     #: By cell id.
-    cells = kv.DictRef.slot(CellShape)
+    cells = kv.DictRef.slot(CellRecord)
     #: By cell id. Every cell has a row, also one with no children.
-    cell_children = kv.DictRef.slot(ChildIds)
+    cell_children = kv.DictRef.slot(CellChildren)
     #: By cell id. Only cells that have one.
     cell_content = kv.DictRef.slot(Content)
     #: By run id.
     runs = kv.DictRef.slot(RunRecord)
     #: By run id: the runs it started. Every run has a row.
-    run_children = kv.DictRef.slot(RunIds)
+    run_children = kv.DictRef.slot(RunChildren)
+    #: By run id: what its cell held when it began. Only runs of a cell that had one.
+    run_content = kv.DictRef.slot(Content)
     indexes = kv.ShapeRef.slot(Indexes)

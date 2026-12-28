@@ -13,7 +13,7 @@ import nustd.kv as kv
 from nucell.cell import Cell, add, make
 from nucell.errors import Exists, Refused
 from nucell.lang import is_slug
-from nucell.store import FORMAT, ROOT, Store, init_store, new_cell, new_id
+from nucell.store import FORMAT, ROOT, Store, init_store, new_cell, new_cell_id
 
 
 EMPTY = {
@@ -181,6 +181,6 @@ async def test_an_id_that_is_taken_is_drawn_again(system, drawn_again):
 async def test_a_new_cell_is_refused_when_every_id_drawn_is_taken(system, drawn_again):
     drawn_again()
     await system.run(kv.atomic(nu.ForRangeDo(0, 20, lambda _: make())))
-    for op in (make(), add(ROOT, "x"), kv.atomic(new_id())):
+    for op in (make(), add(ROOT, "x"), kv.atomic(new_cell_id())):
         drawn_again()
         await system.refused(op, Exists, "^no free id found$")

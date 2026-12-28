@@ -1,181 +1,168 @@
-"""``run``: a run begins, a program is built from the content of its cell and evaluated, and the run ends."""
+"""``Run``: a term that says how to reach what is written down of one run. ``Runs``: of many.
+
+They are to runs what :class:`~nucell.cell.Cell` and :class:`~nucell.cell.Cells` are to
+cells. A run is a child of the one whose program started it. It never moves and has no
+name, so there are no paths and no changes.
+"""
 
 from __future__ import annotations
 
-import traceback
-from typing import TYPE_CHECKING
+from operator import itemgetter
 
 import nu
 import nustd.kv as kv
-from nu.lang import UNSET, Unset
-from nucell.errors import Unbuildable
+from nucell.cell.cell import Cell
+from nucell.store import GOING, Store
+from nucell.tree import Many, One
 
-from .here import Here
-from .ops import add, end
-from .record import Run
-from .rules import transforms_for
-from .unbuildable import NO_STREAM, CellName, DoesNotBuild
+from .reach import RUNS, known
 
 
-if TYPE_CHECKING:
-    from nu.core.errors.policies import CaughtError
+__all__ = ["Run", "Runs"]
 
 
-__all__ = ["run"]
+class Run(One["Runs"]):
+    """One run, or none. Yields its id, or NULL.
 
+    Make one with :meth:`from_id`. As with a :class:`~nucell.cell.Cell`, what
+    it has is a property, what has to be looked for is a method, and all of it
+    reads NULL or is empty when there is no run. **Walks** give one ``Run`` or
+    :class:`Runs`, see :class:`~nucell.tree.One`::
 
-class _Run(nu.Shape):
-    """What one run holds. The rest is read from its record."""
+        me = Run.from_id(Here.run)
+        me.children().each(lambda run: nu.print(run.cell.path(), run.exit))
 
-    id = nu.StrRef.slot()
-    #: Where the cell was when it began, ``None`` when not under root.
-    path = nu.StrRef.slot()
-    #: What the :func:`~nucell.run.rules` it matched do to its program.
-    transforms = nu.ListRef.slot(object)
-    #: How it ended and why, for :func:`~nucell.run.end`.
-    exit = nu.StrRef.slot()
-    error = nu.ObjectRef.slot()
-
-
-#: The record of this run. Its content is what the cell held when it began.
-_RECORD = Run(_Run.id)
-
-
-def _begin(cell: nu.StrArg, into: nu.Ref | Unset) -> nu.Nu:
-    """Write down that a run of ``cell`` began, and hold its id, path and transforms. One commit."""
-    # Outside a run there is no ``Here``. No run is called "", and none of another system is found.
-    around = nu.TryCatch(Here.run, errors=LookupError, catch=nu.Literal(""))
-    parent = Run.from_id(around).fallback(None)
-    began = (
-        add(cell, parent=parent, into=_Run.id)
-        >> _Run.path.set(_RECORD.cell.path().fallback(None))
-        >> _Run.transforms.set(transforms_for(_RECORD.cell))
-    )
-    if into is not UNSET:
-        began = began >> into.set(_Run.id)
-    return kv.atomic(began)
-
-
-#: Comes after the args, so their lines keep their numbers. Its names are ones no args use.
-_ENDING = """
-
-from nucell.run.join import join as _nucell_join
-
-
-def _nucell_program(spec):
-    return _nucell_join(spec, args)
-"""
-
-
-@nu.host
-def _SourceText(args: str) -> str:  # noqa: N802
-    """The args and the ending. Args that are empty, comments aside, are ``{}``."""
-    empty = all(line.lstrip()[:1] in ("", "#") for line in args.splitlines())
-    return args + ("\nargs = {}" if empty else "") + _ENDING
-
-
-def _program() -> nu.MProgram:
-    """The program, built from the record and transformed by the rules. ``Here`` is bound already."""
-    built = (
-        nu.MSource(_SourceText(_RECORD.args))
-        .construct(
-            entry="_nucell_program",
-            scope={"spec": _RECORD.spec},
-            filename=nu.Str("<args of ") + Here.cell + ">",
-        )
-        .transform(_Run.transforms)
-        .compile()
-        .validate()
-        .validate(NO_STREAM)
-    )
-    name = CellName(Here.cell, Here.path)
-    return nu.MProgram(
-        nu.Require(
-            _RECORD.spec.is_null().not_(),
-            nu.TryCatch(
-                built, catch=lambda error: DoesNotBuild(error, name, _RECORD.spec, _RECORD.args)
-            ),
-            name,
-            " has no content",
-            exc_cls=Unbuildable,
-        )
-    )
-
-
-#: The most that is kept of an error.
-_LONGEST = 1000
-
-
-@nu.host
-def _ErrorText(error: CaughtError) -> str:  # noqa: N802
-    """The type and the message. The name of the type alone when the error can't be put into words."""
-    try:
-        text = "".join(traceback.format_exception_only(error.exception)).strip()
-    except Exception:
-        text = type(error.exception).__name__
-    return text if len(text) <= _LONGEST else text[: _LONGEST - 3] + "..."
-
-
-def _failed(error: nu.Ref) -> nu.Nu:
-    """Note that the program failed and why, and pass its error on as it is."""
-    return _Run.exit.set("failed") >> _Run.error.set(_ErrorText(error)) >> nu.Raise(error)
-
-
-def _end() -> nu.Nu:
-    """Write down how the run ended, unless somebody has.
-
-    When that fails, it is told only if the program has no error of its own.
+    A run that is going has no ``ended_at`` and no ``exit``. Neither has one
+    whose process died, so its ``state`` stays ``going``.
     """
-    going = _RECORD.ended_at.is_null()
-    write = kv.atomic(nu.IfDo(going, end(_Run.id, _Run.exit, error=_Run.error)))
-    # Writing waits for its turn, and a cancel can end the wait. So look once more.
-    written = nu.TryCatch(write, finally_=nu.IfDo(going, write))
-    return nu.TryCatch(written, catch=lambda error: nu.IfDo(_Run.exit == "ok", nu.Raise(error)))
+
+    _rows = RUNS
+
+    # --- what it has ---
+
+    @property
+    def cell(self) -> Cell:
+        """The cell it is a run of."""
+        return Cell(kv.atomic(Store.runs[self._key].cell))
+
+    @property
+    def spec(self) -> nu.Str:
+        """The id of the Spec the cell held when the run began. NULL when it had no content, as the next two."""
+        return nu.Str(kv.atomic(Store.run_content[self._key].spec))
+
+    @property
+    def version(self) -> nu.Str:
+        """The version of the Spec the cell named then."""
+        return nu.Str(kv.atomic(Store.run_content[self._key].version))
+
+    @property
+    def args(self) -> nu.Str:
+        """The args the cell had then."""
+        return nu.Str(kv.atomic(Store.run_content[self._key].args))
+
+    @property
+    def started_at(self) -> nu.Float:
+        """When it began, in seconds since the epoch."""
+        return nu.Float(kv.atomic(Store.runs[self._key].started_at))
+
+    @property
+    def ended_at(self) -> nu.Float:
+        """When it ended. NULL until then, as ``exit``."""
+        return nu.Float(kv.atomic(Store.runs[self._key].ended_at))
+
+    @property
+    def exit(self) -> nu.Str:
+        """How it ended: ``ok``, ``failed`` or ``cancelled``."""
+        return nu.Str(kv.atomic(Store.runs[self._key].exit))
+
+    @property
+    def state(self) -> nu.Str:
+        """``going`` until it ends, then its ``exit``."""
+
+        def body(me: nu.Ref) -> nu.Nu:
+            state = Store.runs[me].exit.fallback(GOING)
+            return nu.If(Store.runs.contains(me), state, nu.NullForm())
+
+        return nu.Str(kv.atomic(nu.let(body, me=self._key)))
+
+    @property
+    def error(self) -> nu.Str:
+        """What went wrong. NULL unless it failed."""
+        return nu.Str(kv.atomic(Store.runs[self._key].error))
+
+    # --- watching ---
+
+    def on_change(self) -> nu.Nu[str]:
+        """Told when it ends. Hands on its id. For a reactive flow, as the watches of a ``Cell``.
+
+        Raises:
+            Missing: No such run, when the subscription opens.
+        """
+        # A stored key is ("/", "runs", id, "exit").
+        return kv.atomic(Store.runs[known(self)].on_change(emit=itemgetter(2)))
 
 
-def run(cell: nu.StrArg, *, into: nu.Ref | Unset = UNSET) -> nu.Nu:
-    """Run a cell: build its program and evaluate it here, as a part of the program around it.
+# --- many ---
 
-    ::
 
-        run(Cell.from_path("/team/helper"))
-        nu.TryCatch(run(helper), catch=lambda error: nu.print("helper failed:", error))
+class Runs(Many[Run]):
+    """Any number of runs, each once, in the order they are found.
 
-    Every run is written down as a :class:`~nucell.run.Run`: when it began and
-    with what content, and when it ended and how. One that is started by the
-    program of another is its child. The end is written before this yields or
-    raises.
+    A stream of ids. The walks of a :class:`Run` give one, :meth:`of` makes one from
+    single runs, and the others look them up. What it shares with any stream of a forest,
+    and how its functions are used, is said in :class:`~nucell.tree.Many`::
 
-    The program is built from the content the cell has now, by the Spec that is
-    installed, whatever version the cell names. New content reaches the next
-    run. It is built in this process, or in the ``nu.meta.PyBrace`` around it.
+        Runs.by_cell(team).last().error
+        Runs.by_state("going").map(lambda run: run.cell.path())
 
-    It sees what is bound around it, and :class:`~nucell.run.Here`. The
-    :func:`~nucell.run.rules` bound around it are applied to it. One that waits
-    needs ``nu.arun``, and one that blocks holds up the event loop it is on.
+    **Lookups** are ``tops()``, ``by_cell(...)``, ``by_spec(...)`` and ``by_state(...)``. Each
+    asks an index and scans nothing. The first three give runs in the order they began, by the
+    clock of the machine: one that begins after the clock was set back can come too early. One
+    that nothing is found by, or that reads NULL, finds none.
 
-    Don't put it in an ``atomic``: that one stays open, and keeps other writers
-    out, until the program ends. To run several at once use ``nu.ParallelAsync``
-    or ``nu.ParallelThreaded``, as ``|`` takes no program that is built on the way.
-
-    Args:
-        cell: The cell. It may be anywhere, also not under root.
-        into: A ref set to the id of the run when it begins, before anything is built.
-
-    Yields:
-        What the program yields.
-
-    Raises:
-        Missing: No such cell. Nothing is written down.
-        Unbuildable: It has no content, or its content or a rule gives no
-            program. Then the error that says so is its cause, with a traceback
-            in ``diagnostic`` when the args or the body raised.
-        RuntimeError: It waits, and this is a sync run.
-        Exception: Whatever the program raises, as it is.
+    **Watches** are the same names with ``on_`` and ``_change``, like
+    ``on_by_state_change("going")``. Each is told of a run that comes to what the lookup
+    finds and of one that goes, and hands on its id. It can be opened before there is any.
+    What it is by is read once, when the subscription opens, and one that reads NULL raises
+    :class:`~nucell.errors.Missing`. Else they are as those of a ``Cell``.
     """
-    evaluated = nu.let(Here, _program().eval(), run=_Run.id, cell=_RECORD.cell, path=_Run.path)
-    ended = nu.TryCatch(evaluated, catch=_failed, else_=_Run.exit.set("ok"), finally_=_end())
-    # A ``>>`` yields nothing. A ``let`` begins the run first, and yields what ``ended`` does.
-    begun = nu.let(lambda _: ended, _=_begin(cell, into))
-    # It is cancelled until the program ends by itself, as nothing runs when it never does.
-    return nu.let(_Run, begun, exit="cancelled", error=None)
+
+    _one = Run
+
+    # --- looked up ---
+
+    @classmethod
+    def by_cell(cls, cell: nu.StrArg) -> Runs:
+        """All runs of ``cell``, in the order they began."""
+        return cls._by(Store.indexes.runs.by_cell, cell)
+
+    @classmethod
+    def on_by_cell_change(cls, cell: nu.StrArg) -> nu.Nu[str]:
+        """Told when a run of ``cell`` begins."""
+        return cls._on_by(Store.indexes.runs.by_cell, cell, "cell")
+
+    @classmethod
+    def by_spec(cls, spec: nu.StrArg) -> Runs:
+        """All runs that began with this Spec, by its id, in the order they began."""
+        return cls._by(Store.indexes.runs.by_spec, spec)
+
+    @classmethod
+    def on_by_spec_change(cls, spec: nu.StrArg) -> nu.Nu[str]:
+        """Told when a run with this Spec begins."""
+        return cls._on_by(Store.indexes.runs.by_spec, spec, "spec")
+
+    @classmethod
+    def by_state(cls, state: nu.StrArg) -> Runs:
+        """The runs that are ``going``, or that ended ``ok``, ``failed`` or ``cancelled``.
+
+        In the order they got there. One whose process died stays among the ``going``.
+        """
+        return cls._by(Store.indexes.runs.by_state, state)
+
+    @classmethod
+    def on_by_state_change(cls, state: nu.StrArg) -> nu.Nu[str]:
+        """Told when a run gets into this state, or out of it: for ``going``, when any begins or ends."""
+        return cls._on_by(Store.indexes.runs.by_state, state, "state")
+
+
+Run._many = Runs

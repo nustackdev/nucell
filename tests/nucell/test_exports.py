@@ -43,7 +43,7 @@ AREAS = {
         "make",
     },
     "errors": {"Exists", "Missing", "NucellError", "Refused", "Unbuildable"},
-    "run": {"Here", "Run", "Runs", "Rules", "RulesRef", "add", "end", "rules", "run"},
+    "run": {"Here", "Run", "Runs", "Rules", "RulesRef", "begin", "end", "rules", "run"},
     "spec": {"GROUP", "Spec", "find_spec"},
 }
 
@@ -138,4 +138,5 @@ def test_a_part_of_cell_imports_only_the_ones_below_it(part, below):
 
 
 def test_what_reads_a_run_does_not_import_the_ops():
-    assert "ops" not in parts_of(imported(SOURCE / "run" / "record.py"), "nucell.run")
+    for part in ("reach", "run"):
+        assert "ops" not in parts_of(imported(SOURCE / "run" / f"{part}.py"), "nucell.run")

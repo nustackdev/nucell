@@ -44,6 +44,7 @@ def init_store() -> nu.Nu:
         >> cells.tops.init({ROOT: True})
         >> Store.runs.init({})
         >> Store.run_children.init({})
+        >> Store.run_content.init({})
         >> runs.parent.init({})
         >> runs.by_cell.init({})
         >> runs.by_spec.init({})

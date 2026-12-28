@@ -8,10 +8,9 @@ from run_model import begin_and_end, content
 
 import nu
 import nustd.kv as kv
-from nucell.cell import Cell, Cells
-from nucell.cell import add as cell_add
+from nucell.cell import Cell, Cells, add
 from nucell.errors import Missing
-from nucell.run import Run, Runs, add, end
+from nucell.run import Run, Runs, begin, end
 from nucell.store import ROOT
 
 
@@ -29,9 +28,9 @@ def ids(cells):
     └── b2      going
     a2          going
     """
-    ids = {name: cells.made(cell_add, ROOT, name, **content("say")) for name in "ABC"}
+    ids = {name: cells.made(add, ROOT, name, **content("say")) for name in "ABC"}
     for name, parent in (("a", None), ("b1", "a"), ("c1", "b1"), ("a2", None), ("b2", "a")):
-        ids[name] = cells.made(add, ids[name[0].upper()], parent=ids.get(parent))
+        ids[name] = cells.made(begin, ids[name[0].upper()], parent=ids.get(parent))
     cells.run_sync(end(ids["b1"], "ok") >> end(ids["a"], "failed", error="why"))
     return ids
 
@@ -190,7 +189,7 @@ async def test_cells_and_runs_in_the_functions_of_each_other(ids, read):
 async def test_each_may_begin_and_end_runs(ids, read):
     """All are found before the first is done."""
     going = Runs.by_cell(ids["B"]).union(ids["a2"]).filter(lambda run: run.exit.is_null())
-    await read(going.each(lambda run: end(run, "ok") >> add(run.cell, parent=run)))
+    await read(going.each(lambda run: end(run, "ok") >> begin(run.cell, parent=run)))
     made = Runs.of(ids["b2"], ids["a2"]).children()
     assert await read(made.map(lambda run: run.cell).to_list()) == [ids["B"], ids["A"]]
     assert await read(made.parent().map(lambda run: run.exit).to_list()) == ["ok", "ok"]
@@ -203,11 +202,11 @@ async def test_each_may_begin_and_end_runs(ids, read):
 async def test_a_watch_of_children_hears_each_that_is_started(cells, ids):
     heard = []
     await cells.listen(Run.from_id(ids["c1"]).on_children_change(), heard.append)
-    cells.made(add, ROOT, parent=ids["b1"])
+    cells.made(begin, ROOT, parent=ids["b1"])
     await cells.run(end(ids["c1"], "ok"))
     cells.settle()
     assert heard == []
-    made = {cells.made(add, ROOT, parent=ids["c1"]) for _ in range(3)}
+    made = {cells.made(begin, ROOT, parent=ids["c1"]) for _ in range(3)}
     cells.settle()
     assert set(heard) == made
 
@@ -235,7 +234,7 @@ async def test_a_watch_by_nothing_is_missing_and_by_what_nobody_has_is_not(cells
 
 @BOTH
 async def test_in_an_atomic_all_of_it_sees_what_was_written(cells, ids):
-    begun = add(ids["A"], parent=ids["c1"], into=Held.id)
+    begun = begin(ids["A"], parent=ids["c1"], into=Held.id)
     line = Run.from_id(Held.id).ancestors().to_list()
     await cells.run(kv.atomic(begun >> Held.log.set(line)))
     assert await cells.run(Held.log) == [ids["c1"], ids["b1"], ids["a"]]
@@ -246,6 +245,6 @@ async def test_in_an_atomic_all_of_it_sees_what_was_written(cells, ids):
 @BOTH
 async def test_a_loop_over_runs_may_begin_more(cells, ids):
     """It goes on with what was there when it started."""
-    again = nu.ForEachDo(Runs.by_cell(ids["A"]), lambda run: add(ids["A"], parent=run))
+    again = nu.ForEachDo(Runs.by_cell(ids["A"]), lambda run: begin(ids["A"], parent=run))
     await cells.run(again)
     assert await cells.run(Runs.by_cell(ids["A"]).count()) == 4

@@ -9,7 +9,7 @@ from nucell.lang.name import generated_name
 from .root import Store
 
 
-__all__ = ["new_cell", "new_id", "new_run_id"]
+__all__ = ["new_cell", "new_cell_id", "new_run_id"]
 
 
 #: Tries at a free id before giving up. More than one is rare already.
@@ -28,7 +28,7 @@ def _free_id(rows: nu.Ref) -> nu.Nu:
     )
 
 
-def new_id() -> nu.Nu:
+def new_cell_id() -> nu.Nu:
     """An id that no cell has.
 
     Raises:

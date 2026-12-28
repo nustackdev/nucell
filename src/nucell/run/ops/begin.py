@@ -1,4 +1,4 @@
-"""``add``: write down that a run began."""
+"""``begin``: write down that a run began."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ import nustd.kv as kv
 import nustd.time
 from nu.lang import UNSET, Unset
 from nucell.cell.reach import known as known_cell
-from nucell.run.record import known_or_none
+from nucell.run.reach import known_or_none
 from nucell.store import GOING, Store, new_run_id
 
 
@@ -17,11 +17,11 @@ if TYPE_CHECKING:
     from nu.lang import NoneArg
 
 
-__all__ = ["add"]
+__all__ = ["begin"]
 
 
 class _Args(nu.Shape):
-    """What ``add`` was given, each read once, and the new id."""
+    """What ``begin`` was given, each read once, and the new id."""
 
     run = nu.StrRef.slot()
     cell = nu.StrRef.slot()
@@ -29,7 +29,7 @@ class _Args(nu.Shape):
     parent = nu.StrRef.slot()
 
 
-def add(
+def begin(
     cell: nu.StrArg, *, parent: nu.StrArg | NoneArg = None, into: nu.Ref | Unset = UNSET
 ) -> nu.Nu:
     """Write down that a run of ``cell`` began. It has not ended until :func:`end` says so.
@@ -43,16 +43,17 @@ def add(
         Missing: No such cell or parent.
     """
     run, indexes = _Args.run, Store.indexes.runs
-    record, held = Store.runs[run], Store.cell_content[_Args.cell]
+    record = Store.runs[run]
+    held, kept = Store.cell_content[_Args.cell], Store.run_content[run]
     content = (
-        record.spec.set(held.spec)
-        >> record.version.set(held.version)
-        >> record.args.set(held.args)
+        kept.spec.set(held.spec)
+        >> kept.version.set(held.version)
+        >> kept.args.set(held.args)
         >> indexes.by_spec[held.spec].ids.set_item(run, True)
     )
     siblings = Store.run_children[_Args.parent].ids
     below = siblings.set_item(run, True) >> indexes.parent.set_item(run, _Args.parent)
-    added = (
+    began = (
         record.cell.set(_Args.cell)
         >> nu.IfDo(held.spec.exists(), content)
         >> record.started_at.set(nustd.time.time())
@@ -62,6 +63,6 @@ def add(
         >> nu.IfDo(_Args.parent.is_(None), indexes.tops.set_item(run, True), below)
     )
     if into is not UNSET:
-        added = added >> into.set(run)
+        began = began >> into.set(run)
     values = {"run": new_run_id(), "cell": known_cell(cell), "parent": known_or_none(parent)}
-    return kv.atomic(nu.let(_Args, added, **values))
+    return kv.atomic(nu.let(_Args, began, **values))

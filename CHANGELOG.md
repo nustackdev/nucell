@@ -9,6 +9,7 @@ Below is the changelog for **nucell** and **nucell-std** - the full commit strea
 
 ## Unreleased
 
+- Runs mirror cells in names and content, and one begins, not is added
 - The measured costs are those with every index in place
 - Rules and the tree example no longer need to know how cells are stored
 - nucell-std: find and watch runs from the runs, not from the stored rows
