@@ -9,7 +9,7 @@ from cell_model import Held, grow, none, seeded
 
 import nu
 import nustd.kv as kv
-from nucell.cell import Cell, add, attach, detach, edit, make, set_attribute
+from nucell.cell import Cell, add, attach, detach, edit, make, ops, set_attribute
 from nucell.errors import Missing, NucellError, Refused
 from nucell.store import ROOT
 
@@ -158,7 +158,9 @@ def test_look_covers_every_public_read():
     others = {"from_path", "from_id", "at", "id", "contains", "is_before"}
     others |= {"select", "select_one", "matches", "closest"}
     watches = {"on_change", "on_content_change", "on_entry_change", "on_children_change"}
-    assert public == set(NOTHING) | others | watches
+    # The changes. The methods are named as the functions they call.
+    changes = set(ops.__all__) & public
+    assert public == set(NOTHING) | others | watches | changes
 
 
 # --- reaching one ---

@@ -1,4 +1,4 @@
-"""What the ops share: how arguments are held, what a value may be, and who has a name.
+"""What the ops share: how cells and arguments are taken, what a value may be, and who has a name.
 
 The parts an op is made of, here and in the modules beside, are terms over
 refs with no ``atomic``. The op around them reads the arguments into
@@ -7,38 +7,65 @@ refs with no ``atomic``. The op around them reads the arguments into
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING, TypeAlias
+
 import nu
 import nustd.kv as kv
 from nu.lang import UNSET, is_null
+from nucell.cell.walk import each_of, known
 from nucell.errors import Exists, Refused
 from nucell.lang.slug import TAKEN, is_attribute_name, is_slug, is_spec_id
 from nucell.store import Store
 
 
+if TYPE_CHECKING:
+    from collections.abc import Callable, Iterable
+
+
 __all__ = [
     "Args",
+    "AttributeArg",
     "AttributeName",
     "AttributeValue",
     "Attributes",
+    "CellsArg",
+    "Change",
     "Slug",
     "Slugs",
     "SpecArgs",
     "SpecId",
     "SpecVersion",
+    "change",
+    "change_each",
     "free_name",
     "given",
     "take_name",
+    "taken",
 ]
+
+
+#: What an attribute can be.
+AttributeArg: TypeAlias = "nu.StrArg | nu.FloatArg | nu.BoolArg"
+
+#: Any number of cells: one, a stream of ids, or a list of them.
+CellsArg: TypeAlias = "nu.StrArg | nu.Iterator | nu.ListArg[str]"
+
+#: What an op is: it writes and yields nothing, in one ``atomic`` that joins a bigger one around it.
+Change: TypeAlias = nu.Nu
 
 
 class Args(nu.Shape):
     """What an op was given, each read once. Only the slots it was given are there."""
 
     cell = nu.StrRef.slot()
+    #: By id, each once, in the order given. Always ``True``.
+    cells = nu.DictRef.slot(bool)
     parent = nu.StrRef.slot()
     first = nu.BoolRef.slot()
     before = nu.StrRef.slot()
     after = nu.StrRef.slot()
+    on = nu.BoolRef.slot()
+    subtree = nu.BoolRef.slot()
     # Anything until it is checked.
     name = nu.ObjectRef.slot()
     classes = nu.ObjectRef.slot()
@@ -68,6 +95,36 @@ def given(**args: object) -> dict[str, nu.Nu]:
         for what, arg in args.items()
         if arg is not UNSET
     }
+
+
+# --- which cells ---
+
+
+@nu.host
+def _Once(ids: Iterable[str]) -> dict[str, bool]:  # noqa: N802
+    """Each of ``ids`` once. One given twice counts where it was given last."""
+    last = list(dict.fromkeys(reversed(ids)))
+    return dict.fromkeys(reversed(last), True)
+
+
+def taken(*cells: CellsArg) -> nu.Nu:
+    """All of ``cells``, for ``Args.cells``. Read before anything is written.
+
+    Raises:
+        Missing: One of them is no cell.
+    """
+    return _Once(each_of(*cells).map(lambda id: known(id)).to_list())
+
+
+def change(cell: nu.StrArg, body: nu.Nu, **args: object) -> nu.Nu:
+    """An op on ``Args.cell``: ``body`` in one commit, over the ``args`` that were given."""
+    return kv.atomic(nu.let(Args, body, cell=known(cell), **given(**args)))
+
+
+def change_each(cells: CellsArg, body: Callable[[nu.Ref], nu.Nu], **args: object) -> nu.Nu:
+    """The same on every one of ``cells``: all or none."""
+    every = nu.ForEachDo(Args.cells, body)
+    return kv.atomic(nu.let(Args, every, cells=taken(cells), **given(**args)))
 
 
 # --- what a value may be: each yields it, or refuses ---

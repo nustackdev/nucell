@@ -18,20 +18,26 @@ from collections.abc import Callable
 from contextvars import ContextVar
 from functools import cache
 from operator import itemgetter
-from typing import Any, TypeAlias, Union
+from typing import TYPE_CHECKING, Any, TypeAlias, Union
 
 import nu
 import nustd.itertools as it
 import nustd.kv as kv
-from nu.lang import Form, Null, Surface, is_null
+from nu.lang import UNSET, Form, Null, Surface, Unset, is_null
 from nu.lang.binding import is_builder
 from nucell.lang.path import UP, parse_path
 from nucell.lang.selector import parse_selector
 from nucell.store import ROOT, Store
 
-from . import walk
+from . import ops, walk
 from .find import Find, closest, matches
 from .walk import follow, known, look_up, path_to
+
+
+if TYPE_CHECKING:
+    from nu.lang import NoneArg
+
+    from .ops.checks import AttributeArg
 
 
 __all__ = ["Cell", "CellArg", "Cells", "CellsArg", "Test"]
@@ -293,6 +299,46 @@ class Cell(Surface, Form[str]):
             ValueError: Not a selector.
         """
         return Cell(kv.atomic(closest(self, selector)))
+
+    # --- changes ---
+    # Each is one commit, all or nothing, and part of a bigger ``atomic`` around it.
+    # What they raise is said in :mod:`.ops`.
+
+    def set_name(self, name: nu.StrArg | NoneArg) -> nu.Nu:
+        """Give it another name. ``None`` takes it away, only when it has no parent."""
+        return ops.set_name(self, name)
+
+    def set_attribute(self, name: nu.StrArg, value: AttributeArg) -> nu.Nu:
+        """Set one attribute and leave the others alone."""
+        return ops.set_attribute(self, name, value)
+
+    def remove_attribute(self, name: nu.StrArg) -> nu.Nu:
+        """Remove one attribute. Nothing happens when it has none of that name."""
+        return ops.remove_attribute(self, name)
+
+    def set_attributes(self, attributes: nu.DictArg[str, AttributeArg]) -> nu.Nu:
+        """Replace all attributes."""
+        return ops.set_attributes(self, attributes)
+
+    def add_class(self, *names: nu.StrArg) -> nu.Nu:
+        """Add names to its class. One that is there already stays as it is."""
+        return ops.add_class(self, *names)
+
+    def remove_class(self, *names: nu.StrArg) -> nu.Nu:
+        """Take names out of its class. One that is not there is fine."""
+        return ops.remove_class(self, *names)
+
+    def toggle_class(self, name: nu.StrArg, on: nu.BoolArg | Unset = UNSET) -> nu.Nu:
+        """Add a name to its class, or take it out when it is there. ``on`` decides it instead."""
+        return ops.toggle_class(self, name, on)
+
+    def set_class(self, names: nu.ListArg[str]) -> nu.Nu:
+        """Replace its whole class."""
+        return ops.set_class(self, names)
+
+    def set_content(self, spec: nu.StrArg, version: nu.StrArg, args: nu.StrArg = "") -> nu.Nu:
+        """Set which Spec it holds, in which version and with what args."""
+        return ops.set_content(self, spec, version, args)
 
     # --- watching ---
     # A stored key is ("/", "cells", id, "cls"), or ("/", ..., id) for the other two.

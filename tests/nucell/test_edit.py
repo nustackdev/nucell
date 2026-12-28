@@ -1,4 +1,4 @@
-"""``edit``, ``set_attribute`` and ``del_attribute``: a cell itself."""
+"""A cell itself: its name, its class and its attributes, of one cell or of many."""
 
 from __future__ import annotations
 
@@ -7,9 +7,10 @@ import math
 
 import pytest
 
+import nu
 import nustd.kv as kv
-from nucell.cell import Cell, add, del_attribute, detach, edit, make, set_attribute
-from nucell.errors import Exists, Refused
+from nucell.cell import Cell, add, del_attribute, detach, edit, make, ops, set_attribute
+from nucell.errors import Exists, Missing, Refused
 from nucell.store import ROOT, Store
 
 
@@ -227,3 +228,73 @@ async def test_root_is_edited_like_any_other(system):
     await system.run(edit(ROOT, name="home", cls=["web"]) >> set_attribute(ROOT, "icon", "bot"))
     root = {"name": "home", "cls": ["web"], "attributes": {"icon": "bot"}}
     assert await held(system, ROOT) == root
+
+
+# --- the class, name by name ---
+
+
+@pytest.mark.parametrize(
+    ("was", "change", "now"),
+    [
+        (["web"], lambda c: c.add_class("a", "b"), ["web", "a", "b"]),
+        (["web"], lambda c: c.add_class("a", "web", "a"), ["web", "a"]),
+        (["b", "a", "b"], lambda c: c.add_class("a"), ["b", "a", "b"]),
+        ([], lambda c: c.add_class("a"), ["a"]),
+        (["web"], lambda c: c.add_class(), ["web"]),
+        (["a", "web", "a"], lambda c: c.remove_class("a", "b"), ["web"]),
+        (["a", "b"], lambda c: c.remove_class("b", "a"), []),
+        (["a"], lambda c: c.remove_class("b"), ["a"]),
+        (["a"], lambda c: c.toggle_class("b"), ["a", "b"]),
+        (["a", "b", "a"], lambda c: c.toggle_class("a"), ["b"]),
+        (["a"], lambda c: c.toggle_class("a", on=True), ["a"]),
+        (["a"], lambda c: c.toggle_class("b", on=True), ["a", "b"]),
+        (["a"], lambda c: c.toggle_class("a", on=False), []),
+        (["a"], lambda c: c.toggle_class("b", on=nu.Int(1) == 2), ["a"]),
+        (["a"], lambda c: c.toggle_class("b") >> c.toggle_class("b"), ["a"]),
+    ],
+)
+async def test_the_class_is_changed_name_by_name(system, cell, was, change, now):
+    await system.run(Cell.from_id(cell).set_class(was))
+    stored = await system.stored()
+    await system.run(change(Cell.from_id(cell)))
+    stored["cells"][cell]["cls"] = now
+    assert await system.stored() == stored
+
+
+async def test_a_name_that_is_no_slug_is_refused_whatever_the_class_is(system, ids, cell):
+    for id in (cell, ids["ideas"]):
+        for name in ("a b", "", 5, None, Cell.from_path("/nope").name):
+            c = Cell.from_id(id)
+            for change in (c.add_class("a", name), c.remove_class(name), c.toggle_class(name)):
+                await system.refused(change, Refused, "is not a list of slugs$")
+
+
+# --- many ---
+
+
+async def test_a_change_goes_to_every_cell(system, ids, cell):
+    team = Cell.from_id(ids["team"])
+    both = team.children()
+    await system.run(
+        ops.set_attribute(both, "n", 1)
+        >> ops.remove_attribute(both, "icon")
+        >> ops.toggle_class(both, "web")
+        >> ops.add_class([ids["ideas"], cell], "x")
+        >> ops.remove_class(both, "none")
+    )
+    assert await held(system, ids["ideas"]) == {
+        "name": "ideas",
+        "cls": ["web", "x"],
+        "attributes": {"n": 1},
+    }
+    assert await held(system, cell) == {
+        "name": "helper",
+        "cls": ["x"],
+        "attributes": {"n": 1, "size": 1},
+    }
+
+
+async def test_a_change_of_many_is_all_or_none(system, ids):
+    for cells in ([ids["ideas"], "nope"], [ids["ideas"], None]):
+        await system.refused(ops.add_class(cells, "x"), Missing)
+        await system.refused(ops.set_attribute(cells, "x", 1), Missing)
