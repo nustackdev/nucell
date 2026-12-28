@@ -9,6 +9,7 @@ Below is the changelog for **nucell** and **nucell-std** - the full commit strea
 
 ## Unreleased
 
+- A test of runs beside changes no longer gives up on a busy machine
 - Measure what reading and changing a tree costs, to see what to improve
 - Say which release of nu is needed, before nucell itself is released
 - Refuse a wrong name in a change also when there are no cells

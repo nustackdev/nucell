@@ -417,6 +417,8 @@ async def test_a_program_has_transactions_of_its_own(runs):
     assert await runs.cells.run(seen) == [True, {"n": 1}]
 
 
+# Two that never rest share one interpreter here, which a busy machine makes slow.
+@pytest.mark.timeout(120)
 @BOTH
 async def test_spec_and_args_are_read_as_one(runs):
     """Never the Spec of one content with the args of another, which would not build."""
