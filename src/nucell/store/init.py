@@ -7,7 +7,7 @@ import nustd.kv as kv
 import nustd.time
 from nucell.errors import Refused
 
-from .new import new_node
+from .new import new_cell
 from .root import FORMAT, ROOT, Store
 
 
@@ -32,7 +32,7 @@ def init_store() -> nu.Nu:
         )
         >> info.format.init(FORMAT)
         >> info.created_at.init(nustd.time.time())
-        >> Store.nodes.init({})
+        >> Store.cells.init({})
         >> Store.entries.init({})
         >> Store.content.init({})
         >> indexes.parents.init({})
@@ -43,5 +43,5 @@ def init_store() -> nu.Nu:
         >> Store.run_children.init({})
         >> run_indexes.parents.init({})
         >> run_indexes.by_cell.init({})
-        >> nu.IfDo(Store.nodes.contains(ROOT).not_(), new_node(ROOT))
+        >> nu.IfDo(Store.cells.contains(ROOT).not_(), new_cell(ROOT))
     )

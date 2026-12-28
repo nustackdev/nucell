@@ -7,7 +7,7 @@ from sys_model import Sys, gated
 
 import nu
 import nustd.kv as kv
-from nucell.cell import Cell, attach, detach, edit, set_attribute
+from nucell.cell import Cell
 from nucell.errors import Exists, Missing, Refused
 from nucell.run import Run, runs_of
 from nucell.spec import find_spec
@@ -56,7 +56,7 @@ class Reactions(Sys):
         self.indexer = self.does("indexer", nu.Noop())
 
     def child(self, name):
-        return self.read(REACTIONS.at(name))
+        return self.read(REACTIONS / name)
 
     async def watches(self, name):
         """Wait until the reaction ``name`` watches."""
@@ -109,9 +109,9 @@ async def test_it_is_a_child_with_the_spec_and_starts_when_it_is_added(system):
 
 
 CHANGES = {
-    "on_change": lambda chat: set_attribute(chat, "n", 1),
-    "on_children_change": lambda chat: attach(Cell.from_path("/new"), chat),
-    "on_entry_change": lambda chat: attach(chat, Cell.from_path("/new")),
+    "on_change": lambda chat: chat.set_attribute("n", 1),
+    "on_children_change": lambda chat: chat.append(Cell.from_path("/new")),
+    "on_entry_change": lambda chat: Cell.from_path("/new").append(chat),
 }
 
 
@@ -121,7 +121,7 @@ async def test_a_cell_and_its_children_can_be_watched_too(system, what):
     system.read(add("mail", change=watch(what), wake=system.indexer))
     with system.opens():
         await system.watches("mail")
-        await system.do(CHANGES[what](system.chat))
+        await system.do(CHANGES[what](Cell.from_id(system.chat)))
         await system.went(system.indexer, "ok")
 
 
@@ -202,7 +202,7 @@ def test_what_cannot_be_added_or_removed_is_refused(system):
         system.read(remove("nope"))
     with pytest.raises(Missing, match="nope"):
         system.read(add("other", change=CHAT, wake=Cell.from_path("/nope")))
-    system.read(detach(REACTIONS))
+    system.read(REACTIONS.detach())
     with pytest.raises(Missing):
         system.read(add("other", change=CHAT, wake=system.indexer))
 
@@ -223,7 +223,7 @@ async def test_what_is_given_may_be_a_term(system):
 
 
 def test_a_script_can_add_it_on_every_start(system):
-    mail = REACTIONS.at("mail")
+    mail = REACTIONS / "mail"
     added = nu.IfDo(mail.exists().not_(), add("mail", change=CHAT, wake=system.indexer))
     system.read(added >> added)
     assert system.read(REACTIONS.children().count()) == 1
@@ -231,7 +231,10 @@ def test_a_script_can_add_it_on_every_start(system):
 
 async def test_the_cell_may_move_after_it_was_added(system):
     system.read(add("mail", change=CHAT, wake=Cell.from_path("/indexer")))
-    system.read(attach(system.indexer, system.chat) >> edit(system.indexer, name="other"))
+    system.read(
+        Cell.from_id(system.chat).append(system.indexer)
+        >> Cell.from_id(system.indexer).set_name("other")
+    )
     with system.opens():
         await system.watches("mail")
         await system.changes()

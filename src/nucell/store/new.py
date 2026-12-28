@@ -9,7 +9,7 @@ from nucell.lang.name import generated_name
 from .root import Store
 
 
-__all__ = ["new_id", "new_node", "new_run_id"]
+__all__ = ["new_cell", "new_id", "new_run_id"]
 
 
 #: Tries at a free id before giving up. More than one is rare already.
@@ -34,7 +34,7 @@ def new_id() -> nu.Nu:
     Raises:
         Exists: None was found.
     """
-    return _free_id(Store.nodes)
+    return _free_id(Store.cells)
 
 
 def new_run_id() -> nu.Nu:
@@ -46,16 +46,16 @@ def new_run_id() -> nu.Nu:
     return _free_id(Store.runs)
 
 
-def new_node(id: nu.StrArg) -> nu.Nu:
-    """Write an empty node, with its empty children and names, so all can be read and watched.
+def new_cell(id: nu.StrArg) -> nu.Nu:
+    """Write an empty cell, with its empty children and names, so all can be read and watched.
 
     Slot by slot: a record set as one dict stores what is inside it as plain
     dicts and lists, not the way its slots declare.
     """
-    node = Store.nodes[id]
+    cell = Store.cells[id]
     return (
-        node.cls.set([])
-        >> node.attributes.set({})
+        cell.cls.set([])
+        >> cell.attributes.set({})
         >> Store.entries[id].children.set({})
         >> Store.indexes.by_name[id].ids.set({})
     )

@@ -9,6 +9,23 @@ Below is the changelog for **nucell** and **nucell-std** - the full commit strea
 
 ## Unreleased
 
+- Measure what reading and changing a tree costs, to see what to improve
+- Say which release of nu is needed, before nucell itself is released
+- Refuse a wrong name in a change also when there are no cells
+- Find cells in wide and deep trees fast, also when nothing fits
+- Change a cell from the cell itself, in one way everywhere
+- The tests of changes are named by what they are about
+- nucell-std: change cells from the cell itself, in the package and all examples
+- The readme example is written the way cells are reached and changed now
+- Select from many cells at once, and change all of them or none
+- Hold every change of the tree against a plain model, at random
+- Place, copy and wrap many cells at once, straight from a Cell
+- Set the name, class and attributes from the cell itself, one by one
+- Go from a cell to any around it, from many as from one
+- Find cells by what is beside, inside or above them, anywhere in the tree
+- Keep the changes of the tree apart from the Cell, which offers them
+- nucell-std: say cell in what cells keep too; what was kept is not read
+- Say cell for a cell in the stored data; an older store is refused
 - Say parent instead of plane, a word of the old nuspace
 - Rewrite the readme around the one primitive, the Cell
 

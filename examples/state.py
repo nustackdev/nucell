@@ -37,7 +37,7 @@ def counter() -> nu.Nu:
 
 def watcher(of: nu.StrArg) -> nu.Nu:
     """Print the count of another cell, now and on every change."""
-    other = me.at(of)
+    other = me / of
     count = state(Counter, other).value
     line = nu.print(me.name, "sees", other.name, "at", count.fallback(0))
     return kv.atomic_steps(nu.Reconcile(count.on_change(), line))

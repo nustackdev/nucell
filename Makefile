@@ -1,4 +1,4 @@
-.PHONY: help install sync dev test test-cov test-fast lint format format-check check build clean clean-all ci
+.PHONY: help install sync dev test test-cov test-fast bench lint format format-check check build clean clean-all ci
 
 BLUE := \033[0;34m
 GREEN := \033[0;32m
@@ -17,6 +17,7 @@ help:
 	@echo "  make test            Run all tests"
 	@echo "  make test-cov        Run tests with coverage"
 	@echo "  make test-fast       Run tests (fail fast)"
+	@echo "  make bench           Measure what the tree costs (ONLY=select for some)"
 	@echo ""
 	@echo "$(GREEN)Code quality:$(NC)"
 	@echo "  make lint            Check code with ruff"
@@ -59,6 +60,10 @@ test-cov:
 test-fast:
 	@echo "$(BLUE)Running fast tests...$(NC)"
 	uv run pytest -m "not slow" -x
+
+bench:
+	@echo "$(BLUE)Measuring...$(NC)"
+	uv run python -m tests.bench.run --only "$(ONLY)" --json tests/bench/last.json
 
 lint:
 	@echo "$(BLUE)Linting...$(NC)"

@@ -16,7 +16,7 @@ from run_specs import ME, log
 import nu
 from nu.engine.validation import ValidationError
 from nu.meta import PyBrace
-from nucell.cell import Cell, add, detach, edit, set_attribute
+from nucell.cell import Cell, add
 from nucell.errors import Unbuildable
 from nucell.run import Here, Rules, RulesRef, Run, rules, run, runs_of
 from nucell.store import ROOT
@@ -67,6 +67,10 @@ def computed(selector, transform):
         (".web .wide", True),
         (".web > .web[lang=en]", True),
         ("card .web", False),
+        ("board, .wide", True),
+        (".wide:not(.web)", False),
+        (":scope > *", False),
+        ("board:has(> .wide) > :scope:last-child", True),
     ],
 )
 async def test_a_rule_is_for_the_cells_its_selector_matches(runs, card, selector, matches):
@@ -98,7 +102,7 @@ async def test_the_rules_can_be_any_term_that_yields_them(runs, card, given):
 
 
 async def test_a_detached_cell_is_matched_by_what_it_has(runs, card):
-    await runs.cells.run(detach(card))
+    await runs.cells.run(Cell.from_id(card).detach())
     both = {".wide": says("a"), "board .wide": says("b")}
     await runs.cells.run(rules(both, body=run(card)))
     assert runs.said == ["a", "hi", "/a"]
@@ -132,7 +136,7 @@ async def test_the_rules_are_matched_in_the_commit_that_begins_the_run(runs, car
 
 
 async def test_a_cell_is_matched_as_it_is_when_its_run_begins(runs):
-    cell = runs.does("a", edit(ME, cls=["late"]) >> log("ran"))
+    cell = runs.does("a", ME.set_class(["late"]) >> log("ran"))
     await runs.cells.run(rules({".late": says("a")}, body=run(cell) >> run(cell)))
     assert runs.said == ["ran", "a", "ran", "/a"]
 
@@ -177,15 +181,15 @@ async def test_a_dict_that_changes_while_they_are_bound_changes_no_rule(runs, ca
 
 
 async def test_rules_reach_runs_at_any_depth(runs):
-    a = runs.does("a", log("in a") >> run(ME.at("b")))
-    b = runs.does("b", run(ME.at("c")), parent=a)
+    a = runs.does("a", log("in a") >> run(ME / "b"))
+    b = runs.does("b", run(ME / "c"), parent=a)
     runs.cell("c", "say", parent=b)
     await runs.cells.run(rules({"a": says("1"), "a c": says("2")}, body=run(a)))
     assert runs.said == ["1", "in a", "2", "hi", "/2", "/1"]
 
 
 async def test_a_program_binds_rules_for_the_cells_it_runs_and_not_for_itself(runs):
-    child = run(ME.at("child"))
+    child = run(ME / "child")
     parent = runs.does("parent", rules({"*": says("own")}, body=log("parent") >> child) >> child)
     runs.cell("child", "say", parent=parent)
     await runs.cells.run(rules({"child": says("outer")}, body=run(parent)))
@@ -255,8 +259,8 @@ async def test_a_transform_runs_a_cell_without_the_rules(runs, card):
     [
         ({".": same}, ValueError, "position 1: expected a class"),
         ({".web": same, "": same}, ValueError, "position 0: expected a name"),
-        ({"> .web": same}, ValueError, "starts with '>': a rule has no cell to start from"),
-        (computed(nu.Str("> ") + ".web", same), ValueError, "starts with '>'"),
+        ({"> .web": same}, ValueError, "position 0: nothing stands before '>'"),
+        (computed(nu.Str("> ") + ".web", same), ValueError, "nothing stands before '>'"),
         ({".web": None}, TypeError, "the rule '.web' is of type NoneType, not a function"),
         ({".web": (same,)}, TypeError, "is of type tuple, not a function"),
         ([".web", same], TypeError, "the rules are of type list, not a dict"),
@@ -383,7 +387,7 @@ async def test_rules_read_when_they_open_reach_the_next_run(runs, card):
     given = computed(nu.Str(Cell.from_id(ROOT).attributes["on"]), says("a"))
     looped = nu.ForEachDo(
         [".wide", ".nope"],
-        lambda on: set_attribute(ROOT, "on", on) >> rules(given, body=run(card)),
+        lambda on: Cell.from_id(ROOT).set_attribute("on", on) >> rules(given, body=run(card)),
     )
     await runs.cells.run(looped)
     assert runs.said == ["a", "hi", "/a", "hi"]

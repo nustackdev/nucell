@@ -1,7 +1,7 @@
 """``stop`` and ``restart``: asking whoever runs a cell, by the id of the Run.
 
 An ask is kept in the State of the cell that runs the other, for as long as it
-holds: until the next one, or until the child is edited or no longer run.
+holds: until the next one, or until the child gets new content or is no longer run.
 """
 
 from __future__ import annotations
@@ -48,7 +48,7 @@ def _ask(run: nu.StrArg, what: str) -> nu.Nu:
 def stop(run: nu.StrArg) -> nu.Nu:
     """Ask the ``supervise`` or ``run_all`` that began ``run`` to end it.
 
-    It stays down until it is restarted, edited, or the cell that runs it runs
+    It stays down until it is restarted, gets new content, or the cell that runs it runs
     again. When ``run`` has ended and its cell was begun again since, that one
     is ended. What another program began of the same cell is left alone.
 

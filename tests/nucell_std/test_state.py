@@ -8,7 +8,7 @@ from run_specs import ME, log
 
 import nu
 import nustd.kv as kv
-from nucell.cell import Cell, attach, detach
+from nucell.cell import Cell
 from nucell.errors import Missing
 from nucell.run import run
 from nucell.store import ROOT
@@ -43,7 +43,7 @@ async def test_it_is_kept_between_two_runs_and_apart_from_other_cells(runs):
 
 
 async def test_a_cell_watches_another_that_never_kept_anything(runs):
-    theirs = state(Counter, ME.at("../a")).value
+    theirs = state(Counter, ME / "../a").value
     a = runs.does("a", COUNT)
     heard = nu.WaitUntil(kv.atomic(theirs.on_change()), kv.atomic(theirs.fallback(0) > 1))
     b = runs.does("b", log("watching") >> heard >> log(kv.atomic(theirs)))
@@ -55,7 +55,12 @@ async def test_it_stays_when_the_cell_is_detached_and_attached_elsewhere(runs):
     a, b = runs.does("a", COUNT), runs.does("b", COUNT)
     moved = state(Counter, Cell.from_path("/b/a")).value
     program = (
-        run(a) >> detach(a) >> run(a) >> log(count_of(a)) >> attach(a, b) >> log(kv.atomic(moved))
+        run(a)
+        >> Cell.from_id(a).detach()
+        >> run(a)
+        >> log(count_of(a))
+        >> Cell.from_id(b).append(a)
+        >> log(kv.atomic(moved))
     )
     assert await said(runs, program) == [2, 2]
 
@@ -82,7 +87,7 @@ async def test_a_cell_that_is_not_there_is_missing_and_nothing_is_written(runs, 
     missing = nu.TryCatch(
         kv.atomic_steps(use(state(Counter, cell).value)), errors=Missing, catch=log("missing")
     )
-    kept = log(kv.atomic(State.nodes.exists()))
+    kept = log(kv.atomic(State.cells.exists()))
     assert await said(runs, missing >> kept) == ["missing", False]
 
 

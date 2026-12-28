@@ -17,7 +17,7 @@ from tempfile import TemporaryDirectory
 import nu
 import nustd.kv as kv
 import nustd.redis.server as redis
-from nucell.cell import Cell, add, set_attribute
+from nucell.cell import Cell, add
 from nucell.run import Here, Run, rules, run, runs_of
 from nucell.spec import Spec
 from nucell.store import ROOT, Store, init_store
@@ -105,7 +105,7 @@ asked = (
 events = (
     nu.Delay(3)
     >> nu.print("mail comes in")
-    >> set_attribute(inbox, "mails", 1)
+    >> inbox.set_attribute("mails", 1)
     >> nu.print("stop the engine")
     >> stop(engined, by="me")
     >> nu.Delay(2)

@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING, Any
 
 import nu
 from nucell.errors import Missing
-from nucell_std.state.refs import keys_of, nodes
+from nucell_std.state.refs import cells_of, keys_of
 
 from .base import kind_name
 from .protocols import SupportsMatch
@@ -67,7 +67,7 @@ def search(
     if not isinstance(kind, SupportsMatch):
         msg = f"{name} has no match: it cannot be searched"
         raise TypeError(msg)
-    cells = nodes(name)
+    cells = cells_of(name)
 
     def at(cell: nu.Str) -> nu.Nu:
         held = items_at(kind, cell)

@@ -6,7 +6,7 @@ import nu
 import nustd.kv as kv
 from nucell.cell import known
 
-from .refs import keys_of, nodes
+from .refs import cells_of, keys_of
 from .shapes import State
 
 
@@ -30,8 +30,8 @@ def clear(cell: nu.StrArg) -> nu.Nu:
     def erased(id: nu.Ref) -> nu.Nu:
         # The kinds are read from the store, so one whose package is gone is cleared too.
         def items(kind: nu.Ref) -> nu.Nu:
-            return nodes(kind)[id].to(kv.OrderedDictRef.slot(object)).erase()
+            return cells_of(kind)[id].to(kv.OrderedDictRef.slot(object)).erase()
 
-        return State.nodes[id].erase() >> nu.ForEachDo(keys_of(State.entities), items)
+        return State.cells[id].erase() >> nu.ForEachDo(keys_of(State.entities), items)
 
     return kv.atomic(nu.let(erased, id=known(cell)))

@@ -378,14 +378,14 @@ async def test_one_that_does_not_build_is_a_failed_run_and_no_error(system):
 
 async def test_one_that_is_gone_says_so_and_is_not_tried_until_asked(system):
     a = system.does("a", STAYS)
-    node = system.read(kv.atomic(Store.nodes[a].extract()))
+    cell = system.read(kv.atomic(Store.cells[a].extract()))
     system.read(start(a, again="always"))
-    system.read(kv.atomic(Store.nodes[a].erase()))
+    system.read(kv.atomic(Store.cells[a].erase()))
     with system.opens():
         await system.is_(a, "done")
         assert system.tried(a, "run", "error") == [(None, f"no cell {a}")]
         await system.caught_up()
-        await system.do(kv.atomic(Store.nodes[a].set(node)))
+        await system.do(kv.atomic(Store.cells[a].set(cell)))
         await system.caught_up()
         assert len(system.tried(a, "ask")) == 1
         await system.do(wake(a))

@@ -38,7 +38,7 @@ def test_one_term_adds_all_three_and_changes_nothing_after(system):
     def held():
         ids = system.read(Cell.from_path("/sys").children().to_list())
         tickets = system.read(kv.atomic(nu.Dict.of(c=ticket(CRON).extract())))
-        return system.read(kv.atomic(Store.nodes.extract())), ids, tickets
+        return system.read(kv.atomic(Store.cells.extract())), ids, tickets
 
     before = held()
     system.read(init_sys() >> init_sys())

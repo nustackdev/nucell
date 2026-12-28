@@ -11,6 +11,8 @@ license = "Apache-2.0"
 authors = [{ name = "Gor Arakelyan", email = "gorarkln@gmail.com" }]
 requires-python = ">=3.10"
 dependencies = [
+    # Needs the release after 0.10.1: before it, a walk from many cells fails in async runs.
+    # Raise this to that one before nucell itself is released.
     "nucore>=0.10.1",
     # The store. Which backend it has is up to the script.
     "nustd[kv]>=0.10.1",

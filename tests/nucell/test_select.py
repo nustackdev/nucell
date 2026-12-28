@@ -1,4 +1,4 @@
-"""``select`` and ``matches``: which cells a selector finds, going down and coming up.
+"""``select``, ``select_one``, ``matches`` and ``closest``: which cells a selector finds.
 
 And the streams of a ``Cell``: what they read, and what a loop over one sees when the system changes.
 """
@@ -6,12 +6,14 @@ And the streams of a ``Cell``: what they read, and what a loop over one sees whe
 from __future__ import annotations
 
 import pytest
-from cell_model import Held, grow, random_parts, seeded, smallest, spell
+from cell_model import Held, Meaning, grow, none, random_selector, seeded, smallest, spell
 
 import nu
 import nustd.kv as kv
-from nucell.cell import Cell, add, attach, detach, edit
-from nucell.errors import Refused
+from nucell.cell import Cell, add
+from nucell.cell.find import Reader
+from nucell.errors import Missing, Refused
+from nucell.lang.selector import parse_selector
 from nucell.store import ROOT
 
 
@@ -77,6 +79,60 @@ SELECTORS = {
     "[name=status]": ["inner/status", "/status"],
     "[class=web][name=helper]": ["team/helper"],
     "[class][name][id]": ["team", "inner", "inner/chart", "team/helper", "/status"],
+    "[title^=a]": ["team/helper"],
+    '[title$="\\""]': ["team/helper"],
+    '[title*=" "]': ["team/helper"],
+    '[title*=""]': [],
+    "[icon*=o]": ["team/helper"],
+    "[icon^=ot]": [],
+    "[icon$=bo]": [],
+    "[count^=3]": ["inner/chart", "/status"],
+    "[done$=ue]": ["inner/chart"],
+    "[class*=er]": ["team/helper"],
+    "[name^=sta]": ["inner/status", "/status"],
+    "draft, [icon=bot], team": ["team", "team/helper", "/draft"],
+    "status, .web, *": [
+        "team",
+        "inner",
+        "inner/chart",
+        "inner/status",
+        "team/helper",
+        "/status",
+        "/draft",
+    ],
+    ":is(team, inner) > .web": ["inner", "inner/chart", "team/helper"],
+    ":is(.board .board) > *": ["inner/chart", "inner/status"],
+    ".web:not(.board, [icon])": ["inner/chart", "/status"],
+    ".web:not(.board > *)": ["/status"],
+    "inner + helper": ["team/helper"],
+    "team + draft": [],
+    "team ~ draft": ["/draft"],
+    "draft ~ team": [],
+    "team + status + draft": ["/draft"],
+    "team ~ * ~ *": ["/draft"],
+    "chart ~ status": ["inner/status"],
+    "inner chart + status": ["inner/status"],
+    ":has(status)": ["team", "inner"],
+    ":has(> status)": ["inner"],
+    ":has(+ status)": ["team", "inner/chart"],
+    ":has(~ draft)": ["team", "/status"],
+    ":has(+ * + draft)": ["team"],
+    ":has(+ helper > *)": [],
+    ":has(> inner > status)": ["team"],
+    ":has(inner status, ~ draft)": ["team", "/status"],
+    ":has(:is(team status))": ["team", "inner"],
+    ":has(team status)": [],
+    ".board:not(:has(> .board))": ["inner"],
+    ":root": [],
+    ":root > .web": ["/status"],
+    ":scope": [],
+    ":scope > .web": ["/status"],
+    ":scope > .board .web": ["inner", "inner/chart", "team/helper"],
+    ":empty": ["inner/chart", "inner/status", "team/helper", "/status", "/draft"],
+    ":first-child": ["team", "inner", "inner/chart"],
+    ":last-child": ["inner/status", "team/helper", "/draft"],
+    ":first-child:last-child": [],
+    ":first-child + *": ["inner/status", "team/helper", "/status"],
     "Status": [],
     ".we": [],
     ".Web": [],
@@ -90,70 +146,93 @@ SELECTORS = {
 async def test_select_from_root_finds_what_matches_says(cells, tree):
     for selector, names in SELECTORS.items():
         assert await found(cells, tree, selector) == names, selector
+        first = none(await cells.run(Cell.from_id(ROOT).select_one(selector)))
+        assert tree.get(first) == next(iter(names), None), selector
+        if ":scope" in selector:
+            continue
         matching = {
             name for id, name in tree.items() if await cells.run(Cell.from_id(id).matches(selector))
         }
         assert matching - {"/"} == set(names), selector
-        assert ("/" in matching) == (selector == "*")
 
 
-async def test_a_selector_starts_below_its_cell(cells, tree, ids):
-    team = ids["team"]
-    assert await found(cells, tree, "> *") == ["team", "/status", "/draft"]
-    assert await found(cells, tree, "> .web", team) == ["inner", "team/helper"]
-    assert await found(cells, tree, "> .web > .web", team) == ["inner/chart"]
-    assert await found(cells, tree, "* > *", team) == ["inner/chart", "inner/status"]
-    assert await found(cells, tree, "team", team) == []
+@pytest.mark.parametrize(
+    ("selector", "fits"),
+    [
+        ("*", True),
+        (":root", True),
+        (":scope", True),
+        (":first-child:last-child", True),
+        (":has(team status)", True),
+        (":has(> inner)", False),
+        (":has(~ *), :has(+ *), * > *", False),
+        (":empty", False),
+        ("[id]", True),
+        ("[name], [class]", False),
+    ],
+)
+async def test_the_top_is_a_cell_like_any_other(cells, tree, selector, fits):
+    assert await cells.run(Cell.from_id(ROOT).matches(selector)) == fits
 
 
-async def test_neither_the_cell_nor_what_is_above_it_is_a_part(cells, tree, ids):
-    assert await found(cells, tree, ".board > .web", ids["team"]) == ["inner/chart"]
-    assert await found(cells, tree, ".board .web", ids["inner"]) == []
-    assert await found(cells, tree, f"#{ROOT} *") == []
+async def test_the_start_only_limits_where_to_look(cells, tree, ids):
+    """What is above it, and what is beside it, counts."""
+    team, inner = ids["team"], ids["inner"]
+    assert await found(cells, tree, "team > .web", team) == ["inner", "team/helper"]
+    assert await found(cells, tree, ".board .web", inner) == ["inner/chart"]
+    assert await found(cells, tree, "team:has(+ status) status", inner) == ["inner/status"]
+    assert await found(cells, tree, f"#{ROOT} > * > *", team) == ["inner", "team/helper"]
+    assert await found(cells, tree, "* > *", team) == SELECTORS["*"][1:5]
+    assert await found(cells, tree, "team, draft", team) == []
+    assert await found(cells, tree, f"#{inner}") == ["inner"]
+    assert await found(cells, tree, f"#{inner}", inner) == []
 
 
-async def test_a_star_is_any_cell_and_root_only_when_matching(cells, tree, ids):
-    assert await found(cells, tree, "* *") == [
+async def test_scope_is_the_cell_the_selector_is_used_from(cells, tree, ids):
+    team, chart = ids["team"], Cell.from_id(ids["inner/chart"])
+    assert await found(cells, tree, ":scope > .web", team) == ["inner", "team/helper"]
+    assert await found(cells, tree, ":scope > .web > .web", team) == ["inner/chart"]
+    assert await found(cells, tree, ":scope > :not(:last-child), :scope status", team) == [
         "inner",
-        "inner/chart",
         "inner/status",
-        "team/helper",
     ]
-    assert await found(cells, tree, "* > * > *") == ["inner/chart", "inner/status"]
-    assert await found(cells, tree, "* * * *") == []
-    assert await cells.run(Cell.from_id(ids["team"]).matches("* *"))
-    assert await cells.run(Cell.from_id(ids["inner/chart"]).matches("* * * *"))
-    assert not await cells.run(Cell.from_id(ids["inner/chart"]).matches("* * * * *"))
+    assert await found(cells, tree, ":scope > * ~ *", team) == ["team/helper"]
+    assert await found(cells, tree, ":scope + *, :scope ~ *", team) == []
+    assert await found(cells, tree, ":not(:scope > *)", team) == ["inner/chart", "inner/status"]
+    assert await found(cells, tree, ":has(:scope)", team) == []
+    assert await cells.run(chart.matches("inner > :scope:first-child"))
+    assert not await cells.run(chart.matches(":scope > *"))
+    assert none(await cells.run(chart.closest(":has(:scope)"))) == ids["inner"]
 
 
-async def test_an_id_finds_its_cell_only_below_the_start(cells, tree, ids):
-    inner = f"#{ids['inner']}"
-    assert await found(cells, tree, inner) == ["inner"]
-    assert await found(cells, tree, f"{inner} > status") == ["inner/status"]
-    assert await found(cells, tree, inner, ids["inner"]) == []
+async def test_closest_goes_up_from_the_cell_itself(cells, tree, ids):
+    chart = Cell.from_id(ids["inner/chart"])
+    for selector, name in (
+        (".web", "inner/chart"),
+        (".board", "inner"),
+        ("team, status", "team"),
+        (".board:not(.web)", "team"),
+        ("* + *", None),
+        (":has(+ status)", "inner/chart"),
+        (":not(:scope)", "inner"),
+        (":root", "/"),
+        ("draft", None),
+    ):
+        assert tree.get(none(await cells.run(chart.closest(selector)))) == name, selector
+    assert await cells.run(chart.closest("team").name) == "team"
+    assert await cells.run(chart.closest("nope").exists()) is False
 
 
-async def test_matches_counts_every_ancestor_root_too(cells, tree):
-    await cells.run(edit(ROOT, cls=["home"]))
-    draft = Cell.from_path("/draft")
-    assert await cells.run(draft.matches(".home > draft"))
-    assert await cells.run(Cell.from_id(ROOT).matches(".home"))
-    assert await found(cells, tree, ".home > draft") == []
-
-
-async def test_nothing_matches_a_selector_that_needs_a_start(cells, tree):
-    for id in tree:
-        assert await cells.run(Cell.from_id(id).matches("> *")) is False
-        assert await cells.run(Cell.from_id(id).matches("> * > *")) is False
-
-
-async def test_a_detached_cell_is_found_from_its_own_top_only(cells, tree, ids):
-    await cells.run(detach(ids["inner"]))
+async def test_a_detached_cell_is_the_top_of_a_tree_of_its_own(cells, tree, ids):
+    await cells.run(Cell.from_id(ids["inner"]).detach())
     assert await found(cells, tree, "status") == ["/status"]
     assert await found(cells, tree, ".web", ids["inner"]) == ["inner/chart"]
-    chart = Cell.from_id(ids["inner/chart"])
+    assert await found(cells, tree, ":root > :first-child", ids["inner"]) == ["inner/chart"]
+    chart, inner = Cell.from_id(ids["inner/chart"]), Cell.from_id(ids["inner"])
     assert await cells.run(chart.matches("inner > chart"))
     assert not await cells.run(chart.matches("team chart"))
+    assert await cells.run(inner.matches(":root:first-child:last-child"))
+    assert none(await cells.run(chart.closest(":root"))) == ids["inner"]
 
 
 @pytest.mark.parametrize(
@@ -198,7 +277,9 @@ async def test_a_value_is_compared_as_text(cells, value, same, others):
 
 async def test_a_number_too_long_to_write_equals_no_text(cells):
     huge = 10**5000
-    await cells.run(edit(ROOT, attributes={"n": huge}) >> add(ROOT, "a", attributes={"n": huge}))
+    await cells.run(
+        Cell.from_id(ROOT).set_attributes({"n": huge}) >> add(ROOT, "a", attributes={"n": huge})
+    )
     for selector, finds in (("[n]", True), ("[n=1]", False), ("[n=None]", False)):
         assert await cells.run(Cell.from_id(ROOT).matches(selector)) == finds
         assert await cells.run(Cell.from_id(ROOT).select(selector).count()) == finds
@@ -209,7 +290,7 @@ async def test_a_name_or_class_that_is_not_there_is_not_had(cells):
     assert await cells.run(root.matches("[id]"))
     assert not await cells.run(root.matches("[name]"))
     assert not await cells.run(root.matches("[class]"))
-    await cells.run(edit(ROOT, name="home", cls=["a"]))
+    await cells.run(Cell.from_id(ROOT).set_name("home") >> Cell.from_id(ROOT).set_class(["a"]))
     assert await cells.run(root.matches("[name][class]"))
 
 
@@ -223,33 +304,66 @@ async def test_an_attribute_is_never_taken_for_what_every_cell_has(cells):
 
 
 async def test_bad_text_is_refused_on_no_cell_too(cells):
-    nowhere, bad = Cell.from_path("/nope"), nu.Str("a,") + "b"
-    for read in (nowhere.matches(bad), nowhere.select(bad).to_list(), nowhere.at(bad)):
+    nowhere, bad = Cell.from_path("/nope"), nu.Str("a!") + "b"
+    for read in (
+        nowhere.matches(bad),
+        nowhere.closest(bad),
+        nowhere.select(bad).to_list(),
+        nowhere.select_one(bad),
+    ):
         with pytest.raises(ValueError, match="position 1"):
             await cells.run(read)
+
+
+async def test_no_cell_and_no_selector_find_nothing(cells, tree):
+    root, nowhere = Cell.from_id(ROOT), Cell.from_path("/nope")
+    for cell, selector in ((nowhere, "*"), (root, nowhere.name), (nowhere, nowhere.name)):
+        assert await cells.run(cell.select(selector).to_list()) == []
+        assert await cells.run(cell.matches(selector)) is False
+        assert none(await cells.run(cell.select_one(selector))) is None
+        assert none(await cells.run(cell.closest(selector))) is None
+
+
+async def test_what_is_found_is_a_cell_to_go_on_from(cells, tree, ids):
+    root = Cell.from_id(ROOT)
+    assert await cells.run(root.select_one("helper").parent().path()) == "/team"
+    await cells.run(root.select_one("status").set_name("state"))
+    assert await cells.run(Cell.from_id(ids["inner/status"]).name) == "state"
+    with pytest.raises(Missing, match="no cell"):
+        await cells.run(root.select_one("nope").set_name("x"))
+    with pytest.raises(Missing, match="that matches 'nope' from "):
+        await cells.run(root.closest("nope").set_name("x"))
 
 
 # --- against the spec, at random ---
 
 
-def agree(cells, tree, parts, how):
-    """Hold ``select`` and ``matches`` of one random selector against the spec, from every cell."""
-    rng = seeded(0)
+def agree(cells, tree, selector, text, how):
+    """Hold every use of one random selector against the spec, from every cell."""
+    meaning = Meaning(tree)
 
-    def differs(parts):
-        text = spell(rng, parts)
-        for id in tree.nodes:
-            cell = Cell.from_id(id)
-            chosen = cells.run_sync(cell.select(text).to_list())
-            if chosen != tree.select(id, parts):
-                return f"select({text!r}) from #{id}: {chosen}, not {tree.select(id, parts)}"
-            if cells.run_sync(cell.matches(text)) != tree.matches(id, parts):
-                return f"matches({text!r}) on #{id}: not {tree.matches(id, parts)}"
+    def differs(text, selector=None):
+        if selector is None:
+            try:
+                selector = parse_selector(text)
+            except ValueError:
+                return None
+        for id in tree.cells:
+            cell, inside = Cell.from_id(id), meaning.select(id, selector)
+            for use, term, meant in (
+                ("select", cell.select(text).to_list(), inside),
+                ("select_one", cell.select_one(text), next(iter(inside), None)),
+                ("matches", cell.matches(text), meaning.matches(id, selector)),
+                ("closest", cell.closest(text), meaning.closest(id, selector)),
+            ):
+                got = none(cells.run_sync(term))
+                if got != meant:
+                    return f"{use}({text!r}) from #{id}: {got}, not {meant}"
         return None
 
-    if differs(parts):
-        parts = smallest(parts, differs)
-        pytest.fail(f"{how}, {differs(parts)}, in\n{tree}")
+    if wrong := differs(text, selector):
+        text = smallest(text, differs) if differs(text) else text
+        pytest.fail(f"{how}, {differs(text) or wrong}, in\n{tree}")
 
 
 @pytest.mark.parametrize("seed", range(20))
@@ -257,7 +371,8 @@ def test_a_random_selector_on_a_random_tree_finds_what_the_spec_says(cells, seed
     rng = seeded(seed)
     tree = grow(cells, rng, size=1 + seed)
     for _ in range(12):
-        agree(cells, tree, random_parts(rng, tuple(tree.nodes)), f"seed {seed}")
+        selector = random_selector(rng, tuple(tree.cells))
+        agree(cells, tree, selector, spell(rng, selector), f"seed {seed}")
 
 
 @pytest.mark.parametrize("cells", ["sqlite"], indirect=True)
@@ -266,14 +381,77 @@ def test_the_same_on_sqlite(cells, seed):
     rng = seeded(seed)
     tree = grow(cells, rng, size=10)
     for _ in range(12):
-        agree(cells, tree, random_parts(rng, tuple(tree.nodes)), f"seed {seed}")
+        selector = random_selector(rng, tuple(tree.cells))
+        agree(cells, tree, selector, spell(rng, selector), f"seed {seed}")
+
+
+@pytest.mark.parametrize("seed", range(150, 160))
+def test_one_reader_for_many_selectors_and_cells(cells, seed):
+    """What it found out for one is of no harm to the next."""
+    rng = seeded(seed)
+    tree = grow(cells, rng, size=12)
+    meaning, ids = Meaning(tree), list(tree.cells)
+    selectors = [random_selector(rng, tuple(ids)) for _ in range(4)]
+    parsed = [parse_selector(spell(rng, selector)) for selector in selectors]
+    reader = Reader(
+        {
+            id: {"cls": cls, "attributes": attributes} | ({"name": name} if name else {})
+            for id, (name, cls, attributes) in tree.cells.items()
+        },
+        {id: {"children": kids} for id, kids in tree.kids.items()},
+        {kid: id for id, kids in tree.kids.items() for kid in kids},
+    )
+    for _ in range(300):
+        id, n = rng.choice(ids), rng.randrange(len(parsed))
+        why = f"seed {seed}, {selectors[n]} from #{id}, in\n{tree}"
+        assert reader.matches(id, parsed[n]) == meaning.matches(id, selectors[n]), why
+        assert reader.closest(id, parsed[n]) == meaning.closest(id, selectors[n]), why
+        assert list(reader.below(id, parsed[n])) == meaning.select(id, selectors[n]), why
+
+
+@pytest.mark.parametrize("seed", range(200, 210))
+def test_selectors_add_up_like_sets(cells, seed):
+    rng = seeded(seed)
+    tree = grow(cells, rng, size=12)
+    for _ in range(12):
+        a, b = (spell(rng, random_selector(rng, tuple(tree.cells))) for _ in "ab")
+        for start in tree.cells:
+
+            def chosen(selector, start=start):
+                return cells.run_sync(Cell.from_id(start).select(selector).to_list())
+
+            below, in_a, in_b = tree.below(start), chosen(a), chosen(b)
+            why = f"seed {seed}, {a!r} and {b!r} from #{start}, in\n{tree}"
+            either = [id for id in below if id in in_a or id in in_b]
+            assert chosen(f"{a},{b}") == chosen(f":is({a},{b})") == either, why
+            assert chosen(f":is({a}):is({b})") == [id for id in in_a if id in in_b], why
+            assert chosen(f":not({a})") == [id for id in below if id not in in_a], why
+            assert chosen(f":not(:not({a}))") == in_a, why
 
 
 def test_many_ways_to_match_find_a_cell_once(cells):
     line = [ROOT]
-    for _ in range(12):
+    for _ in range(40):
         line.append(cells.made(add, line[-1], "a"))
-    assert cells.run_sync(Cell.from_id(ROOT).select("a " * 6).to_list()) == line[6:]
+    root = Cell.from_id(ROOT)
+    assert cells.run_sync(root.select("a " * 20).to_list()) == line[20:]
+    assert cells.run_sync(root.select("b " + "a " * 20).to_list()) == []
+    assert cells.run_sync(root.select(f":has({'a ' * 20})").to_list()) == line[1:21]
+    row = [cells.made(add, line[-1], f"a{n}") for n in range(40)]
+    assert cells.run_sync(root.select(" ~ ".join(["[name^=a]"] * 20)).to_list()) == row[19:]
+    assert cells.run_sync(root.select("b ~ " + "* ~ " * 20 + "*").to_list()) == []
+
+
+@BOTH
+def test_in_an_atomic_a_selector_sees_what_was_written_before_it(cells, tree, ids):
+    change = Cell.from_id(ids["team"]).prepend(ids["/draft"])
+    root = Cell.from_id(ROOT)
+    read = Held.log.set(
+        root.select("draft + inner, team > :first-child, status:last-child").to_list()
+    )
+    cells.run_sync(kv.atomic(change >> read))
+    names = ["/draft", "inner", "inner/status", "/status"]
+    assert [tree[id] for id in cells.run_sync(Held.log)] == names
 
 
 # --- what is read ---
@@ -286,7 +464,7 @@ def reads(cells, tree):
     async def reads(term):
         cells.keys.clear()
         await cells.run(term)
-        return [[tree[id] for id in cells.read(what)] for what in ("nodes", "entries")]
+        return [[tree[id] for id in cells.read(what)] for what in ("cells", "entries")]
 
     return reads
 
@@ -294,13 +472,15 @@ def reads(cells, tree):
 async def test_select_goes_no_deeper_than_a_match_can_be(reads):
     # The root is read once more than a match needs, as ``from_id`` looks it up.
     root = Cell.from_id(ROOT)
-    looked, opened = await reads(root.select("> .web").to_list())
+    looked, opened = await reads(root.select(":scope > .web").to_list())
     assert (looked, opened) == (["/", "team", "/status", "/draft"], ["/"])
-    looked, opened = await reads(root.select("> team > .web").to_list())
+    looked, opened = await reads(root.select(":scope > team > .web, :scope > draft").to_list())
     assert (looked, opened) == (
         ["/", "team", "inner", "team/helper", "/status", "/draft"],
-        ["/", "team"],
+        ["/", "team", "/status", "/draft"],
     )
+    looked, opened = await reads(root.select(":scope ~ .web, :scope").to_list())
+    assert (looked, opened) == (["/"], [])
     looked, opened = await reads(root.children().to_list())
     assert (looked, opened) == (["/"], ["/"])
 
@@ -328,7 +508,7 @@ async def test_matches_reads_upwards_and_only_as_far_as_it_has_to(cells, tree, i
     ):
         cells.keys.clear()
         await cells.run(Cell.from_id(ids["inner/chart"]).matches(selector))
-        assert [tree[id] for id in cells.read("nodes")] == line[:looked_at], selector
+        assert [tree[id] for id in cells.read("cells")] == line[:looked_at], selector
         assert [tree[id] for id in cells.read("indexes", "parents")] == line[:climbed_from], (
             selector
         )
@@ -353,7 +533,65 @@ async def test_a_cell_is_looked_at_once_however_many_parts_it_may_be(cells):
     cells.keys.clear()
     assert await cells.run(Cell.from_id(ROOT).select(".a " * 20).count()) == 21
     classes = [key[2] for key in cells.keys if key[-1] == "cls"]
-    assert len(classes) == len(set(classes)) == 40
+    assert len(classes) == len(set(classes)) == 41  # Root too.
+
+
+@pytest.fixture
+def looks(monkeypatch):
+    """The cells that were held against a part of a selector, one after the other."""
+    looks, is_part = [], Reader._is
+    monkeypatch.setattr(
+        Reader, "_is", lambda self, id, part: looks.append(id) or is_part(self, id, part)
+    )
+    return looks
+
+
+#: How many of a row of 200, and of a line of 200, fit.
+LONG_WAYS = {
+    "row": {
+        ".none ~ .w": 0,
+        ".w ~ .none ~ .w": 0,
+        ".w ~ .w": 199,
+        ":has(~ .none)": 0,
+        ".w:has(~ .none) ~ .w": 0,
+        ":not(:has(~ .none))": 200,
+        ":has(~ .w)": 199,
+    },
+    "line": {
+        ".none .w": 0,
+        ".w .none .w": 0,
+        ".w .w": 199,
+        ":has(.none)": 0,
+        ".w:has(.none) .w": 0,
+        ":not(:has(.none))": 200,
+        ":has(.w)": 199,
+    },
+}
+
+
+@pytest.mark.parametrize("shape", LONG_WAYS)
+def test_a_long_way_is_gone_once_however_many_ask(cells, looks, shape):
+    top = Cell.from_id(cells.made(add, ROOT, "top"))
+    cells.run_sync(Held.id.set(top))
+    adds = {
+        "row": lambda n: add(top, nu.Str("n") + nu.str(n), cls=["w"]),
+        "line": lambda n: add(Held.id, "a", cls=["w"], into=Held.id),
+    }
+    cells.run_sync(kv.atomic(nu.ForRangeDo(0, 200, adds[shape])))
+    for selector, fit in LONG_WAYS[shape].items():
+        for found in (top.select(selector), top.descendants().filter(selector)):
+            looks.clear()
+            assert cells.run_sync(found.count()) == fit, selector
+            assert len(looks) < 5 * 200, selector
+
+
+async def test_what_many_look_at_is_read_once(cells, tree, ids):
+    root = Cell.from_id(ROOT)
+    cells.keys.clear()
+    found = root.descendants().select(".board .web")
+    assert await cells.run(found.count()) == 3
+    classes = [key[2] for key in cells.keys if key[-1] == "cls"]
+    assert len(classes) == len(set(classes))
 
 
 # --- a loop over a stream ---
@@ -368,10 +606,10 @@ STREAMS = {
 }
 
 CHANGES = {
-    "detach each": lambda id: nu.IfDo(id != ROOT, detach(id)),
-    "unmark each": lambda id: edit(id, cls=[], attributes={}),
+    "detach each": lambda id: nu.IfDo(id != ROOT, Cell.from_id(id).detach()),
+    "unmark each": lambda id: Cell.from_id(id).set_class([]) >> Cell.from_id(id).set_attributes({}),
     "add below each": lambda id: add(id, "new", cls=["web"], first=True),
-    "move each to the end": lambda id: nu.IfDo(id != ROOT, attach(id, Cell.from_id(id).parent())),
+    "move each to the end": lambda id: nu.IfDo(id != ROOT, Cell.from_id(id).parent().append(id)),
 }
 
 LOG = Held.log
@@ -379,7 +617,7 @@ LOG = Held.log
 
 def named(stream):
     """The names of the cells of a stream."""
-    return stream.map(lambda id: Cell.from_id(id).name).to_list()
+    return stream.map(lambda c: c.name).to_list()
 
 
 @pytest.mark.parametrize(
@@ -398,7 +636,9 @@ def test_a_stream_goes_on_with_what_was_there(cells, drive, tree, ids, stream, c
 def test_what_is_pulled_late_is_as_old_as_the_first(cells, tree, ids):
     stream = cells.run_sync(Cell.from_id(ROOT).select("*"))
     assert tree[next(stream)] == "team"
-    cells.run_sync(detach(ids["inner"]) >> attach(ids["/draft"], ids["team"], first=True))
+    cells.run_sync(
+        Cell.from_id(ids["inner"]).detach() >> Cell.from_id(ids["team"]).prepend(ids["/draft"])
+    )
     assert [tree[id] for id in stream] == SELECTORS["*"][1:]
     assert cells.run_sync(named(Cell.from_id(ROOT).select("*"))) == [
         "team",
@@ -432,7 +672,7 @@ async def test_in_an_atomic_a_list_is_taken_first_and_changed_after(cells, tree,
 
 @BOTH
 async def test_in_an_atomic_a_stream_reads_what_was_written_before_it(cells, tree, ids):
-    change = detach(ids["inner"]) >> add(ids["team"], "new", cls=["web"], first=True)
+    change = Cell.from_id(ids["inner"]).detach() >> add(ids["team"], "new", cls=["web"], first=True)
     await cells.run(kv.atomic(change >> LOG.set(named(Cell.from_id(ids["team"]).select(".web")))))
     assert await cells.run(LOG) == ["new", "helper"]
 
@@ -443,7 +683,8 @@ async def test_a_refused_change_ends_the_loop_and_undoes_only_its_own_atomic(cel
     loop = nu.ForEachDo(
         root.children().to_list(),
         lambda id: (
-            nu.Reject(Cell.from_id(id).name == "status", "no", exc_cls=Refused) >> detach(id)
+            nu.Reject(Cell.from_id(id).name == "status", "no", exc_cls=Refused)
+            >> Cell.from_id(id).detach()
         ),
     )
     with pytest.raises(Refused):
@@ -472,7 +713,7 @@ async def test_loops_over_streams_nest(cells, tree):
     inside = nu.ForEachDo(
         root.children(),
         lambda id: nu.ForEachDo(
-            Cell.from_id(id).children(), lambda kid: LOG.append(kid) >> detach(kid)
+            Cell.from_id(id).children(), lambda kid: LOG.append(kid) >> Cell.from_id(kid).detach()
         ),
     )
     await cells.run(LOG.set([]) >> inside)

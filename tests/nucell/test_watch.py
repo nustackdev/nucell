@@ -13,17 +13,7 @@ from cell_model import PATIENCE, Held
 
 import nu
 import nustd.kv as kv
-from nucell.cell import (
-    Cell,
-    add,
-    attach,
-    del_attribute,
-    detach,
-    edit,
-    make,
-    set_attribute,
-    set_content,
-)
+from nucell.cell import Cell, add, make
 from nucell.errors import Exists, Missing, Refused
 from nucell.store import ROOT
 
@@ -53,7 +43,7 @@ def ids(cells):
         "other": cells.made(add, ROOT, "other"),
         "loose": cells.made(make),
     }
-    cells.run_sync(edit(ids["loose"], name="loose"))
+    cells.run_sync(Cell.from_id(ids["loose"]).set_name("loose"))
     return ids
 
 
@@ -72,11 +62,12 @@ def told(cells, ids):
                         lambda got, at=f"{what} {name}": heard.append(f"{at} > {names.get(got)}"),
                     )
         heard[1:] = []
+        term = change({name: Cell.from_id(id) for name, id in ids.items()})
         if refused:
             with pytest.raises(refused):
-                await cells.run(change(ids))
+                await cells.run(term)
         else:
-            await cells.run(change(ids))
+            await cells.run(term)
         cells.settle()
         return set(heard[1:])
 
@@ -90,50 +81,51 @@ def entry(cell, *parents):
 
 WAKES = {
     # a cell itself
-    "name": (lambda c: edit(c["ideas"], name="plans"), {"itself ideas > ideas"}),
-    "class": (lambda c: edit(c["ideas"], cls=["x"]), {"itself ideas > ideas"}),
-    "no class": (lambda c: edit(c["ideas"], cls=[]), {"itself ideas > ideas"}),
-    "attributes": (lambda c: edit(c["ideas"], attributes={"m": 2}), {"itself ideas > ideas"}),
-    "no attributes": (lambda c: edit(c["ideas"], attributes={}), {"itself ideas > ideas"}),
-    "set attribute": (lambda c: set_attribute(c["ideas"], "n", 2), {"itself ideas > ideas"}),
-    "new attribute": (lambda c: set_attribute(c["ideas"], "m", 2), {"itself ideas > ideas"}),
-    "del attribute": (lambda c: del_attribute(c["ideas"], "n"), {"itself ideas > ideas"}),
-    "a parent's name": (lambda c: edit(c["team"], name="crew"), {"itself team > team"}),
-    "root's name": (lambda c: edit(ROOT, name="home"), {"itself root > root"}),
-    "a detached cell": (lambda c: edit(c["loose"], name=None), {"itself loose > loose"}),
+    "name": (lambda c: c["ideas"].set_name("plans"), {"itself ideas > ideas"}),
+    "class": (lambda c: c["ideas"].set_class(["x"]), {"itself ideas > ideas"}),
+    "no class": (lambda c: c["ideas"].set_class([]), {"itself ideas > ideas"}),
+    "attributes": (lambda c: c["ideas"].set_attributes({"m": 2}), {"itself ideas > ideas"}),
+    "no attributes": (lambda c: c["ideas"].set_attributes({}), {"itself ideas > ideas"}),
+    "set attribute": (lambda c: c["ideas"].set_attribute("n", 2), {"itself ideas > ideas"}),
+    "new attribute": (lambda c: c["ideas"].set_attribute("m", 2), {"itself ideas > ideas"}),
+    "remove attribute": (lambda c: c["ideas"].remove_attribute("n"), {"itself ideas > ideas"}),
+    "a parent's name": (lambda c: c["team"].set_name("crew"), {"itself team > team"}),
+    "root's name": (lambda c: c["root"].set_name("home"), {"itself root > root"}),
+    "a detached cell": (lambda c: c["loose"].set_name(None), {"itself loose > loose"}),
     # what it holds
-    "first content": (lambda c: set_content(c["ideas"], "a.b", "1"), {"content ideas > ideas"}),
+    "first content": (lambda c: c["ideas"].set_content("a.b", "1"), {"content ideas > ideas"}),
     "content of a detached cell": (
-        lambda c: set_content(c["loose"], "a.b", "1", "args = {}"),
+        lambda c: c["loose"].set_content("a.b", "1", "args = {}"),
         {"content loose > loose"},
     ),
     # where it is
-    "move": (lambda c: attach(c["ideas"], c["other"]), entry("ideas", "team", "other")),
-    "move below itself": (lambda c: attach(c["last"], c["ideas"]), entry("last", "team", "ideas")),
-    "move a subtree": (lambda c: attach(c["team"], c["other"]), entry("team", "root", "other")),
-    "to the end": (lambda c: attach(c["ideas"], c["team"]), entry("ideas", "team")),
-    "to the start": (lambda c: attach(c["last"], c["team"], first=True), entry("last", "team")),
-    "before": (lambda c: attach(c["last"], c["team"], before=c["helper"]), entry("last", "team")),
-    "after": (lambda c: attach(c["ideas"], c["team"], after=c["helper"]), entry("ideas", "team")),
-    "detach": (lambda c: detach(c["ideas"]), entry("ideas", "team")),
-    "detach a subtree": (lambda c: detach(c["team"]), entry("team", "root")),
-    "attach": (lambda c: attach(c["loose"], c["team"]), entry("loose", "team")),
+    "move": (lambda c: c["other"].append(c["ideas"]), entry("ideas", "team", "other")),
+    "move below itself": (lambda c: c["ideas"].append(c["last"]), entry("last", "team", "ideas")),
+    "move a subtree": (lambda c: c["other"].append(c["team"]), entry("team", "root", "other")),
+    "to the end": (lambda c: c["team"].append(c["ideas"]), entry("ideas", "team")),
+    "to the start": (lambda c: c["team"].prepend(c["last"]), entry("last", "team")),
+    "before": (lambda c: c["helper"].before(c["last"]), entry("last", "team")),
+    "after": (lambda c: c["helper"].after(c["ideas"]), entry("ideas", "team")),
+    "detach": (lambda c: c["ideas"].detach(), entry("ideas", "team")),
+    "detach a subtree": (lambda c: c["team"].detach(), entry("team", "root")),
+    "place a detached one": (lambda c: c["team"].append(c["loose"]), entry("loose", "team")),
     "into a detached cell": (
-        lambda c: attach(c["ideas"], c["loose"]),
+        lambda c: c["loose"].append(c["ideas"]),
         entry("ideas", "team", "loose"),
     ),
     "new cell": (lambda c: add(c["team"], "x", cls=["a"], first=True), {"children team > None"}),
     # both
     "together": (
-        lambda c: kv.atomic(attach(c["ideas"], c["other"]) >> edit(c["ideas"], name="x")),
+        lambda c: kv.atomic(c["other"].append(c["ideas"]) >> c["ideas"].set_name("x")),
         {"itself ideas > ideas"} | entry("ideas", "team", "other"),
     ),
     # nothing
     "make": (lambda c: make(), set()),
-    "the name it has": (lambda c: edit(c["ideas"], name="ideas"), set()),
-    "an edit of nothing": (lambda c: edit(c["ideas"]), set()),
-    "del no attribute": (lambda c: del_attribute(c["ideas"], "zip"), set()),
-    "detach a detached one": (lambda c: detach(c["loose"]), set()),
+    "the name it has": (lambda c: c["ideas"].set_name("ideas"), set()),
+    "the place it has": (lambda c: c["team"].append(c["last"]), set()),
+    "no class to add": (lambda c: c["ideas"].add_class("web"), set()),
+    "remove no attribute": (lambda c: c["ideas"].remove_attribute("zip"), set()),
+    "detach a detached one": (lambda c: c["loose"].detach(), set()),
 }
 
 
@@ -147,21 +139,23 @@ async def test_a_change_wakes_exactly_those_it_is_about(told, change):
 @pytest.mark.parametrize(
     ("change", "why"),
     [
-        (lambda c: attach(c["team"], c["ideas"]), Refused),
-        (lambda c: detach(ROOT), Refused),
-        (lambda c: detach("nope"), Missing),
-        (lambda c: edit(c["ideas"], name="helper", cls=["x"]), Exists),
+        (lambda c: c["ideas"].append(c["team"]), Refused),
+        (lambda c: c["root"].detach(), Refused),
+        (lambda c: Cell.from_id("nope").detach(), Missing),
+        (lambda c: kv.atomic(c["ideas"].set_class(["x"]) >> c["ideas"].set_name("helper")), Exists),
         (lambda c: add(c["team"], "ideas"), Exists),
-        (lambda c: set_attribute(c["ideas"], "class", 1), Refused),
+        (lambda c: c["ideas"].set_attribute("class", 1), Refused),
         (
-            lambda c: kv.atomic(edit(c["ideas"], cls=[]) >> detach(c["helper"]) >> detach(ROOT)),
+            lambda c: kv.atomic(
+                c["ideas"].set_class([]) >> c["helper"].detach() >> c["root"].detach()
+            ),
             Refused,
         ),
     ],
 )
 async def test_a_refused_change_wakes_nobody(told, change, why):
     assert await told(change, refused=why) == set()
-    assert await told(lambda c: detach(c["ideas"])) == entry("ideas", "team")
+    assert await told(lambda c: c["ideas"].detach()) == entry("ideas", "team")
 
 
 @BOTH
@@ -169,15 +163,15 @@ async def test_a_watch_goes_along_with_its_cell(told):
     """Moved, renamed, detached, changed while detached, and back: each is told."""
     ideas = {"itself ideas > ideas"}
     for change, wakes in (
-        (lambda c: attach(c["ideas"], c["other"]), entry("ideas", "team", "other")),
-        (lambda c: edit(c["ideas"], name="plans"), ideas),
-        (lambda c: detach(c["ideas"]), entry("ideas", "other")),
-        (lambda c: edit(c["ideas"], cls=["x"]), ideas),
-        (lambda c: attach(c["helper"], c["ideas"]), entry("helper", "team", "ideas")),
-        (lambda c: attach(c["ideas"], c["team"]), entry("ideas", "team")),
-        (lambda c: detach(c["team"]), entry("team", "root")),
-        (lambda c: attach(c["last"], c["ideas"]), entry("last", "team", "ideas")),
-        (lambda c: detach(c["helper"]), entry("helper", "ideas")),
+        (lambda c: c["other"].append(c["ideas"]), entry("ideas", "team", "other")),
+        (lambda c: c["ideas"].set_name("plans"), ideas),
+        (lambda c: c["ideas"].detach(), entry("ideas", "other")),
+        (lambda c: c["ideas"].set_class(["x"]), ideas),
+        (lambda c: c["ideas"].append(c["helper"]), entry("helper", "team", "ideas")),
+        (lambda c: c["team"].append(c["ideas"]), entry("ideas", "team")),
+        (lambda c: c["team"].detach(), entry("team", "root")),
+        (lambda c: c["ideas"].append(c["last"]), entry("last", "team", "ideas")),
+        (lambda c: c["helper"].detach(), entry("helper", "ideas")),
     ):
         assert await told(change) == wakes
 
@@ -185,24 +179,26 @@ async def test_a_watch_goes_along_with_its_cell(told):
 @BOTH
 async def test_a_watch_by_path_stays_with_the_cell_it_led_to(cells, ids):
     path, heard = Cell.from_path("/team/ideas"), []
+    ideas, helper = Cell.from_id(ids["ideas"]), Cell.from_id(ids["helper"])
     await cells.listen(path.on_change(), heard.append)
-    await cells.run(edit(ids["ideas"], name="plans") >> edit(ids["helper"], name="ideas"))
+    await cells.run(ideas.set_name("plans") >> helper.set_name("ideas"))
     cells.settle()
     heard.clear()
-    await cells.run(edit(path, cls=["x"]))
+    await cells.run(path.set_class(["x"]))
     cells.settle()
     assert heard == []
-    await cells.run(edit(ids["ideas"], cls=["x"]))
+    await cells.run(ideas.set_class(["x"]))
     cells.settle()
     assert set(heard) == {ids["ideas"]}
 
 
 async def test_a_watch_opened_again_follows_the_path(cells, ids):
     path = Cell.from_path("/team/ideas")
-    await cells.run(edit(ids["ideas"], name="plans") >> edit(ids["helper"], name="ideas"))
+    ideas, helper = Cell.from_id(ids["ideas"]), Cell.from_id(ids["helper"])
+    await cells.run(ideas.set_name("plans") >> helper.set_name("ideas"))
     heard = []
     await cells.listen(path.on_change(), heard.append)
-    await cells.run(edit(ids["ideas"], cls=["x"]) >> edit(ids["helper"], cls=["x"]))
+    await cells.run(ideas.set_class(["x"]) >> helper.set_class(["x"]))
     cells.settle()
     assert set(heard) == {ids["helper"]}
 
@@ -225,7 +221,7 @@ async def test_a_notice_comes_after_its_change_is_done(cells, ids):
         ideas.on_change(), lambda id: seen.append(cells.run_sync(Cell.from_id(id).attributes))
     )
     for n in range(10):
-        await cells.run(set_attribute(ideas, "n", n))
+        await cells.run(ideas.set_attribute("n", n))
         cells.settle()
         assert seen[-1] == {"n": n}
 
@@ -235,7 +231,7 @@ async def test_a_notice_comes_after_its_change_is_done(cells, ids):
     ("cell", "where"),
     [
         (Cell.from_path("/nope"), "at /nope: no nope in root"),
-        (Cell.from_path("/team").at("a/b"), "at a/b: no a in "),
+        (Cell.from_path("/team") / "a/b", "at a/b: no a in "),
         (Cell.from_id(ROOT).parent(), "at ..: no .. in root"),
         (Cell.from_id("nope"), "nope"),
         (Cell.from_id("nope"), "nope"),
@@ -282,8 +278,12 @@ async def test_react_every_hands_on_the_id_of_what_changed(cells, ids, runs):
     heard = lambda id: nu.IfDo(log.contains(id).not_(), log.append(id))  # noqa: E731
     runs(nu.ReactEvery(Cell.from_path("/team").on_children_change(), heard))
     # Nothing tells when the subscription is open, so change until it is heard.
-    await until(cells, log.contains(ids["ideas"]), meanwhile=attach(ids["ideas"], ids["team"]))
-    await cells.run(edit(ids["helper"], cls=["x"]) >> detach(ids["last"]))
+    team = Cell.from_id(ids["team"])
+    there_and_back = team.append(ids["ideas"]) >> team.prepend(ids["ideas"])
+    await until(cells, log.contains(ids["ideas"]), meanwhile=there_and_back)
+    await cells.run(
+        Cell.from_id(ids["helper"]).set_class(["x"]) >> Cell.from_id(ids["last"]).detach()
+    )
     await until(cells, log.contains(ids["last"]))
     assert await cells.run(log) == [ids["ideas"], ids["last"]]
 
@@ -305,17 +305,17 @@ async def test_reconcile_ends_on_the_state_as_it_is(cells, ids, runs):
 async def test_wait_until_wakes_when_the_cell_matches(cells, ids):
     ideas = Cell.from_path("/team/ideas")
     waiting = asyncio.create_task(cells.run(nu.WaitUntil(ideas.on_change(), ideas.matches(".go"))))
-    await cells.run(set_attribute(ideas, "n", 2))
+    await cells.run(ideas.set_attribute("n", 2))
     await asyncio.sleep(0.02)
     assert not waiting.done()
-    await cells.run(edit(ideas, cls=["go"]))
+    await cells.run(ideas.set_class(["go"]))
     await asyncio.wait_for(waiting, PATIENCE)
 
 
 async def test_each_part_of_the_content_is_told(told):
     first = {"spec": "a.b", "version": "1", "args": "args = {}"}
     heard = {"content ideas > ideas"}
-    assert await told(lambda c: set_content(c["ideas"], **first)) == heard
+    assert await told(lambda c: c["ideas"].set_content(**first)) == heard
     for part, value in {"spec": "a.c", "version": "2", "args": ""}.items():
         first[part] = value
-        assert await told(lambda c: set_content(c["ideas"], **first)) == heard
+        assert await told(lambda c: c["ideas"].set_content(**first)) == heard

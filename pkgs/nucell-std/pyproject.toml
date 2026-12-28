@@ -12,6 +12,7 @@ authors = [{ name = "Gor Arakelyan", email = "gorarkln@gmail.com" }]
 requires-python = ">=3.10"
 dependencies = [
     "nucell>=0.1.0",
+    # To be raised together with the one of nucell, see there.
     "nucore>=0.10.1",
     "nustd[kv,mp]>=0.10.1",
 ]

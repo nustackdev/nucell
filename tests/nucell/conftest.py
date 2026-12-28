@@ -36,7 +36,7 @@ MADE = nu.compile(Made.id)
 STORED = nu.compile(
     kv.atomic(
         nu.Dict.of(
-            nodes=Store.nodes, entries=Store.entries, content=Store.content, indexes=Store.indexes
+            cells=Store.cells, entries=Store.entries, content=Store.content, indexes=Store.indexes
         )
     )
 )
@@ -81,7 +81,7 @@ class OpenStore:
 
         def under(id):
             children = stored["entries"][id]["children"]
-            return {stored["nodes"][child]["name"]: under(child) for child in children}
+            return {stored["cells"][child]["name"]: under(child) for child in children}
 
         return under(ROOT)
 

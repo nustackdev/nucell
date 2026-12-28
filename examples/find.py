@@ -11,12 +11,12 @@ import asyncio
 
 import nu
 import nustd.kv as kv
-from nucell.cell import Cell, add, attach, edit
+from nucell.cell import Cell, Cells, add
 from nucell.store import Store, init_store
 
 
 root, team = Cell.from_path("/"), Cell.from_path("/team")
-ideas, helper = team.at("ideas"), team.at("helper")
+ideas, helper = team / "ideas", team / "helper"
 
 
 def tree() -> nu.Nu:
@@ -29,23 +29,23 @@ def tree() -> nu.Nu:
     )
 
 
-def paths(ids: nu.Iterator) -> nu.Nu:
-    """The paths of a stream of cells, as one line."""
-    return nu.Str(", ").join(ids.map(lambda id: Cell.from_id(id).path()).to_list())
+def paths(cells: Cells) -> nu.Nu:
+    """The paths of ``cells``, as one line."""
+    return nu.Str(", ").join(cells.map(lambda cell: cell.path()).to_list())
 
 
 def finding() -> nu.Nu:
     """Paths, steps, selectors and matches. Nothing here changes the tree."""
     return (
         nu.print("/team/helper has", helper.cls, helper.attributes)
-        >> nu.print("../ideas from there is", helper.at("../ideas").path())
-        >> nu.print("/team/nope is", team.at("nope").name.fallback("not there"))
+        >> nu.print("../ideas from there is", (helper / "../ideas").path())
+        >> nu.print("/team/nope is", (team / "nope").name.fallback("not there"))
         >> nu.print("children of root:", paths(root.children()))
         >> nu.print(".web:", paths(root.select(".web")))
-        >> nu.print("> .web:", paths(root.select("> .web")))
+        >> nu.print(":scope > .web:", paths(root.select(":scope > .web")))
         >> nu.print(".board > [icon=bot]:", paths(root.select(".board > [icon=bot]")))
         >> nu.print("helper matches .board > .web:", helper.matches(".board > .web"))
-        >> nu.print("status matches .board > .web:", root.at("status").matches(".board > .web"))
+        >> nu.print("status matches .board > .web:", (root / "status").matches(".board > .web"))
     )
 
 
@@ -59,10 +59,10 @@ def watching() -> nu.Nu:
         >> add(team, "notes")
         >> pause
         >> nu.print("- rename ideas, which is no news for the parent")
-        >> edit(ideas, name="plans")
+        >> ideas.set_name("plans")
         >> pause
         >> nu.print("- move helper to the root")
-        >> attach(helper, root)
+        >> root.append(helper)
         >> pause
     )
     return look & changes

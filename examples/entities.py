@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import nu
 import nustd.kv as kv
-from nucell.cell import Cell, add, detach
+from nucell.cell import Cell, add
 from nucell.run import run
 from nucell.spec import Spec
 from nucell.store import ROOT, Store, init_store
@@ -78,7 +78,7 @@ program = (
     >> found("basil:", text="basil")
     >> found("basil, starred:", text="basil", stars=1)
     >> clear(home)
-    >> detach(work)
+    >> work.detach()
     >> found("basil, with home cleared and work detached:", text="basil")
 )
 

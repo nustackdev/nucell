@@ -13,7 +13,7 @@ import time
 
 import nu
 import nustd.kv as kv
-from nucell.cell import Cell, add, set_attribute
+from nucell.cell import Cell, add
 from nucell.run import Here, run
 from nucell.spec import Spec
 from nucell.store import ROOT, Store, init_store
@@ -24,10 +24,10 @@ me = Cell.from_id(Here.cell)
 
 def light(after: nu.StrArg | None = None) -> nu.Nu:
     """Light up, once the cell ``after`` has."""
-    lit = set_attribute(me, "lit", True)
+    lit = me.set_attribute("lit", True)
     if after is None:
         return nu.Delay(0.5) >> lit
-    before = me.at(after)
+    before = me / after
     return nu.WaitUntil(before.on_change(), before.matches("[lit]")) >> lit
 
 

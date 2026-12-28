@@ -9,7 +9,7 @@ from run_specs import log
 import nu
 import nustd.kv as kv
 from nu.lang import UNSET, Unset
-from nucell.cell import Cell, add, detach
+from nucell.cell import Cell, add
 from nucell.errors import Missing
 from nucell.store import ROOT
 from nucell_std.entity import (
@@ -161,7 +161,7 @@ async def test_search_goes_over_all_cells_a_page_at_a_time_detached_ones_too(ids
         >> keep("b", "1", name="wild basil", stars=3.0)
         >> keep("c", "1", name="basil")
         >> keep("c", "2", Plain, name="basil")
-        >> detach(b)
+        >> Cell.from_id(b).detach()
         >> Held.text.set("basil")
         >> Held.id.set("")
         >> log(page)
@@ -212,7 +212,7 @@ async def test_clear_takes_a_detached_cell_and_refuses_one_that_is_not_there(ids
     count = state(Counter, b).value
     program = (
         kv.atomic(count.set(1))
-        >> detach(b)
+        >> b.detach()
         >> clear(b)
         >> log(kv.atomic(count))
         >> nu.TryCatch(clear(Cell.from_path("/b")), errors=Missing, catch=log("missing"))

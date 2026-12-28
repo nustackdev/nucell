@@ -9,7 +9,7 @@ from cell_model import Held, grow, none, seeded
 
 import nu
 import nustd.kv as kv
-from nucell.cell import Cell, add, attach, detach, edit, make, set_attribute
+from nucell.cell import Cell, add, make, ops
 from nucell.errors import Missing, NucellError, Refused
 from nucell.store import ROOT
 
@@ -45,22 +45,29 @@ def ids(cells):
         "draft": cells.made(add, old, "draft"),
         "loose": cells.made(make),
     }
-    cells.run_sync(detach(old))
+    cells.run_sync(Cell.from_id(old).detach())
     return ids
+
+
+TO_ONE = ("parent", "first_child", "last_child", "next", "previous", "top")
+TO_MANY = ("children", "descendants", "ancestors", "siblings", "next_all", "previous_all")
 
 
 def looks(name, **what):
     """All that can be read of a cell. What is left out is empty."""
-    empty = {"name": name, "cls": [], "attributes": {}, "path": None, "parent": None}
+    empty = {"name": name, "cls": [], "attributes": {}, "path": None}
     content = {"spec": None, "version": None, "args": None}
-    steps = {"children": [], "siblings": [], "ancestors": [], "descendants": []}
-    return {"exists": True, **empty, **content, **steps, **what}
+    steps = dict.fromkeys(TO_ONE) | {step: [] for step in TO_MANY}
+    return {"exists": True, "is_attached": "path" in what, **empty, **content, **steps, **what}
 
 
 WORLD = {
     "root": looks(
         None,
         path="/",
+        top="root",
+        first_child="team",
+        last_child="status",
         children=["team", "status"],
         descendants=["team", "ideas", "helper", "status"],
     ),
@@ -69,8 +76,13 @@ WORLD = {
         cls=["board"],
         path="/team",
         parent="root",
+        top="root",
+        first_child="ideas",
+        last_child="helper",
+        next="status",
         children=["ideas", "helper"],
         siblings=["status"],
+        next_all=["status"],
         ancestors=["root"],
         descendants=["ideas", "helper"],
     ),
@@ -78,7 +90,10 @@ WORLD = {
         "ideas",
         path="/team/ideas",
         parent="team",
+        top="root",
+        next="helper",
         siblings=["helper"],
+        next_all=["helper"],
         ancestors=["team", "root"],
     ),
     "helper": looks(
@@ -90,12 +105,32 @@ WORLD = {
         args="",
         path="/team/helper",
         parent="team",
+        top="root",
+        previous="ideas",
         siblings=["ideas"],
+        previous_all=["ideas"],
         ancestors=["team", "root"],
     ),
-    "old": looks("old", children=["draft"], descendants=["draft"]),
-    "draft": looks("draft", parent="old", ancestors=["old"]),
-    "loose": looks(None),
+    "status": looks(
+        "status",
+        path="/status",
+        parent="root",
+        top="root",
+        previous="team",
+        siblings=["team"],
+        ancestors=["root"],
+        previous_all=["team"],
+    ),
+    "old": looks(
+        "old",
+        top="old",
+        first_child="draft",
+        last_child="draft",
+        children=["draft"],
+        descendants=["draft"],
+    ),
+    "draft": looks("draft", parent="old", top="old", ancestors=["old"]),
+    "loose": looks(None, top="loose"),
 }
 
 NOTHING = looks(None, exists=False, cls=None, attributes=None)
@@ -107,9 +142,11 @@ async def look(cells, cell, ids):
     has = ("name", "cls", "attributes", "spec", "version", "args")
     seen = {what: none(await cells.run(getattr(cell, what))) for what in has}
     seen["exists"] = await cells.run(cell.exists())
+    seen["is_attached"] = await cells.run(cell.is_attached())
     seen["path"] = none(await cells.run(cell.path()))
-    seen["parent"] = names.get(none(await cells.run(cell.parent())))
-    for step in ("children", "siblings", "ancestors", "descendants"):
+    for step in TO_ONE:
+        seen[step] = names.get(none(await cells.run(getattr(cell, step)())))
+    for step in TO_MANY:
         found = await cells.run(getattr(cell, step)().to_list())
         seen[step] = [names[id] for id in found]
     return seen
@@ -118,9 +155,12 @@ async def look(cells, cell, ids):
 def test_look_covers_every_public_read():
     """A new property or method on ``Cell`` needs a place in this file."""
     public = {name for name in vars(Cell) if not name.startswith("_")}
-    others = {"from_path", "from_id", "at", "id", "select", "matches"}
+    others = {"from_path", "from_id", "id", "contains", "is_before"}
+    others |= {"select", "select_one", "matches", "closest"}
     watches = {"on_change", "on_content_change", "on_entry_change", "on_children_change"}
-    assert public == set(NOTHING) | others | watches
+    # The changes. The methods are named as the functions they call.
+    changes = set(ops.__all__) & public
+    assert public == set(NOTHING) | others | watches | changes
 
 
 # --- reaching one ---
@@ -139,12 +179,12 @@ async def test_every_way_to_give_a_cell_reads_the_same(cells, ids, name):
     id, path = ids[name], WORLD[name]["path"]
     await cells.run(Held.id.set(id))
     ways = [Cell.from_id(id), Cell.from_id(nu.Str(id) + ""), Cell.from_id(Cell.from_id(id))]
-    ways += [Cell.from_id(Held.id), Cell.from_id(id).at(".")]
+    ways += [Cell.from_id(Held.id), Cell.from_id(id) / "."]
     if path:
         ways += [
             Cell.from_path(path),
             Cell.from_path(nu.Str(path) + ""),
-            Cell.from_id("nope").at(path),
+            Cell.from_id("nope") / path,
         ]
         ways += [Cell.from_path(Cell.from_id(id).path())]
     for cell in ways:
@@ -155,7 +195,7 @@ async def test_every_way_to_give_a_cell_reads_the_same(cells, ids, name):
 async def test_an_id_that_is_no_cell_does_not_exist(cells):
     assert not await cells.run(Cell.from_id("nope").exists())
     with pytest.raises(Missing, match=r"^no cell nope$"):
-        await cells.run(detach(Cell.from_id("nope")))
+        await cells.run(Cell.from_id("nope").detach())
 
 
 @BOTH
@@ -212,16 +252,16 @@ async def test_a_path_leads_to_one_cell_or_none(cells, ids, path, name):
         ("loose", "..", None),
     ],
 )
-async def test_at_starts_from_the_cell_or_from_root(cells, ids, start, path, name):
+async def test_a_path_starts_from_the_cell_or_from_root(cells, ids, start, path, name):
     cell = Cell.from_id(ids[start])
-    assert none(await cells.run(cell.at(path))) == ids.get(name)
-    assert none(await cells.run(cell.at(nu.Str(path) + ""))) == ids.get(name)
+    assert none(await cells.run(cell / path)) == ids.get(name)
+    assert none(await cells.run(cell / (nu.Str(path) + ""))) == ids.get(name)
 
 
-async def test_at_goes_on_from_at(cells, ids):
+async def test_a_path_goes_on_from_a_path(cells, ids):
     ideas = Cell.from_id(ids["ideas"])
-    assert await cells.run(ideas.at("..").at("..").at("team/helper")) == ids["helper"]
-    assert await cells.run(ideas.parent().parent().at("status").parent()) == ROOT
+    assert await cells.run(ideas / ".." / ".." / "team/helper") == ids["helper"]
+    assert await cells.run((ideas.parent().parent() / "status").parent()) == ROOT
 
 
 async def test_a_cell_is_found_by_any_name_a_slug_can_be(cells, ids):
@@ -237,12 +277,17 @@ async def test_a_cell_is_found_by_any_name_a_slug_can_be(cells, ids):
 async def test_a_path_follows_the_place_and_an_id_the_cell(cells, ids):
     by_path, by_id = Cell.from_path("/team/ideas"), Cell.from_id(ids["ideas"])
     for change, at_path, path in (
-        (edit(ids["ideas"], name="plans"), None, "/team/plans"),
-        (edit(ids["helper"], name="ideas"), "helper", "/team/plans"),
-        (attach(ids["ideas"], ROOT), "helper", "/plans"),
-        (detach(ids["ideas"]), "helper", None),
-        (detach(ids["helper"]), None, None),
-        (edit(ids["ideas"], name="ideas") >> attach(ids["ideas"], ids["team"]), "ideas", None),
+        (Cell.from_id(ids["ideas"]).set_name("plans"), None, "/team/plans"),
+        (Cell.from_id(ids["helper"]).set_name("ideas"), "helper", "/team/plans"),
+        (Cell.from_id(ROOT).append(ids["ideas"]), "helper", "/plans"),
+        (Cell.from_id(ids["ideas"]).detach(), "helper", None),
+        (Cell.from_id(ids["helper"]).detach(), None, None),
+        (
+            Cell.from_id(ids["ideas"]).set_name("ideas")
+            >> Cell.from_id(ids["team"]).append(ids["ideas"]),
+            "ideas",
+            None,
+        ),
     ):
         await cells.run(change)
         assert none(await cells.run(by_path)) == ids.get(at_path)
@@ -253,7 +298,7 @@ async def test_a_path_follows_the_place_and_an_id_the_cell(cells, ids):
 
 async def test_a_term_is_read_when_the_cell_is_used(cells, ids):
     by_path, by_id = Cell.from_path(Held.text), Cell.from_id(Held.text)
-    below, chosen = Cell.from_id(ROOT).at(Held.text), Cell.from_id(ROOT).select(Held.text).to_list()
+    below, chosen = Cell.from_id(ROOT) / Held.text, Cell.from_id(ROOT).select(Held.text).to_list()
     for name in ("team", "status"):
         await cells.run(Held.text.set(f"/{name}"))
         assert await cells.run(by_path.name) == name
@@ -266,22 +311,30 @@ async def test_a_term_is_read_when_the_cell_is_used(cells, ids):
 
 TAKES_TEXT = {
     "from_path": lambda text: Cell.from_path(text),
-    "at": lambda text: Cell.from_id(ROOT).at(text),
+    "/": lambda text: Cell.from_id(ROOT) / text,
     "select": lambda text: Cell.from_id(ROOT).select(text).to_list(),
+    "select_one": lambda text: Cell.from_id(ROOT).select_one(text),
     "matches": lambda text: Cell.from_id(ROOT).matches(text),
+    "closest": lambda text: Cell.from_id(ROOT).closest(text),
 }
 
 
 @pytest.mark.parametrize(
     ("take", "text", "why"),
     [
-        ("from_path", "team/ideas", "path 'team/ideas' has no start: use .at('team/ideas') on "),
-        ("from_path", "..", "path '..' has no start: use .at('..') on the cell it starts from"),
+        ("from_path", "team/ideas", "path 'team/ideas' has no start: write cell / 'team/ideas', "),
+        (
+            "from_path",
+            "..",
+            "path '..' has no start: write cell / '..', with the cell it starts from",
+        ),
         ("from_path", "/a//b", "path '/a//b', position 3: a step is missing"),
         ("from_path", "", "path '', position 0: a step is missing"),
-        ("at", "a b", "path 'a b', position 1: "),
+        ("/", "a b", "path 'a b', position 1: "),
         ("select", ".a >", "selector '.a >', position 4: "),
+        ("select_one", "> a", "selector '> a', position 0: "),
         ("matches", "[name", "selector '[name', position 5: "),
+        ("closest", ":is(a", "selector ':is(a', position 5: "),
     ],
 )
 async def test_bad_text_is_refused_when_it_runs(cells, take, text, why):
@@ -294,12 +347,12 @@ async def test_bad_text_is_refused_when_it_runs(cells, take, text, why):
 @BOTH
 async def test_reads_join_the_atomic_around_them(cells, ids):
     new, seen = Cell.from_path("/team/new"), Held.log
-    change = add(ids["team"], "new") >> edit(new, cls=["x"]) >> set_attribute(new, "n", 1)
+    change = add(ids["team"], "new") >> new.set_class(["x"]) >> new.set_attribute("n", 1)
     read = seen.set(nu.List.of(new.exists(), new.path(), new.cls, new.attributes))
     await cells.run(kv.atomic(change >> read))
     assert await cells.run(seen) == [True, "/team/new", ["x"], {"n": 1}]
     with pytest.raises(Refused):
-        await cells.run(kv.atomic(edit(new, name="gone") >> detach(ROOT)))
+        await cells.run(kv.atomic(new.set_name("gone") >> Cell.from_id(ROOT).detach()))
     assert await cells.run(new.exists())
 
 
@@ -311,7 +364,7 @@ def test_a_read_sees_one_state_of_the_system(cells):
 
     def rename_both():
         for name in "bababababababababababababababa":
-            cells.run_sync(kv.atomic(edit(top, name=name) >> edit(cell, name=name)))
+            cells.run_sync(kv.atomic(Cell.from_id(top).set_name(name) >> cell.set_name(name)))
 
     writer, seen = threading.Thread(target=rename_both), set()
     writer.start()
@@ -339,12 +392,14 @@ async def test_what_it_has_can_be_worked_with_as_what_it_is(cells, ids):
     assert await cells.run(helper.cls.contains("web"))
     assert await cells.run(helper.attributes.get_item("n") + 1) == 4
     assert await cells.run(helper.path().split("/")) == ["", "team", "helper"]
-    names = Cell.from_id(ROOT).children().map(lambda id: Cell.from_id(id).name).to_list()
+    names = Cell.from_id(ROOT).children().map(lambda c: c.name).to_list()
     assert await cells.run(names) == ["team", "status"]
 
 
 async def test_a_moved_cell_takes_its_new_place_in_tree_order(cells, ids):
-    await cells.run(attach(ids["helper"], ids["team"], first=True) >> attach(ids["team"], ROOT))
+    await cells.run(
+        Cell.from_id(ids["team"]).prepend(ids["helper"]) >> Cell.from_id(ROOT).append(ids["team"])
+    )
     root = await look(cells, Cell.from_id(ROOT), ids)
     assert root["children"] == ["status", "team"]
     assert root["descendants"] == ["status", "team", "helper", "ideas"]
@@ -359,12 +414,12 @@ NOWHERE = [
     (lambda ids: Cell.from_path("/team/../.."), "at /team/../..: no .. in root"),
     (lambda ids: Cell.from_id(ROOT).parent(), "at ..: no .. in root"),
     (lambda ids: Cell.from_id(ids["old"]).parent(), "at ..: no .. in {old}"),
-    (lambda ids: Cell.from_id(ids["old"]).at("draft/x"), "at draft/x: no x in {draft}"),
-    (lambda ids: Cell.from_path("/status").at("../zip"), "at ../zip: no zip in root"),
+    (lambda ids: Cell.from_id(ids["old"]) / "draft/x", "at draft/x: no x in {draft}"),
+    (lambda ids: Cell.from_path("/status") / "../zip", "at ../zip: no zip in root"),
     (lambda ids: Cell.from_id("nope"), "nope"),
     # the first place where it got lost
-    (lambda ids: Cell.from_id("nope").at("x").parent(), "nope"),
-    (lambda ids: Cell.from_path("/a/b").at("../c"), "at /a/b: no a in root"),
+    (lambda ids: (Cell.from_id("nope") / "x").parent(), "nope"),
+    (lambda ids: Cell.from_path("/a/b") / "../c", "at /a/b: no a in root"),
     (lambda ids: Cell.from_id(Cell.from_path("/nope")), "at /nope: no nope in root"),
     # a path or an id that reads NULL
     (
@@ -372,7 +427,7 @@ NOWHERE = [
         "at the path <NULL {old}, which is de",
     ),
     (lambda ids: Cell.from_path(Cell.from_id("nope").name), "at the path <NULL "),
-    (lambda ids: Cell.from_id(ROOT).at(Cell.from_id(ids["loose"]).name), "at the path <NULL "),
+    (lambda ids: Cell.from_id(ROOT) / Cell.from_id(ids["loose"]).name, "at the path <NULL "),
     (lambda ids: Cell.from_id(Cell.from_id(ids["loose"]).name), ""),
 ]
 
@@ -381,11 +436,14 @@ NOWHERE = [
 async def test_no_cell_reads_empty_and_a_change_says_where_it_looked(cells, ids, cell, where):
     cell = cell(ids)
     assert await look(cells, cell, ids) == NOTHING
-    for read in (cell, cell.id, cell.at("team")):
+    for read in (cell, cell.id, cell / "team"):
         assert none(await cells.run(read)) is None
     assert await cells.run(cell.select("*").to_list()) == []
     assert await cells.run(cell.matches("*")) is False
-    for change in (detach(cell), add(cell, "x"), attach(ids["ideas"], cell), edit(cell, cls=[])):
+    for one, other in ((cell, ROOT), (Cell.from_id(ROOT), cell), (cell, cell)):
+        assert await cells.run(one.contains(other)) is False
+        assert await cells.run(one.is_before(other)) is False
+    for change in (cell.detach(), add(cell, "x"), cell.append(ids["ideas"]), cell.set_class([])):
         with pytest.raises(Missing) as missing:
             await cells.run(change)
         assert str(missing.value).startswith("no cell " + where.format(**ids))
@@ -413,9 +471,9 @@ async def test_a_fallback_stands_in_for_what_is_not_there(cells, ids):
 async def test_a_cell_goes_wherever_an_id_goes(cells, ids):
     root, team, status = map(Cell.from_path, ("/", "/team", "/status"))
     await cells.run(
-        attach(team.at("ideas"), root, before=status)
-        >> attach(Cell.from_id(ids["old"]), status)
-        >> attach(status.at("old/draft"), team, after=team.at("helper"))
+        status.before(team / "ideas")
+        >> status.append(Cell.from_id(ids["old"]))
+        >> (team / "helper").after(status / "old/draft")
     )
     order = ["team", "helper", "draft", "ideas", "status", "old"]
     assert (await look(cells, root, ids))["descendants"] == order
@@ -433,7 +491,7 @@ async def test_an_op_names_the_sibling_that_is_missing(cells, ids):
 async def test_a_path_may_be_long(cells, ids):
     around = "/ideas/.." * 5_000
     assert await cells.run(Cell.from_path("/team" + around)) == ids["team"]
-    assert await cells.run(Cell.from_id(ids["ideas"]).at("." + "/." * 5_000)) == ids["ideas"]
+    assert await cells.run(Cell.from_id(ids["ideas"]) / ("." + "/." * 5_000)) == ids["ideas"]
 
 
 async def test_a_tree_may_be_deeper_than_python_can_nest(cells):
@@ -444,33 +502,135 @@ async def test_a_tree_may_be_deeper_than_python_can_nest(cells):
     path = "/d" * depth
     assert await cells.run(last.path()) == path
     assert await cells.run(Cell.from_path(path) == last)
-    assert await cells.run(last.at("/".join([".."] * depth))) == ROOT
+    assert await cells.run(last / "/".join([".."] * depth)) == ROOT
     assert await cells.run(last.ancestors().count()) == depth
+    assert await cells.run(last.top()) == ROOT
+    assert await cells.run(Cell.from_id(ROOT).contains(last))
+    assert await cells.run((last / "../..").is_before(last))
     assert await cells.run(Cell.from_id(ROOT).descendants().count()) == depth
     assert await cells.run(Cell.from_id(ROOT).select("d d > d").count()) == depth - 2
     assert await cells.run(last.matches("d > d d"))
 
 
-@pytest.mark.parametrize("seed", range(12))
-def test_every_walk_on_a_random_tree_goes_where_the_spec_says(cells, seed):
+# --- two cells ---
+
+
+@pytest.mark.parametrize(
+    ("one", "other", "contains", "is_before"),
+    [
+        ("team", "team", True, False),
+        ("team", "ideas", True, True),
+        ("ideas", "team", False, False),
+        ("root", "helper", True, True),
+        ("ideas", "helper", False, True),
+        ("helper", "ideas", False, False),
+        ("helper", "status", False, True),
+        ("status", "helper", False, False),
+        ("old", "draft", True, True),
+        ("draft", "old", False, False),
+        # in two trees
+        ("root", "draft", False, False),
+        ("draft", "root", False, False),
+        ("old", "loose", False, False),
+        ("loose", "team", False, False),
+    ],
+)
+async def test_two_cells(cells, ids, one, other, contains, is_before):
+    cell = Cell.from_id(ids[one])
+    for given in (ids[other], nu.Str(ids[other]) + "", Cell.from_id(ids[other])):
+        assert await cells.run(cell.contains(given)) is contains
+        assert await cells.run(cell.is_before(given)) is is_before
+
+
+async def test_text_beside_a_cell_is_an_id_and_no_path(cells, ids):
+    for text in ("/team", "team", "nope", ""):
+        assert await cells.run(Cell.from_id("nope").contains(text)) is False
+        assert await cells.run(Cell.from_id(ROOT).contains(text)) is False
+        assert await cells.run(Cell.from_id(ROOT).is_before(text)) is False
+
+
+# --- what is read ---
+
+
+@pytest.fixture
+def row(cells):
+    """Ten cells under root, with one in each, in order. What was read so far is forgotten."""
+    row = [cells.made(add, ROOT, f"c{n}") for n in range(10)]
+    for id in row:
+        cells.made(add, id, "in")
+    cells.keys.clear()
+    cells.scanned.clear()
+    return row
+
+
+@pytest.mark.parametrize("cells", ["sqlite"], indirect=True)
+@pytest.mark.parametrize(
+    ("step", "leads_to", "most"),
+    [
+        (lambda row: Cell.from_id(ROOT).first_child(), 0, 1),
+        (lambda row: Cell.from_id(ROOT).last_child(), 9, 1),
+        (lambda row: Cell.from_id(row[4]).next(), 5, 1),
+        (lambda row: Cell.from_id(row[4]).previous(), 3, 1),
+        (lambda row: Cell.from_id(ROOT).children().first(), 0, 1),
+        (lambda row: Cell.from_id(ROOT).children().nth(2), 2, 3),
+        (lambda row: Cell.from_id(ROOT).descendants().first(), 0, 1),
+        (lambda row: Cell.from_id(row[4]).siblings().first(), 0, 1),
+    ],
+)
+@pytest.mark.parametrize("how", ["sync", "async"])
+async def test_a_step_reads_no_more_children_than_it_needs(cells, row, step, leads_to, most, how):
+    """One more may be looked at, to know where to stop."""
+    term = step(row)
+    assert (cells.run_sync(term) if how == "sync" else await cells.run(term)) == row[leads_to]
+    in_order = ("entries", ROOT, "children", "__order__")
+    came_by = [key for key in cells.scanned if key[1:5] == in_order and len(key) > 5]
+    assert 1 <= len(set(came_by)) <= most + 1
+
+
+async def test_a_walk_down_opens_a_cell_only_when_it_gets_there(cells, row):
+    third = Cell.from_id(ROOT).descendants().nth(3)
+    assert await cells.run(third) == await cells.run(Cell.from_id(row[1]).first_child())
+    cells.keys.clear()
+    await cells.run(third)
+    assert [id for id in cells.read("entries") if id in row] == row[:2]
+
+
+async def test_a_walk_up_reads_no_further_than_it_is_pulled(cells, ids):
+    cells.keys.clear()
+    assert await cells.run(Cell.from_id(ids["ideas"]).ancestors().first()) == ids["team"]
+    assert cells.read("indexes", "parents") == [ids["ideas"]]
+
+
+# --- random trees ---
+
+
+@pytest.mark.parametrize("how", ["sync", "async"])
+@BOTH
+@pytest.mark.parametrize("seed", range(6))
+async def test_every_walk_on_a_random_tree_goes_where_the_spec_says(cells, seed, how):
     rng = seeded(seed)
-    tree = grow(cells, rng, size=2 + 2 * seed)
-    read = cells.run_sync
-    for id in tree.nodes:
+    tree = grow(cells, rng, size=2 + 3 * seed)
+
+    async def read(term):
+        return none(cells.run_sync(term) if how == "sync" else await cells.run(term))
+
+    for id in tree.cells:
         cell, said = Cell.from_id(id), f"seed {seed}, #{id} in\n{tree}"
-        name, cls, attributes = tree.nodes[id]
-        assert (none(read(cell.name)), read(cell.cls), read(cell.attributes)) == (
-            name,
-            cls,
-            attributes,
-        ), said
-        assert none(read(cell.path())) == tree.path(id), said
-        assert none(read(cell.parent())) == tree.parent(id), said
-        assert read(cell.children().to_list()) == tree.kids[id], said
-        assert read(cell.siblings().to_list()) == tree.siblings(id), said
-        assert read(cell.ancestors().to_list()) == tree.ancestors(id), said
-        assert read(cell.descendants().to_list()) == tree.below(id), said
-        for _ in range(8):
+        has = tuple([await read(what) for what in (cell.name, cell.cls, cell.attributes)])
+        assert has == tree.cells[id], said
+        assert await read(cell.path()) == tree.path(id), said
+        assert await read(cell.is_attached()) == tree.is_attached(id), said
+        for step in TO_ONE:
+            assert await read(getattr(cell, step)()) == getattr(tree, step)(id), f"{step}, {said}"
+        for step in TO_MANY:
+            found = await read(getattr(cell, step)().to_list())
+            assert found == getattr(tree, step)(id), f"{step}, {said}"
+        for other in rng.sample(list(tree.cells), min(5, len(tree.cells))):
+            assert await read(cell.contains(other)) == tree.contains(id, other), f"{other}, {said}"
+            assert await read(cell.is_before(other)) == tree.is_before(id, other), (
+                f"{other}, {said}"
+            )
+        for _ in range(4):
             steps = [rng.choice(("..", ".", "a", "b", "c")) for _ in range(rng.randrange(1, 5))]
             path = rng.choice(("", "", "/")) + "/".join(steps)
-            assert none(read(cell.at(path))) == tree.follow(id, path), f"{path!r}, {said}"
+            assert await read(cell / path) == tree.follow(id, path), f"{path!r}, {said}"

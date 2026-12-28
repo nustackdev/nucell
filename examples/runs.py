@@ -24,7 +24,7 @@ root, report, me = Cell.from_path("/"), Cell.from_path("/report"), Cell.from_id(
 
 def everything() -> nu.Nu:
     """Fetch twice, then send, and go on when that fails."""
-    fetch, send = run(me.at("fetch")), run(me.at("send"))
+    fetch, send = run(me / "fetch"), run(me / "send")
     return fetch >> fetch >> nu.TryCatch(send, catch=lambda error: nu.print("not sent:", error))
 
 

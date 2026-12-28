@@ -7,14 +7,14 @@ from run_specs import ME, log
 
 import nu
 import nustd.kv as kv
-from nucell.cell import Cell, add, attach, detach, edit, set_attribute, set_content
+from nucell.cell import Cell, add
 from nucell.run import Here, run
 from nucell.store import ROOT
 
 
 pytestmark = pytest.mark.timeout(30)
 
-PARENT, IDEAS = ME.at(".."), ME.at("../ideas")
+PARENT, IDEAS = ME.parent(), ME / "../ideas"
 
 
 @pytest.fixture
@@ -34,7 +34,9 @@ def as_helper(runs, ids):
     async def as_helper(term):
         source = Cell.from_id(runs.does("source", term))
         held = {"spec": source.spec, "version": source.version, "args": source.args}
-        await runs.cells.run(set_content(ids["helper"], **held) >> detach(source))
+        await runs.cells.run(
+            Cell.from_id(ids["helper"]).set_content(**held) >> Cell.from_id(source).detach()
+        )
         return await runs.run(ids["helper"])
 
     return as_helper
@@ -46,13 +48,13 @@ async def test_it_holds_the_id_and_the_path_of_the_cell(ids, as_helper):
 
 async def test_a_detached_cell_has_no_path(runs):
     cell = runs.does("a", log(Here.cell, Here.path))
-    await runs.cells.run(detach(cell))
+    await runs.cells.run(Cell.from_id(cell).detach())
     assert await runs.run(cell) == [cell, None]
 
 
 async def test_the_cell_stays_the_same_and_the_path_is_the_one_at_the_start(ids, as_helper):
     look = log(ME, Here.path, ME.path())
-    said = await as_helper(look >> attach(ME, ROOT) >> edit(ME, name="new") >> look)
+    said = await as_helper(look >> Cell.from_id(ROOT).append(ME) >> ME.set_name("new") >> look)
     me, began = ids["helper"], "/team/helper"
     assert said == [me, began, began, me, began, "/new"]
 
@@ -62,7 +64,7 @@ async def test_the_cell_stays_the_same_and_the_path_is_the_one_at_the_start(ids,
     [(".", "helper"), ("..", "team"), ("../ideas", "ideas"), ("draft", "draft"), ("ideas", None)],
 )
 async def test_other_cells_are_reached_from_it(ids, as_helper, path, name):
-    assert await as_helper(log(ME.at(path))) == [ids.get(name)]
+    assert await as_helper(log(ME / path)) == [ids.get(name)]
 
 
 async def test_a_path_in_the_args_is_followed_by_the_body(runs, ids):
@@ -88,7 +90,7 @@ async def test_a_nested_run_has_its_own_and_the_outer_one_keeps_its(runs, ids):
 async def test_the_path_of_an_outer_run_is_not_taken_for_that_of_a_detached_cell(runs):
     inner = runs.does("inner", log(Here.path))
     outer = runs.does("outer", run(inner))
-    await runs.cells.run(detach(inner))
+    await runs.cells.run(Cell.from_id(inner).detach())
     assert await runs.run(outer) == [None]
 
 
@@ -99,11 +101,11 @@ async def test_runs_side_by_side_each_have_their_own(runs):
 
 
 async def test_a_program_changes_and_runs_what_is_around_it(runs, ids, as_helper):
-    runs.does("child", set_attribute(PARENT, "from", ME.name), parent=ids["helper"])
+    runs.does("child", PARENT.set_attribute("from", ME.name), parent=ids["helper"])
     program = (
-        kv.atomic(add(PARENT, "new") >> edit(IDEAS, name="plans"))
-        >> run(ME.at("child"))
-        >> log(PARENT.children().map(lambda id: Cell.from_id(id).name).to_list(), ME.attributes)
+        kv.atomic(add(PARENT, "new") >> IDEAS.set_name("plans"))
+        >> run(ME / "child")
+        >> log(PARENT.children().map(lambda c: c.name).to_list(), ME.attributes)
     )
     assert await as_helper(program) == [["plans", "helper", "new"], {"from": "child"}]
 
@@ -112,7 +114,7 @@ async def test_a_program_watches_its_sibling(runs, ids):
     ready = nu.WaitUntil(IDEAS.on_change(), IDEAS.attributes.contains("ready"))
     watcher = runs.does("watcher", ready >> log("heard"), parent=ids["team"])
     with runs.meanwhile(run(watcher)) as task:
-        await runs.cells.run(set_attribute(ids["ideas"], "ready", True))
+        await runs.cells.run(Cell.from_id(ids["ideas"]).set_attribute("ready", True))
         await task
     assert runs.said == ["heard"]
 

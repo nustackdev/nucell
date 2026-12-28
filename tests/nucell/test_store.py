@@ -10,14 +10,14 @@ from model import STORES
 
 import nu
 import nustd.kv as kv
-from nucell.cell import Cell, add, edit, make
+from nucell.cell import Cell, add, make
 from nucell.errors import Exists, Refused
 from nucell.lang import is_slug
-from nucell.store import FORMAT, ROOT, Store, init_store, new_id, new_node
+from nucell.store import FORMAT, ROOT, Store, init_store, new_cell, new_id
 
 
 EMPTY = {
-    "nodes": {ROOT: {"cls": [], "attributes": {}}},
+    "cells": {ROOT: {"cls": [], "attributes": {}}},
     "entries": {ROOT: {"children": []}},
     "content": {},
     "indexes": {"parents": {}, "by_name": {ROOT: {"ids": {}}}, "by_spec": {}, "detached": {}},
@@ -47,7 +47,10 @@ async def test_init_makes_a_root_with_nothing_in_it(open_store, store):
 
 
 async def test_init_again_changes_nothing(system, ids):
-    await system.run(edit(ROOT, name="home", cls=["web"], attributes={"icon": "bot"}))
+    root = Cell.from_id(ROOT)
+    await system.run(
+        root.set_name("home") >> root.add_class("web") >> root.set_attribute("icon", "bot")
+    )
     info, stored = await system.run(kv.atomic(Store.info)), await system.stored()
     await system.run(init_store())
     assert await system.run(kv.atomic(Store.info)) == info
@@ -64,7 +67,7 @@ async def test_init_makes_what_is_missing_and_keeps_the_rest(system, ids, part):
 
 async def test_init_that_breaks_anywhere_makes_nothing(traced):
     """The store breaks at the first call, then at the second, and so on to the last."""
-    traced.trace(kv.atomic(Store.nodes.erase() >> Store.content.erase() >> Store.entries.erase()))
+    traced.trace(kv.atomic(Store.cells.erase() >> Store.content.erase() >> Store.entries.erase()))
     for call in range(1, 1000):
         try:
             traced.trace(init_store(), break_at=call)
@@ -95,7 +98,7 @@ async def test_a_store_of_another_format_is_refused_and_left_alone(open_store, o
         with pytest.raises(Refused, match=reason):
             await system.run(init_store())
         assert await system.run(kv.atomic(Store.info)) == {"format": other}
-        assert not await system.run(kv.atomic(Store.nodes.exists()))
+        assert not await system.run(kv.atomic(Store.cells.exists()))
 
 
 async def test_a_program_that_is_not_given_the_system_can_not_reach_it():
@@ -107,10 +110,10 @@ async def test_a_program_that_is_not_given_the_system_can_not_reach_it():
 # --- new cells ---
 
 
-async def test_a_new_node_is_empty_and_has_no_name(system):
-    await system.run(kv.atomic(new_node("n1") >> Store.indexes.detached.set_item("n1", True)))
+async def test_a_new_cell_is_empty_and_has_no_name(system):
+    await system.run(kv.atomic(new_cell("n1") >> Store.indexes.detached.set_item("n1", True)))
     assert await system.stored() == {
-        "nodes": {**EMPTY["nodes"], "n1": {"cls": [], "attributes": {}}},
+        "cells": {**EMPTY["cells"], "n1": {"cls": [], "attributes": {}}},
         "entries": {**EMPTY["entries"], "n1": {"children": []}},
         "content": {},
         "indexes": {
@@ -125,14 +128,14 @@ async def test_a_new_node_is_empty_and_has_no_name(system):
 @pytest.mark.parametrize("op", [make, lambda **into: add(ROOT, "x", **into)], ids=["make", "add"])
 async def test_a_cell_can_be_read_before_it_has_children(system, op):
     id = await system.made(op)
-    for cell in (Cell.from_id(id), Cell.from_id(ROOT).at("/")):
+    for cell in (Cell.from_id(id), Cell.from_id(ROOT) / "/"):
         assert await system.run(cell.cls) == []
         assert await system.run(cell.attributes) == {}
     for term in (
         Store.entries[id].children.len(),
         Store.indexes.by_name[id].ids.len(),
-        Store.nodes[id].attributes.len(),
-        Store.nodes[id].cls.len(),
+        Store.cells[id].attributes.len(),
+        Store.cells[id].cls.len(),
     ):
         assert await system.run(kv.atomic(term)) == 0
     assert await system.run(Cell.from_id(id).children().to_list()) == []
@@ -140,7 +143,7 @@ async def test_a_cell_can_be_read_before_it_has_children(system, op):
 
 async def test_an_id_is_a_slug_and_no_two_are_the_same(system):
     await system.run(kv.atomic(nu.ForRangeDo(0, 200, lambda _: make())))
-    made = set(await system.run(kv.atomic(Store.nodes))) - {ROOT}
+    made = set(await system.run(kv.atomic(Store.cells))) - {ROOT}
     assert len(made) == 200
     assert all(map(is_slug, made))
 
@@ -150,7 +153,7 @@ async def test_an_id_that_is_taken_is_drawn_again(system, drawn_again):
     first = await system.made(make)
     drawn_again()
     assert await system.made(make) != first
-    assert len((await system.stored())["nodes"]) == 3
+    assert len((await system.stored())["cells"]) == 3
 
 
 async def test_a_new_cell_is_refused_when_every_id_drawn_is_taken(system, drawn_again):

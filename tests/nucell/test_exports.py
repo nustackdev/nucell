@@ -30,16 +30,16 @@ LAYERS = {
 #: What is public, by area.
 AREAS = {
     "cell": {
+        "AttributeArg",
         "Cell",
+        "CellArg",
+        "Cells",
+        "CellsArg",
+        "Change",
+        "Test",
         "add",
-        "attach",
-        "del_attribute",
-        "detach",
-        "edit",
         "known",
         "make",
-        "set_attribute",
-        "set_content",
     },
     "errors": {"Exists", "Missing", "NucellError", "Refused", "Unbuildable"},
     "run": {"Here", "Run", "Rules", "RulesRef", "add", "end", "rules", "run", "runs_of"},
@@ -96,18 +96,23 @@ def test_importing_nucell_pulls_in_no_server_and_no_package():
 
 
 def imported(path):
-    """The parts of nucell that the module at ``path`` imports, also inside functions."""
-    parts = set()
+    """The full names of what the module at ``path`` imports, also inside functions."""
+    package = ["nucell", *path.relative_to(SOURCE).parts[:-1]]
+    names = set()
     for node in ast.walk(ast.parse(path.read_text())):
         if isinstance(node, ast.Import):
-            names = [alias.name for alias in node.names]
-        elif isinstance(node, ast.ImportFrom) and node.level != 1:
-            module = f"nucell.{node.module or ''}" if node.level else node.module
-            names = [f"{module}.{alias.name}".replace("..", ".") for alias in node.names]
-        else:
-            continue
-        parts |= {name.split(".")[1] for name in names if name.startswith("nucell.")}
-    return parts
+            names |= {alias.name for alias in node.names}
+        elif isinstance(node, ast.ImportFrom):
+            start = package[: len(package) + 1 - node.level] if node.level else []
+            module = ".".join([*start, *filter(None, [node.module])])
+            names |= {f"{module}.{alias.name}" for alias in node.names}
+    return names
+
+
+def parts_of(names, package):
+    """Those of ``names`` that are in ``package``, each by the part of it that it is in."""
+    inside = (name.removeprefix(f"{package}.") for name in names if name.startswith(f"{package}."))
+    return {name.partition(".")[0] for name in inside}
 
 
 @pytest.mark.parametrize("layer", LAYERS)
@@ -116,12 +121,20 @@ def test_a_layer_imports_only_the_ones_below_it(layer):
     paths = [SOURCE / f"{layer}.py"] if layer == "errors" else [*(SOURCE / layer).rglob("*.py")]
     assert paths
     for path in paths:
-        assert imported(path) <= LAYERS[layer], path
+        assert parts_of(imported(path), "nucell") <= LAYERS[layer], path
 
 
-@pytest.mark.parametrize("module", ["cell/cell", "cell/find", "cell/walk", "run/record"])
-def test_what_reads_does_not_import_the_ops(module):
-    for node in ast.walk(ast.parse((SOURCE / f"{module}.py").read_text())):
-        if isinstance(node, (ast.Import, ast.ImportFrom)):
-            names = [getattr(node, "module", None) or "", *(alias.name for alias in node.names)]
-            assert not any("ops" in name.split(".") for name in names)
+@pytest.mark.parametrize(
+    ("part", "below"),
+    [("walk", set()), ("find", {"walk"}), ("ops", {"ops", "find", "walk"})],
+)
+def test_a_part_of_cell_imports_only_the_ones_below_it(part, below):
+    """In one direction: ``walk``, ``find``, ``ops``, and ``Cell`` on top."""
+    paths = [*(SOURCE / "cell").glob(f"{part}.py"), *(SOURCE / "cell" / part).rglob("*.py")]
+    assert paths
+    for path in paths:
+        assert parts_of(imported(path), "nucell.cell") <= below, path
+
+
+def test_what_reads_a_run_does_not_import_the_ops():
+    assert "ops" not in parts_of(imported(SOURCE / "run" / "record.py"), "nucell.run")

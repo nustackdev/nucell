@@ -14,7 +14,7 @@ class Here(nu.Shape):
     ::
 
         me = Cell.from_id(Here.cell)
-        me.at("../ideas")
+        me / "../ideas"
 
     In a cell that is run by another, it is the inner one. Outside a run
     there is none, and reading it is a ``LookupError``.
@@ -23,7 +23,7 @@ class Here(nu.Shape):
     #: The id of the cell. The same cell also after it is moved or renamed.
     cell = nu.StrRef.slot()
     #: Where the cell was when the run began, ``None`` when it was detached. Not
-    #: kept up to date: ``Cell(Here.cell).path()`` is where it is now.
+    #: kept up to date: ``Cell.from_id(Here.cell).path()`` is where it is now.
     path = nu.StrRef.slot()
     #: The id of the run itself, see :class:`~nucell.run.Run`.
     run = nu.StrRef.slot()

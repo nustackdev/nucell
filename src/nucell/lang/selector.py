@@ -1,15 +1,23 @@
-r"""Selectors: text that finds cells by what they have.
+r"""Selectors: text that says which cells are meant.
 
 ::
 
-    selector  =  ">"? part ( ( ">" / " " ) part )*
+    selector  =  line ( "," line )*
+
+    line      =  part ( join part )*
+
+    join      =  " " / ">" / "+" / "~"
 
     part      =  ( name / "*" ) test*
               /  test+
 
     test      =  "#" id
               /  "." class
-              /  "[" attribute ( "=" value )? "]"
+              /  "[" attribute ( ( "=" / "^=" / "$=" / "*=" ) value )? "]"
+              /  ":scope" / ":root" / ":empty" / ":first-child" / ":last-child"
+              /  ":is(" selector ")"
+              /  ":not(" selector ")"
+              /  ":has(" join? line ( "," join? line )* ")"
 
     value     =  '"' text '"'
               /  anything up to "]"
@@ -17,9 +25,16 @@ r"""Selectors: text that finds cells by what they have.
 ``draft``, ``#h1`` and ``.web`` are short for ``[name=draft]``, ``[id=h1]`` and
 ``[class=web]``.
 
+``a b`` is a ``b`` somewhere inside an ``a``, ``a > b`` one directly inside,
+``a + b`` one right after it and ``a ~ b`` one anywhere after it, under the same
+parent. Only in ``:has`` a line can start with one of these: it is about the
+cell the ``:has`` is on. ``:has`` can't be inside another ``:has``.
+
 A value needs quotes when it is empty, has a ``]`` in it, or starts or ends
 with a space or a quote. Between quotes, ``\"`` is a quote and ``\\`` a
-backslash. Whitespace is free around ``>``, inside ``[ ]`` and at both ends.
+backslash. Not more than 64 parts can be joined, those of the groups inside them
+counted too. Whitespace is free around ``>``, ``+``, ``~`` and ``,``, inside
+``[ ]`` and ``( )``, and at both ends.
 """
 
 from __future__ import annotations
@@ -27,44 +42,70 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 from functools import lru_cache
+from typing import TypeAlias
 
 from .slug import SLUG
 
 
-__all__ = ["Has", "Part", "Selector", "parse_selector"]
+__all__ = ["Group", "Holds", "Line", "Part", "Selector", "Test", "Word", "parse_selector"]
 
 
 @dataclass(frozen=True, slots=True)
-class Has:
-    """``[icon=bot]``: one thing a cell must have.
+class Holds:
+    """``[icon=bot]``: something the cell has.
 
     Attributes:
         name: ``id``, ``name``, ``class`` or the name of an attribute.
-        value: The value it must have, as text. ``None``: any.
+        sign: How its text compares with ``value``: ``=``, ``^=``, ``$=`` or
+            ``*=``. ``""``: any will do.
+        value: The text to compare with.
     """
 
     name: str
-    value: str | None = None
+    sign: str = ""
+    value: str = ""
+
+
+@dataclass(frozen=True, slots=True)
+class Word:
+    """``:empty``: a test that is one word, one of ``WORDS``."""
+
+    word: str
+
+
+@dataclass(frozen=True, slots=True)
+class Group:
+    """``:not(a, b)``: a test made of other selectors. ``word`` is one of ``GROUPS``."""
+
+    word: str
+    selector: Selector
+
+
+Test: TypeAlias = Holds | Word | Group
 
 
 @dataclass(frozen=True, slots=True)
 class Part:
     """What one cell must have: every test. No tests, as in ``*``: any cell.
 
-    ``direct`` is ``>``: directly below the part before it, not just somewhere
-    below. The first part is below the cell the selector is used from, so if it
-    is direct, nothing matches without that cell.
+    ``join`` is how it stands to the part before it: ``" "``, ``>``, ``+`` or
+    ``~``. The first part of a line has ``""``, but in ``:has`` it has the join
+    to the cell the ``:has`` is on.
     """
 
-    tests: tuple[Has, ...]
-    direct: bool = False
+    tests: tuple[Test, ...]
+    join: str = ""
+
+
+#: Parts joined together. The last one is the cell that is meant.
+Line: TypeAlias = tuple[Part, ...]
 
 
 @dataclass(frozen=True, slots=True)
 class Selector:
-    """A parsed selector: its parts from the top down. The last one is the cell it finds."""
+    """A parsed selector: its lines. One that fits is enough."""
 
-    parts: tuple[Part, ...]
+    lines: tuple[Line, ...]
 
 
 @lru_cache(maxsize=1024)
@@ -74,111 +115,207 @@ def parse_selector(text: str) -> Selector:
     Raises:
         ValueError: The text is not a selector.
     """
-    parts = []
-    pos = _space(text, 0)
-    direct = text.startswith(">", pos)
-    if direct:
-        pos = _space(text, pos + 1)
-    while True:
-        tests, pos = _part(text, pos)
-        parts.append(Part(tests, direct))
-        if _space(text, pos) == len(text):
-            return Selector(tuple(parts))
-        direct, pos = _join(text, pos)
+    return _Parser(text).whole()
 
+
+WORDS = ("scope", "root", "empty", "first-child", "last-child")
+GROUPS = ("is", "not", "has")
+
+#: How many parts a selector can go through one inside the other: joined, and in groups in them.
+DEEPEST = 64
 
 _BLANK = " \t\r\n\f"
 _SPACE = re.compile(f"[{_BLANK}]*")
+_SIGN = re.compile(r"[\^$*]?=")
 _QUOTED = re.compile(r'"((?:[^"\\]|\\["\\])*)')
 _ESCAPE = re.compile(r"\\(.)")
 
-# One function per rule. Each returns what it read at ``pos``, and where that ends.
 
+class _Parser:
+    """Reads ``text`` from ``pos`` on. One method per rule, each moves ``pos`` behind what it read."""
 
-def _join(text: str, pos: int) -> tuple[bool, int]:
-    """What joins two parts: whether it is ``>``."""
-    after = _space(text, pos)
-    if text[after] == ">":
-        return True, _space(text, after + 1)
-    if after == pos:
-        raise _unexpected(text, pos, f"unexpected {text[pos]!r}")
-    return False, after
+    def __init__(self, text: str) -> None:
+        self.text = text
+        self.pos = 0
+        self.in_has = False
+        #: How many groups are open here.
+        self.open = 0
+        #: The most parts any group of the line that is read goes through.
+        self.inner = 0
 
+    def whole(self) -> Selector:
+        selector = self.selector()
+        if self.pos < len(self.text):
+            raise self.unexpected()
+        return selector
 
-def _part(text: str, pos: int) -> tuple[tuple[Has, ...], int]:
-    start = pos
-    tests: list[Has] = []
-    if text.startswith("*", pos):
-        pos += 1
-    elif name := SLUG.match(text, pos):
-        tests.append(Has("name", name[0]))
-        pos = name.end()
-    while text.startswith(("#", ".", "["), pos):
-        test, pos = _test(text, pos)
-        tests.append(test)
-    if pos == start:
-        raise _unexpected(text, pos, "expected a name, '*', '#', '.' or '['")
-    return tuple(tests), pos
+    def selector(self, *, joined: bool = False) -> Selector:
+        """Lines, up to what is no part of them. ``joined``: each starts with a join."""
+        lines = [self.line(joined)]
+        while self.take(","):
+            lines.append(self.line(joined))
+        return Selector(tuple(lines))
 
+    def line(self, joined: bool) -> Line:
+        around, self.inner = self.inner, 0
+        self.space()
+        start = self.pos
+        parts = self.parts(joined)
+        deep = len(parts) + self.inner
+        if deep > DEEPEST:
+            raise self.too_deep(start)
+        self.inner = max(around, deep)
+        return parts
 
-def _test(text: str, pos: int) -> tuple[Has, int]:
-    if text[pos] == "#":
-        id, pos = _slug(text, pos + 1, "an id")
-        return Has("id", id), pos
-    if text[pos] == ".":
-        cls, pos = _slug(text, pos + 1, "a class")
-        return Has("class", cls), pos
-    name, pos = _slug(text, _space(text, pos + 1), "an attribute")
-    pos = _space(text, pos)
-    value = None
-    if text.startswith("=", pos):
-        read = _quoted if text.startswith('"', start := _space(text, pos + 1)) else _bare
-        value, pos = read(text, start)
-    if not text.startswith("]", pos):
-        raise _unexpected(text, pos, "expected ']'")
-    return Has(name, value), pos + 1
+    def parts(self, joined: bool) -> Line:
+        start, join = self.pos, self.join()
+        if join and not joined:
+            why = f"nothing stands before {join!r}, write ':scope' there for the cell to start from"
+            raise self.refused(why, start)
+        parts = [Part(self.tests(), join or " " if joined else "")]
+        while True:
+            apart = self.space()
+            if self.pos == len(self.text) or self.at(",", ")"):
+                return tuple(parts)
+            join = self.join() or (" " if apart else "")
+            if not join:
+                raise self.unexpected()
+            parts.append(Part(self.tests(), join))
 
+    def join(self) -> str:
+        """The ``>``, ``+`` or ``~`` that is here, with the space after it. ``""``: none is."""
+        join = self.text[self.pos] if self.at(">", "+", "~") else ""
+        if join:
+            self.pos += 1
+            self.space()
+        return join
 
-def _quoted(text: str, pos: int) -> tuple[str, int]:
-    quoted = _QUOTED.match(text, pos)
-    end = quoted.end()
-    if text.startswith("\\", end):
-        raise _refused(text, end, r"only \" and \\ are escapes")
-    if end == len(text):
-        raise _refused(text, pos, "the quote is never closed")
-    return _ESCAPE.sub(r"\1", quoted[1]), _space(text, end + 1)
+    def tests(self) -> tuple[Test, ...]:
+        """All tests of one part."""
+        start, tests = self.pos, []
+        if not self.take("*") and (name := SLUG.match(self.text, self.pos)):
+            self.pos = name.end()
+            tests.append(Holds("name", "=", name[0]))
+        while self.at("#", ".", "[", ":"):
+            tests.append(self.test())
+        if self.pos == start:
+            raise self.refused("expected a name, '*', '#', '.', '[' or ':'")
+        return tuple(tests)
 
+    def test(self) -> Test:
+        if self.take("#"):
+            return Holds("id", "=", self.slug("an id"))
+        if self.take("."):
+            return Holds("class", "=", self.slug("a class"))
+        return self.holds() if self.take("[") else self.word()
 
-def _bare(text: str, pos: int) -> tuple[str, int]:
-    end = text.find("]", pos)
-    if end == -1:
-        raise _refused(text, len(text), "expected ']'")
-    value = text[pos:end].rstrip(_BLANK)
-    if not value:
-        raise _refused(text, pos, 'expected a value, write "" for an empty one')
-    if value.endswith('"'):
-        raise _refused(text, pos, "a value that ends with a quote goes between quotes")
-    return value, end
+    def holds(self) -> Holds:
+        self.space()
+        name = self.slug("an attribute")
+        self.space()
+        if self.take("]"):
+            return Holds(name)
+        sign = _SIGN.match(self.text, self.pos)
+        if sign is None:
+            raise self.refused("expected ']', '=', '^=', '$=' or '*='")
+        self.pos = sign.end()
+        self.space()
+        value = self.quoted() if self.at('"') else self.bare()
+        self.close("]")
+        return Holds(name, sign[0], value)
 
+    def quoted(self) -> str:
+        start, quoted = self.pos, _QUOTED.match(self.text, self.pos)
+        self.pos = quoted.end()
+        if self.at("\\"):
+            raise self.refused(r"only \" and \\ are escapes")
+        if not self.take('"'):
+            raise self.refused("the quote is never closed", start)
+        self.space()
+        return _ESCAPE.sub(r"\1", quoted[1])
 
-def _slug(text: str, pos: int, what: str) -> tuple[str, int]:
-    slug = SLUG.match(text, pos)
-    if slug is None:
-        raise _unexpected(text, pos, f"expected {what}")
-    return slug[0], slug.end()
+    def bare(self) -> str:
+        end = self.text.find("]", self.pos)
+        if end == -1:
+            raise self.refused("expected ']'", len(self.text))
+        value = self.text[self.pos : end].rstrip(_BLANK)
+        if not value:
+            raise self.refused('expected a value, write "" for an empty one')
+        if value.endswith('"'):
+            raise self.refused("a value that ends with a quote goes between quotes")
+        self.pos = end
+        return value
 
+    def word(self) -> Word | Group:
+        """What starts with ``:``."""
+        start = self.pos
+        self.pos += 1
+        word = SLUG.match(self.text, self.pos)
+        word = word[0] if word else ""
+        if word not in WORDS + GROUPS:
+            *most, last = (f":{known}" for known in GROUPS + WORDS)
+            why = f"expected one of {', '.join(most)} or {last}"
+            raise self.refused(why, start)
+        self.pos += len(word)
+        if word in WORDS:
+            return Word(word)
+        if word == "has" and self.in_has:
+            why = "':has' can't be in another ':has', write ':has(a b)' for ':has(a:has(b))'"
+            raise self.refused(why, start)
+        if not self.take("("):
+            raise self.refused(f"expected '(', as in ':{word}(.web)'")
+        if self.open == DEEPEST:
+            raise self.too_deep(start)
+        around, self.in_has = self.in_has, self.in_has or word == "has"
+        self.open += 1
+        selector = self.selector(joined=word == "has")
+        self.open -= 1
+        self.in_has = around
+        self.close(")")
+        return Group(word, selector)
 
-def _space(text: str, pos: int) -> int:
-    """Where the whitespace at ``pos`` ends."""
-    return _SPACE.match(text, pos).end()
+    # --- the small steps ---
 
+    def at(self, *signs: str) -> bool:
+        """Whether one of ``signs`` is next."""
+        return self.text.startswith(signs, self.pos)
 
-def _unexpected(text: str, pos: int, why: str) -> ValueError:
-    """Something else is at ``pos`` than the grammar allows. A ``:`` there is one kept for later."""
-    if text.startswith(":", pos):
-        why = "':' is reserved for tests other layers add"
-    return _refused(text, pos, why)
+    def take(self, sign: str) -> bool:
+        """Go over ``sign``, if it is next."""
+        there = self.at(sign)
+        self.pos += there * len(sign)
+        return there
 
+    def close(self, sign: str) -> None:
+        if not self.take(sign):
+            raise self.refused(f"expected {sign!r}")
 
-def _refused(text: str, pos: int, why: str) -> ValueError:
-    return ValueError(f"selector {text!r}, position {pos}: {why}")
+    def space(self) -> bool:
+        """Go over whitespace. Whether there was any."""
+        start, self.pos = self.pos, _SPACE.match(self.text, self.pos).end()
+        return self.pos > start
+
+    def slug(self, what: str) -> str:
+        slug = SLUG.match(self.text, self.pos)
+        if slug is None:
+            raise self.refused(f"expected {what}")
+        self.pos = slug.end()
+        return slug[0]
+
+    # --- what is wrong ---
+
+    def unexpected(self) -> ValueError:
+        """Something else is here than what can come after a part."""
+        found = self.text[self.pos]
+        if found == "*" or SLUG.match(found):
+            return self.refused(f"unexpected {found!r}, a name or '*' goes first or after a space")
+        return self.refused(f"unexpected {found!r}, expected a space, '>', '+', '~' or ','")
+
+    def too_deep(self, start: int) -> ValueError:
+        return self.refused(f"more than {DEEPEST} parts are joined or in each other", start)
+
+    def refused(self, why: str, pos: int | None = None) -> ValueError:
+        pos = self.pos if pos is None else pos
+        if self.text.startswith("@", pos):
+            why = "'@' is kept for Specs and finds nothing yet, use a name, '.' or '['"
+        return ValueError(f"selector {self.text!r}, position {pos}: {why}")

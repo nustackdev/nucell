@@ -3,11 +3,11 @@
 ::
 
     State
-    ├── nodes[id]                       the slots of the shapes a program puts there
+    ├── cells[id]                       the slots of the shapes a program puts there
     └── entities[kind][id][key]         the items of a kind, per cell, in order
 
 It is a store beside ``Store``, so no ``atomic`` writes both. Bind each under
-its own tag: in one store together, their ``nodes`` would overwrite each other.
+its own tag: in one store together, their ``cells`` would overwrite each other.
 It needs nothing made ready: what a write needs is made by that write.
 
 Entities go kind first, so a search reads one kind and nothing else. ``key``
@@ -23,10 +23,10 @@ import nu
 import nustd.kv as kv
 
 
-__all__ = ["NodeState", "State"]
+__all__ = ["CellState", "State"]
 
 
-class NodeState(nu.Shape):
+class CellState(nu.Shape):
     """What one cell keeps. Empty here: a program puts its own shape on it, see :func:`.refs.state`."""
 
 
@@ -34,6 +34,6 @@ class State(nu.Shape):
     """The root shape, and the tag its store is bound under."""
 
     #: By cell id. Only cells that keep something.
-    nodes = kv.LogDictRef.slot(NodeState)
+    cells = kv.LogDictRef.slot(CellState)
     #: By the name of a kind.
     entities = kv.LogDictRef.slot(object)
