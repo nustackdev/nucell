@@ -375,16 +375,18 @@ async def test_all_that_is_due_when_it_opens_is_one_ask(system, clock):
 @pytest.mark.parametrize("parents", ["sqlite"], indirect=True)
 def test_which_opening_it_is_costs_the_same_after_many(system):
     cells = system.parents.cells
-    for _ in range(5):
-        cells.run_sync(add_run(CTL))
-    old = system.parents.ids(CTL)[:-1]
     a = system.does("a", nu.Noop())
-    cells.keys.clear()
-    cells.scanned.clear()
-    system.read(at_open(a))
-    assert system.next(a) is None
-    read = {part for key in (*cells.keys, *cells.scanned) for part in key}
-    assert not read & set(old)
+
+    def scanned(count):
+        """How many keys it comes by after ``count`` more runs of ``ctl``."""
+        for _ in range(count):
+            cells.run_sync(add_run(CTL))
+        system.read(remove(a) >> at_open(a))
+        cells.scanned.clear()
+        assert system.next(a) is None
+        return len(cells.scanned)
+
+    assert scanned(2) == scanned(50)
 
 
 # --- arms ---

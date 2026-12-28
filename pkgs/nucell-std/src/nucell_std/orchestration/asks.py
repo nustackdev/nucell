@@ -59,7 +59,7 @@ def stop(run: nu.StrArg) -> nu.Nu:
         run: A Run, by id.
 
     Raises:
-        Missing: No such Run, or it is a root run, which no cell began.
+        Missing: No such Run, or no Run started it.
     """
     return _ask(run, "stop")
 

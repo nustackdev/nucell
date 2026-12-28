@@ -6,8 +6,7 @@ from typing import TYPE_CHECKING
 
 import nu
 import nustd.kv as kv
-from nucell.run import Run, run
-from nucell.store import Store
+from nucell.run import Run, Runs, run
 from nucell_std.orchestration import keep
 
 from .shapes import ATTEMPTS, ENDS, kept
@@ -74,10 +73,12 @@ def _attempt(cell: nu.Ref, turn: nu.Ref) -> nu.Nu:
     began = Run.from_id(_Try.run).exists()
     # The Run is in ``Store`` and this in ``State``, so it is a commit of its own.
     noted = kv.atomic(nu.IfDo(began, attempt.run.set(_Try.run), attempt.error.set(_Try.error)))
-    begins = kv.atomic(Store.indexes.runs.by_cell[cell].on_change())
     # Side by side, as the attempt points to its Run while that goes. Not by
     # ``ParallelAsync``, as that one runs only so many at once.
-    both = {"run": run(cell, into=_Try.run), "note": nu.WaitUntil(begins, began) >> noted}
+    both = {
+        "run": run(cell, into=_Try.run),
+        "note": nu.WaitUntil(Runs.on_by_cell_change(cell), began) >> noted,
+    }
     ran = nu.ForEachParAsync(tuple(both), lambda which: nu.SwitchDo(which, both))
     failed = nu.TryCatch(
         ran,

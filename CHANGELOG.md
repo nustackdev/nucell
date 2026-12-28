@@ -9,6 +9,7 @@ Below is the changelog for **nucell** and **nucell-std** - the full commit strea
 
 ## Unreleased
 
+- nucell-std: find and watch runs from the runs, not from the stored rows
 - Find cells anywhere without a scan, and watch who comes and goes
 - Every name, class and attribute is indexed, in one step with each change
 - Find and watch runs by state, or by the spec they began with
