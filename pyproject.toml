@@ -42,7 +42,7 @@ Repository = "https://github.com/nustackdev/nucell"
 packages = ["src/nucell"]
 
 [tool.hatch.build.targets.sdist]
-# pkgs/ holds nucell-std and nucell-select, packages of their own.
+# pkgs/ holds nucell-std, nucell-select and nucell-explorer, packages of their own.
 exclude = [
     "pkgs",
 ]
@@ -54,9 +54,12 @@ nucore = { path = "../nu", editable = true }
 nustd = { path = "../nu/pkgs/nustd", editable = true }
 nucell-std = { path = "./pkgs/nucell-std", editable = true }
 nucell-select = { path = "./pkgs/nucell-select", editable = true }
+nucell-explorer = { path = "./pkgs/nucell-explorer", editable = true }
 
 [tool.uv]
 default-groups = ["dev"]
+# The page that `nustd[ui]` serves, as it is released. The one of the checkout has to be built.
+override-dependencies = ["nudle>=0.3.0"]
 
 [dependency-groups]
 dev = [
@@ -64,6 +67,7 @@ dev = [
     "nucell-std[all]",
     # Empty yet. Here so that it is in the workspace.
     "nucell-select",
+    "nucell-explorer",
     # Stores that tell other processes what changed.
     "nustd[redis]>=0.10.1",
     "ruff>=0.8.0",
@@ -169,6 +173,7 @@ known-first-party = [
     "nucell",
     "nucell_std",
     "nucell_select",
+    "nucell_explorer",
     "nu",
     "nustd",
 ]

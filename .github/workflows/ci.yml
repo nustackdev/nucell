@@ -32,7 +32,7 @@ jobs:
       fail-fast: false
       matrix:
         python: ["3.10", "3.12"]
-        tests: [tests/nucell, tests/nucell_std]
+        tests: [tests/nucell, tests/nucell_std, tests/nucell_explorer]
     defaults:
       run:
         working-directory: nucell

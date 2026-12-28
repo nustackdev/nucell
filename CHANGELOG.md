@@ -5,11 +5,13 @@
 - **nucell** (the reflective system) — 0.1.0
 - **nucell-std** (standard library) — 0.1.0
 - **nucell-select** (selectors, not built yet) — 0.0.1, not released
+- **nucell-explorer** (look into a store in the browser) — 0.0.1, not released
 
-Below is the changelog for **nucell** and **nucell-std** - the full commit stream. Newest first.
+Below is the changelog for **nucell**, **nucell-std** and **nucell-explorer** - the full commit stream. Newest first.
 
 ## Unreleased
 
+- nucell-explorer: a package of its own, to look into a store in the browser
 - Keep the language of the selectors as a plan, in an empty package of its own
 - Selectors are gone: find cells with a walk and a function instead
 - The examples and the readme ask cells in plain nu, with no selector texts

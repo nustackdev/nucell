@@ -83,10 +83,11 @@ check: format-check lint
 	@echo "$(GREEN)All checks passed$(NC)"
 
 build:
-	@echo "$(BLUE)Building the nucell, nucell-std and nucell-select wheels...$(NC)"
+	@echo "$(BLUE)Building the nucell, nucell-std, nucell-select and nucell-explorer wheels...$(NC)"
 	uv build --wheel
 	uv build --wheel --out-dir dist pkgs/nucell-std
 	uv build --wheel --out-dir dist pkgs/nucell-select
+	uv build --wheel --out-dir dist pkgs/nucell-explorer
 	@echo "$(GREEN)Built: dist/$(NC)"
 
 clean:

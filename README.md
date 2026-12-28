@@ -93,6 +93,8 @@ A package lists its Specs as an entry point, so a cell can name them from anywhe
 | `orchestration` | keep cells running, stop them, restart them |
 | `sys` | cells that run others: when asked, at a time, or on a change |
 
+[`nucell-explorer`](pkgs/nucell-explorer) shows what is inside a store, in the browser: its cells, its runs, and what happens now.
+
 ## Community
 
 [Discord](https://discord.gg/tCa8YE7XVr) · [X @nustackdev](https://x.com/nustackdev) · [Issues](https://github.com/nustackdev/nucell/issues)

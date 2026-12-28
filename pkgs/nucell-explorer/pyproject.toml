@@ -1,0 +1,25 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "nucell-explorer"
+version = "0.0.1"
+description = "Look into a nucell store in the browser: its cells, its runs, what is going on. Imported as nucell_explorer."
+readme = "README.md"
+license = "AGPL-3.0-or-later"
+authors = [{ name = "Gor Arakelyan", email = "gorarkln@gmail.com" }]
+requires-python = ">=3.10"
+dependencies = [
+    "nucell>=0.1.0",
+    # To be raised together with the one of nucell, see there.
+    "nucore>=0.10.1",
+    # redis: to hear what other processes change.
+    "nustd[kv,ui,redis]>=0.10.1",
+]
+
+[project.urls]
+Repository = "https://github.com/nustackdev/nucell"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/nucell_explorer"]
