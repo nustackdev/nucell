@@ -9,6 +9,7 @@ Below is the changelog for **nucell** and **nucell-std** - the full commit strea
 
 ## Unreleased
 
+- The measured costs are those with every index in place
 - Rules and the tree example no longer need to know how cells are stored
 - nucell-std: find and watch runs from the runs, not from the stored rows
 - Find cells anywhere without a scan, and watch who comes and goes
