@@ -21,9 +21,10 @@ LAYERS = {
     "errors": set(),
     "lang": {"lang", "errors"},
     "store": {"store", "lang", "errors"},
-    "cell": {"cell", "store", "lang", "errors"},
+    "tree": {"tree", "errors"},
+    "cell": {"cell", "tree", "store", "lang", "errors"},
     "spec": {"spec", "lang", "errors"},
-    "run": {"run", "spec", "cell", "store", "lang", "errors"},
+    "run": {"run", "spec", "cell", "tree", "store", "lang", "errors"},
 }
 
 
@@ -117,7 +118,7 @@ def parts_of(names, package):
 
 @pytest.mark.parametrize("layer", LAYERS)
 def test_a_layer_imports_only_the_ones_below_it(layer):
-    """In one direction: ``lang``, ``store``, ``cell``. ``spec`` is beside the last two, ``run`` on top."""
+    """In one direction: ``lang``, ``store``, ``cell``. ``tree`` and ``spec`` are beside, ``run`` on top."""
     paths = [SOURCE / f"{layer}.py"] if layer == "errors" else [*(SOURCE / layer).rglob("*.py")]
     assert paths
     for path in paths:
@@ -126,10 +127,10 @@ def test_a_layer_imports_only_the_ones_below_it(layer):
 
 @pytest.mark.parametrize(
     ("part", "below"),
-    [("walk", set()), ("find", {"walk"}), ("ops", {"ops", "find", "walk"})],
+    [("reach", set()), ("find", {"reach"}), ("ops", {"ops", "find", "reach"})],
 )
 def test_a_part_of_cell_imports_only_the_ones_below_it(part, below):
-    """In one direction: ``walk``, ``find``, ``ops``, and ``Cell`` on top."""
+    """In one direction: ``reach``, ``find``, ``ops``, and ``Cell`` on top."""
     paths = [*(SOURCE / "cell").glob(f"{part}.py"), *(SOURCE / "cell" / part).rglob("*.py")]
     assert paths
     for path in paths:

@@ -28,10 +28,11 @@ from nu.lang.binding import is_builder
 from nucell.lang.path import UP, parse_path
 from nucell.lang.selector import parse_selector
 from nucell.store import ROOT, Store
+from nucell.tree import walk
 
-from . import ops, walk
+from . import ops
 from .find import closest, matches, reader, select, select_one
-from .walk import follow, known, look_up, path_to
+from .reach import CELLS, follow, known, path_to
 
 
 if TYPE_CHECKING:
@@ -126,7 +127,7 @@ class Cell(Surface, Form[str]):
     @classmethod
     def from_id(cls, id: nu.StrArg) -> Cell:
         """The cell with this id, wherever it is. None when the store has no such id."""
-        return cls(kv.atomic(look_up(id)))
+        return cls(kv.atomic(walk.look_up(CELLS, id)))
 
     def __truediv__(self, path: nu.StrArg) -> Cell:
         """The cell ``path`` leads to from this one. One that starts with ``/`` starts at the root.
@@ -194,66 +195,66 @@ class Cell(Surface, Form[str]):
 
     def first_child(self) -> Cell:
         """The first cell directly inside it."""
-        return Cell(kv.atomic(walk.first_child(self)))
+        return Cell(kv.atomic(walk.first_child(CELLS, self)))
 
     def last_child(self) -> Cell:
         """The last cell directly inside it."""
-        return Cell(kv.atomic(walk.last_child(self)))
+        return Cell(kv.atomic(walk.last_child(CELLS, self)))
 
     def next(self) -> Cell:
         """The sibling right after it."""
-        return Cell(kv.atomic(walk.next(self)))
+        return Cell(kv.atomic(walk.next(CELLS, self)))
 
     def previous(self) -> Cell:
         """The sibling right before it."""
-        return Cell(kv.atomic(walk.previous(self)))
+        return Cell(kv.atomic(walk.previous(CELLS, self)))
 
     def top(self) -> Cell:
         """The top of its tree. Itself, if it is one."""
-        return Cell(kv.atomic(walk.top(self)))
+        return Cell(kv.atomic(walk.top(CELLS, self)))
 
     # --- steps to many ---
 
     def children(self) -> Cells:
         """The cells directly inside it, in order."""
-        return Cells(kv.atomic(walk.children(self)))
+        return Cells(kv.atomic(walk.children(CELLS, self)))
 
     def descendants(self) -> Cells:
         """All cells inside it, in tree order: each before what is inside it."""
-        return Cells(kv.atomic(walk.Below(self)))
+        return Cells(kv.atomic(walk.Below(CELLS, self)))
 
     def ancestors(self) -> Cells:
         """All cells above it: its parent first, the top last."""
-        return Cells(kv.atomic(walk.ancestors(self)))
+        return Cells(kv.atomic(walk.ancestors(CELLS, self)))
 
     def siblings(self) -> Cells:
         """The other children of its parent, in order."""
-        return Cells(kv.atomic(walk.siblings(self)))
+        return Cells(kv.atomic(walk.siblings(CELLS, self)))
 
     def next_all(self) -> Cells:
         """All siblings after it, in order. For the first alone, :meth:`next` reads less."""
-        return Cells(kv.atomic(walk.next_all(self)))
+        return Cells(kv.atomic(walk.next_all(CELLS, self)))
 
     def previous_all(self) -> Cells:
         """All siblings before it, the nearest first. For that one alone, :meth:`previous` reads less."""
-        return Cells(kv.atomic(walk.previous_all(self)))
+        return Cells(kv.atomic(walk.previous_all(CELLS, self)))
 
     # --- questions ---
 
     def is_top(self) -> nu.Bool:
         """Whether it has no parent, so it is the top of a tree. Root is one."""
-        return nu.Bool(kv.atomic(walk.is_top(self)))
+        return nu.Bool(kv.atomic(walk.is_top(CELLS, self)))
 
     def contains(self, other: CellArg) -> nu.Bool:
         """Whether ``other`` is inside it, or is it."""
-        return nu.Bool(kv.atomic(walk.contains(self, other)))
+        return nu.Bool(kv.atomic(walk.contains(CELLS, self, other)))
 
     def is_before(self, other: CellArg) -> nu.Bool:
         """Whether it comes before ``other`` in tree order. A cell comes before what is inside it.
 
         False when they are the same cell, or in two trees.
         """
-        return nu.Bool(kv.atomic(walk.is_before(self, other)))
+        return nu.Bool(kv.atomic(walk.is_before(CELLS, self, other)))
 
     # --- changes ---
     # Each is one commit, all or nothing, and part of a bigger ``atomic`` around it.
@@ -606,7 +607,7 @@ class Cells(nu.Iterator):
     @classmethod
     def of(cls, *cells: CellsArg) -> Cells:
         """These cells, each once. The ones that are not there are left out."""
-        return cls(kv.atomic(walk.gather(*cells)))
+        return cls(kv.atomic(walk.gather(CELLS, *cells)))
 
     # --- one of them, or a value ---
 

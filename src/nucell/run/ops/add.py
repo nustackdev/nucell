@@ -8,7 +8,7 @@ import nu
 import nustd.kv as kv
 import nustd.time
 from nu.lang import UNSET, Unset
-from nucell.cell.walk import known as known_cell
+from nucell.cell.reach import known as known_cell
 from nucell.run.record import known_or_none
 from nucell.store import Store, new_run_id
 

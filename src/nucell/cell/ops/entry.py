@@ -11,9 +11,10 @@ from typing import TYPE_CHECKING
 import nu
 import nustd.kv as kv
 from nu.lang import UNSET, Unset
-from nucell.cell.walk import known, up
+from nucell.cell.reach import CELLS, known
 from nucell.errors import Refused
 from nucell.store import ROOT, Store
+from nucell.tree.walk import up
 
 from .checks import Args, change_every, every, free_name, take_name, taken
 
@@ -167,7 +168,10 @@ def _place(
 
     children = Store.cell_children[parent].ids
     return nu.let(
-        placed, parent=parent, at=staying(children, start(children)), line=up(parent).to_list()
+        placed,
+        parent=parent,
+        at=staying(children, start(children)),
+        line=up(CELLS, parent).to_list(),
     )
 
 

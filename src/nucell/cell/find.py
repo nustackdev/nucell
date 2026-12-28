@@ -17,8 +17,7 @@ import nu
 from nu.lang import Null, is_null
 from nucell.lang.selector import Group, Holds, Word, parse_selector
 from nucell.store import Store
-
-from .walk import Walk, below
+from nucell.tree.walk import Walk, below
 
 
 if TYPE_CHECKING:

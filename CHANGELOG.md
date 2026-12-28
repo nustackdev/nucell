@@ -9,6 +9,7 @@ Below is the changelog for **nucell** and **nucell-std** - the full commit strea
 
 ## Unreleased
 
+- The walks around a cell are ready to go around a run as well
 - A cell without a parent is the top of a tree, as root is
 - Cells and runs are laid out alike in the store, by names that match
 - A test of runs beside changes no longer gives up on a busy machine

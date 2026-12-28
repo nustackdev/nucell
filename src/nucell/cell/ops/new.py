@@ -7,9 +7,10 @@ from typing import TYPE_CHECKING
 import nu
 import nustd.kv as kv
 from nu.lang import UNSET, Unset
-from nucell.cell.walk import Below, known
+from nucell.cell.reach import CELLS, known
 from nucell.errors import Refused
 from nucell.store import Store, new_cell, new_id
+from nucell.tree.walk import Below
 
 from .cell import mark
 from .checks import Args, Slug, given
@@ -209,7 +210,7 @@ def clone(
         )
 
     top = nu.List.of(Args.cell)
-    cells = nu.If(Args.subtree, top + nu.Collect(Below(Args.cell)), top)
+    cells = nu.If(Args.subtree, top + nu.Collect(Below(CELLS, Args.cell)), top)
     copy = copies[Args.cell]
     made = nu.ForEachDo(cells, lambda cell: nu.let(copied, cell=cell, new=new_id()))
     if name is not UNSET:

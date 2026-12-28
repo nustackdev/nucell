@@ -12,10 +12,11 @@ from typing import TYPE_CHECKING, TypeAlias
 import nu
 import nustd.kv as kv
 from nu.lang import UNSET, is_null
-from nucell.cell.walk import each_of, known
+from nucell.cell.reach import known
 from nucell.errors import Exists, Refused
 from nucell.lang.slug import TAKEN, is_attribute_name, is_slug, is_spec_id
 from nucell.store import Store
+from nucell.tree.walk import each_of
 
 
 if TYPE_CHECKING:

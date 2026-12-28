@@ -6,9 +6,10 @@ from typing import TYPE_CHECKING
 
 import nu
 import nustd.kv as kv
-from nucell.cell.walk import known, up
+from nucell.cell.reach import CELLS, known
 from nucell.errors import Refused
 from nucell.store import Store
+from nucell.tree.walk import up
 
 from .checks import Args, every, free_name, take_name, taken
 from .entry import checked, child_before, has_parent, leave, leave_all, seat, seat_all, staying
@@ -48,7 +49,7 @@ def wrap_all(cells: CellsArg, parent: nu.StrArg) -> Change:
             outer=parents[first],
             at=staying(children, child_before(children, first), besides=box),
             last=staying(within, within.last(default="")),
-            line=up(parents[first]).to_list(),
+            line=up(CELLS, parents[first]).to_list(),
         )
 
     some = nu.IfDo(Args.cells.len() > 0, nu.let(around, box=known(parent)))
