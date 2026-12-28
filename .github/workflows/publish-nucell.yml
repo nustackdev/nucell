@@ -1,17 +1,27 @@
-# Publishes `nucell` to PyPI on a tag push like `nucell@0.1.0`.
-# Manual "Run workflow" dispatch builds and checks only, unless you tick `publish`.
+# Publishes `nucell` and `nucell-std` to PyPI on a tag push like `nucell@0.1.0`.
+# Manual "Run workflow" dispatch builds and checks only, unless you tick `publish`;
+# the `package` input then selects one of them or both.
 #
-# Setup once (PyPI trusted publisher / OIDC, no secrets):
-#   pypi.org -> account -> Publishing -> Add pending publisher
-#     PyPI project name: nucell
+# Setup once (PyPI trusted publisher / OIDC, no secrets). Do this twice, once
+# per project:
+#   pypi.org -> project -> Publishing -> Add a publisher
+#     PyPI project name: nucell   (and again for: nucell-std)
 #     Owner: nustackdev
 #     Repository name: nucell
 #     Workflow name: publish-nucell.yml
 #     Environment name: (leave blank)
 #
-# Its tag also cuts the GitHub Release. `nucell-std` has a workflow and a tag of
-# its own, and needs nucell: push the `nucell@` tag first when both go out.
-# `nucell-select` has its own too, and needs nothing.
+# Two distributions ship from one tag, in lockstep:
+#   src/nucell       -> nucell
+#   pkgs/nucell-std  -> nucell-std
+# Both must carry the same version.
+#
+# Each builds into its own `dist/<name>/` and has its own publish step, since a
+# trusted publishing token is good for one PyPI project only. nucell goes first,
+# nucell-std needs it.
+#
+# The tag also cuts the GitHub Release. `nucell-select` has a workflow and a tag
+# of its own.
 name: Publish nucell to PyPI
 
 on:
@@ -23,6 +33,11 @@ on:
         description: "Publish to PyPI (otherwise build only)"
         type: boolean
         default: false
+      package:
+        description: "Which distribution to publish"
+        type: choice
+        default: all
+        options: [all, nucell, nucell-std]
 
 permissions:
   contents: write   # needed to create the GitHub Release on tag push
@@ -48,34 +63,50 @@ jobs:
       - name: install uv
         uses: astral-sh/setup-uv@v5
 
-      - name: verify tag matches the package version
+      - name: verify tag matches every package version
         if: startsWith(github.ref, 'refs/tags/nucell@')
         run: |
           TAG_VERSION="${GITHUB_REF#refs/tags/nucell@}"
-          PKG_VERSION=$(python -c "import tomllib; print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])")
-          if [ "$TAG_VERSION" != "$PKG_VERSION" ]; then
-            echo "tag nucell@$TAG_VERSION does not match pyproject.toml version $PKG_VERSION"
-            exit 1
-          fi
+          for PKG in . pkgs/nucell-std; do
+            PKG_VERSION=$(python -c "import tomllib,sys; print(tomllib.load(open(sys.argv[1],'rb'))['project']['version'])" "$PKG/pyproject.toml")
+            if [ "$TAG_VERSION" != "$PKG_VERSION" ]; then
+              echo "tag nucell@$TAG_VERSION does not match $PKG/pyproject.toml version $PKG_VERSION"
+              exit 1
+            fi
+          done
 
-      - name: build distribution
-        run: uv build --out-dir dist
+      - name: build all distributions
+        run: |
+          uv build --out-dir dist/nucell
+          uv build --out-dir dist/nucell-std pkgs/nucell-std
 
-      # The dev sources are checkouts, so only this sees whether the wheel runs
-      # on what is released.
-      - name: run an example on the wheel and the released packages
+      # The dev sources are checkouts, so only this sees whether the wheels run
+      # on what is released. nucell is tried alone first: it must not need std.
+      - name: run examples on the wheels and the released packages
         run: |
           uv venv smoke --python 3.10
-          uv pip install --python smoke --no-sources dist/*.whl
+          uv pip install --python smoke --no-sources dist/nucell/*.whl
           PYTHONPATH=examples smoke/bin/python examples/hello.py
+          uv pip install --python smoke --no-sources dist/nucell/*.whl dist/nucell-std/*.whl
+          PYTHONPATH=examples smoke/bin/python examples/state.py
 
       # skip-existing: a rerun after a partial failure goes on where it stopped.
       - name: publish nucell
         if: >-
-          startsWith(github.ref, 'refs/tags/nucell@') || inputs.publish
+          startsWith(github.ref, 'refs/tags/nucell@') ||
+          (inputs.publish && contains(fromJSON('["all","nucell"]'), inputs.package))
         uses: pypa/gh-action-pypi-publish@release/v1
         with:
-          packages-dir: dist
+          packages-dir: dist/nucell
+          skip-existing: true
+
+      - name: publish nucell-std
+        if: >-
+          startsWith(github.ref, 'refs/tags/nucell@') ||
+          (inputs.publish && contains(fromJSON('["all","nucell-std"]'), inputs.package))
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: dist/nucell-std
           skip-existing: true
 
       - name: build release notes from CHANGELOG
@@ -105,5 +136,5 @@ jobs:
           name: ${{ github.ref_name }}
           body_path: release_notes.md
           files: |
-            dist/*.whl
-            dist/*.tar.gz
+            dist/**/*.whl
+            dist/**/*.tar.gz
