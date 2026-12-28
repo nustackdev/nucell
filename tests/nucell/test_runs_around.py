@@ -52,6 +52,9 @@ async def test_every_walk_and_question_on_random_runs(cells, read, seed):
         for step in TO_MANY:
             found = await read(getattr(run, step)().to_list())
             assert found == getattr(past, step)(id), (step, said)
+        for depth in (None, -1, 0, 1, 2, 3, 99):
+            found = await read(run.descendants(depth).to_list())
+            assert found == past.descendants(id, depth), (depth, said)
         assert await read(run.is_top()) is past.is_top(id), said
         for other in rng.sample(ids, 4):
             assert await read(run.contains(other)) is past.contains(id, other), (other, said)
@@ -68,11 +71,19 @@ async def test_any_chain_on_random_runs(cells, read, seed):
     ids = list(past.records)
 
     def link(chain, found):
-        kind, away = rng.choice(("walk", "walk", "function", "runs", "union")), rng.random() < 0.5
+        kinds = ("walk", "walk", "depth", "function", "runs", "union")
+        kind, away = rng.choice(kinds), rng.random() < 0.5
         other = rng.choices(ids, k=2)
         if kind == "walk":
             step = rng.choice(TO_ONE + TO_MANY)
             return getattr(chain, step)(), past.of_many(step, found), step
+        if kind == "depth":
+            depth = rng.randrange(4)
+            return (
+                chain.descendants(depth=depth),
+                past.of_many("descendants", found, depth),
+                f"{depth} levels",
+            )
         if kind == "union":
             return chain.union(other), list(dict.fromkeys(found + other)), f"union {other}"
         test, fit = {

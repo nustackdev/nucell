@@ -19,6 +19,8 @@ if TYPE_CHECKING:
 
     from typing_extensions import Self
 
+    from nu.lang import NoneArg
+
 
 __all__ = ["Many"]
 
@@ -244,9 +246,9 @@ class Many(nu.Iterator[str], Generic[OneT]):
         """The children of all."""
         return self._walk(lambda one: one.children())
 
-    def descendants(self) -> Self:
-        """All inside any of them."""
-        return self._walk(lambda one: one.descendants())
+    def descendants(self, depth: nu.IntArg | NoneArg = None) -> Self:
+        """All inside any of them, at most ``depth`` levels below it. ``None`` for all."""
+        return self._walk(lambda one: one.descendants(depth))
 
     def ancestors(self) -> Self:
         """All above any of them."""

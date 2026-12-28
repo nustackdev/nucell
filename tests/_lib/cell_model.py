@@ -170,8 +170,10 @@ class Tree:
         above = self.parent(id)
         return [] if above is None else [above, *self.ancestors(above)]
 
-    def descendants(self, id: str) -> list[str]:
-        return self.below(id)
+    def descendants(self, id: str, depth: int | None = None) -> list[str]:
+        """``depth`` levels of them. A child has as many above it as ``id`` and one more."""
+        most = len(self.ancestors(id)) + (len(self.cells) if depth is None else depth)
+        return [found for found in self.below(id) if len(self.ancestors(found)) <= most]
 
     def below(self, id: str) -> list[str]:
         return [found for kid in self.kids[id] for found in (kid, *self.below(kid))]
@@ -221,9 +223,9 @@ class Tree:
         whole = [self.top(id), *self.below(self.top(id))]
         return other in whole and whole.index(id) < whole.index(other)
 
-    def of_many(self, step: str, ids: list[str]) -> list[str]:
+    def of_many(self, step: str, ids: list[str], *args: object) -> list[str]:
         """What ``step``, the name of a walk above, finds from each of ``ids``, each once."""
-        found = [getattr(self, step)(id) for id in ids]
+        found = [getattr(self, step)(id, *args) for id in ids]
         many = [one if isinstance(one, list) else [one] for one in found]
         return list(dict.fromkeys(id for some in many for id in some if id is not None))
 

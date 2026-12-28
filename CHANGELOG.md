@@ -9,6 +9,7 @@ Below is the changelog for **nucell** and **nucell-std** - the full commit strea
 
 ## Unreleased
 
+- Go as many levels down from a cell or a run as you say
 - Rewrite your rules: a function on the cell says which ones they are for
 - nucell-std: the ready rules are a list now, so join them with yours as lists
 - Runs mirror cells in names and content, and one begins, not is added

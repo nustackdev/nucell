@@ -490,6 +490,29 @@ async def test_what_all_find_is_there_once_in_the_order_found(ids, named):
         assert await named(getattr(Cells.of(), step)()) == "", step
 
 
+@BOTH
+async def test_descendants_go_as_deep_as_told(cells, ids, named):
+    root, some = ROOT_CELL, Cells.of(ids["b"], ROOT, ids["a"])
+    for depth, one, many in (
+        (0, "", ""),
+        (-1, "", ""),
+        (1, "a b c", "b1 a b c a1 a2"),
+        (2, "a a1 a2 b b1 c", "b1 a a1 a2 b c deep"),
+        (3, "a a1 deep a2 b b1 c", "b1 a a1 deep a2 b c"),
+        (None, "a a1 deep a2 b b1 c", "b1 a a1 deep a2 b c"),
+        (nu.Int(1) + 1, "a a1 a2 b b1 c", "b1 a a1 a2 b c deep"),
+        (nu.NullForm(), "", ""),
+    ):
+        assert await named(root.descendants(depth)) == one
+        assert await named(some.descendants(depth=depth)) == many
+    # a depth that is read from the cell of a function
+    await cells.run(Cell.from_id(ids["a"]).set_attribute("n", 2))
+    deep = root.children().map(
+        lambda a: a.descendants(a.attributes.get_item("n", 0)).map(lambda b: a.name + b.name)
+    )
+    assert await cells.run(deep.flatten().to_list()) == ["aa1", "adeep", "aa2"]
+
+
 async def test_a_selector_is_read_from_each_of_them(cells, ids, named):
     some = Cells.of(ids["b"], ids["a"], ROOT)
     for found, names in (
@@ -553,13 +576,31 @@ async def test_any_chain_on_a_random_tree_finds_what_the_spec_says(cells, seed, 
         return [rng.choice(ids) for _ in range(rng.randrange(1, 4))]
 
     def link(chain, found):
-        kinds = ("walk", "walk", "walk", "select", "test", "function", "cells", "cell", "union")
+        kinds = (
+            "walk",
+            "walk",
+            "walk",
+            "depth",
+            "select",
+            "test",
+            "function",
+            "cells",
+            "cell",
+            "union",
+        )
         kind, away, other = rng.choice(kinds), rng.random() < 0.5, some()
         selector = random_selector(rng, tuple(ids))
         text = spell(rng, selector)
         if kind == "walk":
             step = rng.choice(TO_ONE + TO_MANY)
             return getattr(chain, step)(), tree.of_many(step, found), step
+        if kind == "depth":
+            depth = rng.randrange(4)
+            return (
+                chain.descendants(depth=depth),
+                tree.of_many("descendants", found, depth),
+                f"{depth} levels",
+            )
         if kind == "select":
             use = rng.choice(("select", "select_one", "closest"))
             if use == "closest":

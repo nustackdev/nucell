@@ -27,6 +27,7 @@ from nucell.errors import Missing
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Iterator, Mapping
 
+    from nu.lang import NoneArg
     from nu.lang.runtime import Runtime
 
 
@@ -293,17 +294,21 @@ class Below(Walk):
     Args:
         rows: The forest.
         id: The one to start from. Nothing is found when it is NULL or not there.
+        depth: How many levels to go down at most, 1 for the ones directly inside.
+            ``None`` for all, and nothing is found below 1, or when it is NULL.
 
     Yields:
         Ids, one at a time: nothing is read ahead of the pull.
     """
 
-    def __init__(self, rows: Rows, id: nu.StrArg) -> None:
-        super().__init__(id, rows.children)
+    def __init__(self, rows: Rows, id: nu.StrArg, depth: nu.IntArg | NoneArg = None) -> None:
+        super().__init__(id, rows.children, depth)
 
     @staticmethod
-    def _open(id: str | Null, children: Mapping) -> Iterator[str]:
-        return iter(()) if is_null(id) or id not in children else below(id, children)
+    def _open(id: str | Null, children: Mapping, depth: int | Null | None) -> Iterator[str]:
+        if is_null(id) or is_null(depth) or id not in children or (depth is not None and depth < 1):
+            return iter(())
+        return below(id, children, depth)
 
 
 # --- two of them ---
