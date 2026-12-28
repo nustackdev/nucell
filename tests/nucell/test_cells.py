@@ -5,7 +5,7 @@ from __future__ import annotations
 from functools import partial
 
 import pytest
-from cell_model import TO_MANY, TO_ONE, Held, Meaning, grow, none, random_selector, seeded, spell
+from cell_model import CLASSES, TO_MANY, TO_ONE, Held, grow, none, seeded
 
 import nu
 import nustd.kv as kv
@@ -131,7 +131,7 @@ async def test_a_test_is_a_function_or_some_cells(cells, ids, named):
 
 
 def test_what_can_be_no_test_is_refused():
-    for test in (Run.from_id("x"), Runs.tops(), 3, None):
+    for test in (Run.from_id("x"), Runs.tops(), 3, None, ".web", nu.Str("a"), ROOT_CELL.name):
         for keep in (Cells.tops().filter, Cells.tops().exclude):
             with pytest.raises(TypeError, match="a test is a function, a Cell or some to be one"):
                 keep(test)
@@ -146,14 +146,6 @@ async def test_filters_go_on_from_filters(ids, named):
         await named(every.filter(every.filter(every.filter(web)).exclude(called("a")))) == "a1 b1 c"
     )
     assert await named(every.exclude(every.exclude(web))) == "a a1 b1 c"
-
-
-@WAYS
-async def test_a_bad_selector_is_refused_even_with_no_cell_to_try_it_on(cells, ids, read):
-    for some in (ROOT_CELL.children(), Cells.of()):
-        for tested in (some.filter("[name"), some.exclude("[name")):
-            with pytest.raises(ValueError, match=r"^selector '\[name', position 5: "):
-                await read(tested.to_list())
 
 
 # --- one of them, or a value ---
@@ -534,40 +526,6 @@ async def test_descendants_go_as_deep_as_told(cells, ids, named):
     assert await cells.run(deep.flatten().to_list()) == ["aa1", "adeep", "aa2"]
 
 
-async def test_a_selector_is_read_from_each_of_them(cells, ids, named):
-    some = Cells.of(ids["b"], ids["a"], ROOT)
-    for found, names in (
-        (some.select(".web"), "b1 a1 a c"),
-        (some.select(":scope > *"), "b1 a1 a2 a b c"),
-        (some.select_one("*"), "b1 a1 a"),
-        (some.select_one(".web ~ *"), "a2"),
-        (some.closest(".web"), "a"),
-        (some.closest(":scope"), "b a root"),
-        (some.closest(":root").select(".web + *"), "a2 b"),
-        (some.select(".web").closest(":not(.web)").select_one(".web"), "b1 a"),
-        (Cells.of().select("*"), ""),
-        (some.select(Cell.from_id(ids["loose"]).name), ""),
-        (some.closest(Cell.from_id(ids["loose"]).name), ""),
-    ):
-        assert await named(found) == names
-    for bad in (Cells.of().select("[a"), some.select_one("[a"), Cells.of().closest("[a")):
-        with pytest.raises(ValueError, match=r"^selector '\[a', position 2: "):
-            await cells.run(bad.to_list())
-
-
-async def test_a_selector_can_come_from_the_outer_cell(cells, ids):
-    beside = ROOT_CELL.children().map(
-        lambda a: (
-            ROOT_CELL.children().exclude(a.name).select(nu.Str("#") + a.first_child()).count()
-            + ROOT_CELL.children().filter(a.name).select(nu.Str("#") + a.first_child()).count() * 10
-        )
-    )
-    with_children = Cells.of(ids["a"], ids["b"])
-    assert await cells.run(beside.first()) == 10
-    same = with_children.map(lambda a: with_children.children().closest(a.name).first().name)
-    assert await cells.run(same.to_list()) == ["a", "b"]
-
-
 @pytest.mark.parametrize("cells", ["sqlite"], indirect=True)
 @WAYS
 async def test_the_first_reads_nothing_of_the_others(cells, ids, read):
@@ -591,7 +549,7 @@ async def test_any_chain_on_a_random_tree_finds_what_the_spec_says(cells, seed, 
     """Some cells, then up to four steps, each a walk, a test or a union."""
     rng = seeded(seed)
     tree = grow(cells, rng, size=6 + 4 * seed)
-    ids, meaning = list(tree.cells), Meaning(tree)
+    ids = list(tree.cells)
 
     def some():
         return [rng.choice(ids) for _ in range(rng.randrange(1, 4))]
@@ -602,16 +560,14 @@ async def test_any_chain_on_a_random_tree_finds_what_the_spec_says(cells, seed, 
             "walk",
             "walk",
             "depth",
-            "select",
-            "test",
-            "function",
+            "class",
+            "inside",
             "cells",
             "cell",
             "union",
         )
         kind, away, other = rng.choice(kinds), rng.random() < 0.5, some()
-        selector = random_selector(rng, tuple(ids))
-        text = spell(rng, selector)
+        word = rng.choice(CLASSES)
         if kind == "walk":
             step = rng.choice(TO_ONE + TO_MANY)
             return getattr(chain, step)(), tree.of_many(step, found), step
@@ -622,20 +578,11 @@ async def test_any_chain_on_a_random_tree_finds_what_the_spec_says(cells, seed, 
                 tree.of_many("descendants", found, depth),
                 f"{depth} levels",
             )
-        if kind == "select":
-            use = rng.choice(("select", "select_one", "closest"))
-            if use == "closest":
-                each = [[meaning.closest(id, selector)] for id in found]
-            else:
-                each = [meaning.select(id, selector) for id in found]
-                each = [ids[:1] for ids in each] if use == "select_one" else each
-            flat = dict.fromkeys(id for ids in each for id in ids if id is not None)
-            return getattr(chain, use)(text), list(flat), f"{use} {text!r}"
         if kind == "union":
             return chain.union(other), list(dict.fromkeys(found + other)), f"union {other}"
         test, fit = {
-            "test": (text, lambda id: meaning.matches(id, selector)),
-            "function": (lambda c: c.children().exists(), lambda id: bool(tree.kids[id])),
+            "class": (lambda c: c.cls.contains(word), lambda id: word in tree.cells[id][1]),
+            "inside": (lambda c: c.children().exists(), lambda id: bool(tree.kids[id])),
             "cells": (Cells.of(other), lambda id: id in other),
             "cell": (Cell.from_id(other[0]), lambda id: id == other[0]),
         }[kind]
@@ -643,7 +590,7 @@ async def test_any_chain_on_a_random_tree_finds_what_the_spec_says(cells, seed, 
         return (
             (chain.exclude if away else chain.filter)(test),
             kept,
-            f"{kind} {away} {other} {text!r}",
+            f"{kind} {away} {other} {word}",
         )
 
     for _ in range(12):

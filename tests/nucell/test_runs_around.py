@@ -126,7 +126,6 @@ async def test_from_no_run_there_is_nowhere_to_go(ids, read):
 
 
 async def test_a_test_is_a_function_or_some_runs(cells, ids):
-    """There is no selector for runs."""
     some = Runs.of(ids["a"], ids["b1"])
     assert await cells.run(some.filter([ids["b1"], "nope"]).to_list()) == [ids["b1"]]
     for test in ("ok", nu.Str("ok"), Cell.from_id(ids["A"]), Cells.tops(), 3):

@@ -34,9 +34,7 @@ if TYPE_CHECKING:
 __all__ = [
     "Below",
     "Rows",
-    "Walk",
     "ancestors",
-    "below",
     "contains",
     "each_of",
     "first_child",
@@ -254,10 +252,11 @@ def previous(rows: Rows, id: nu.StrArg) -> nu.Nu:
 # --- down ---
 
 
-def below(id: str, children: Mapping, depth: int | None = None) -> Iterator[str]:
-    """The ones inside ``id``, each before what is inside it. ``depth``: how many levels at most."""
+def _below(id: str | Null, children: Mapping, depth: int | Null | None) -> Iterator[str]:
+    if is_null(id) or is_null(depth) or id not in children:
+        return
     # One level each: the children still to visit.
-    levels = [iter(children[id]["ids"])]
+    levels = [iter(children[id]["ids"])] if depth is None or depth > 0 else []
     while levels:
         for child in levels[-1]:
             yield child
@@ -268,27 +267,7 @@ def below(id: str, children: Mapping, depth: int | None = None) -> Iterator[str]
             levels.pop()
 
 
-class Walk(StreamQuery):
-    """A walk written in Python. ``_open`` starts it, from what its children yield."""
-
-    @staticmethod
-    def _open(*values: object) -> Iterator[str]:
-        raise NotImplementedError
-
-    def _compile(self, nid: int, children: tuple[Callable, ...]) -> Callable:
-        def thunk(rt: Runtime) -> Iterator[str]:
-            return self._open(*[child(rt) for child in children])
-
-        return thunk
-
-    def _acompile(self, nid: int, children: tuple[Callable, ...]) -> Callable:
-        async def athunk(rt: Runtime) -> Iterator[str]:
-            return self._open(*[await child(rt) for child in children])
-
-        return athunk
-
-
-class Below(Walk):
+class Below(StreamQuery):
     """All inside one, in tree order: each before what is inside it.
 
     Args:
@@ -304,11 +283,17 @@ class Below(Walk):
     def __init__(self, rows: Rows, id: nu.StrArg, depth: nu.IntArg | NoneArg = None) -> None:
         super().__init__(id, rows.children, depth)
 
-    @staticmethod
-    def _open(id: str | Null, children: Mapping, depth: int | Null | None) -> Iterator[str]:
-        if is_null(id) or is_null(depth) or id not in children or (depth is not None and depth < 1):
-            return iter(())
-        return below(id, children, depth)
+    def _compile(self, nid: int, children: tuple[Callable, ...]) -> Callable:
+        def thunk(rt: Runtime) -> Iterator[str]:
+            return _below(*[child(rt) for child in children])
+
+        return thunk
+
+    def _acompile(self, nid: int, children: tuple[Callable, ...]) -> Callable:
+        async def athunk(rt: Runtime) -> Iterator[str]:
+            return _below(*[await child(rt) for child in children])
+
+        return athunk
 
 
 # --- two of them ---

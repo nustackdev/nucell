@@ -14,7 +14,6 @@ store, and is part of a bigger ``atomic`` around it. A function given to
 
 from __future__ import annotations
 
-from collections.abc import Callable
 from operator import itemgetter
 from typing import TYPE_CHECKING, TypeAlias, Union
 
@@ -22,12 +21,10 @@ import nu
 import nustd.kv as kv
 from nu.lang import UNSET, Null, Unset, is_null
 from nucell.lang.path import parse_path
-from nucell.lang.selector import parse_selector
 from nucell.store import ROOT, Store
 from nucell.tree import Many, One
 
 from . import ops
-from .find import closest, matches, reader, select, select_one
 from .reach import CELLS, follow, known, path_to
 
 
@@ -37,7 +34,7 @@ if TYPE_CHECKING:
     from .ops.checks import AttributeArg, Change
 
 
-__all__ = ["Cell", "CellArg", "Cells", "CellsArg", "Test"]
+__all__ = ["Cell", "CellArg", "Cells", "CellsArg"]
 
 
 #: One cell. Text is an id, never a path.
@@ -45,9 +42,6 @@ CellArg: TypeAlias = Union["Cell", nu.StrArg]
 
 #: Any number of cells. A list keeps its own order.
 CellsArg: TypeAlias = Union[CellArg, "Cells", nu.ListArg[str]]
-
-#: What a cell has to fit: a selector, a function that gets the cell, or some cells to be one of.
-Test: TypeAlias = Union[nu.StrArg, Callable[["Cell"], nu.BoolArg], "Cell", "Cells", nu.ListArg[str]]
 
 
 @nu.host
@@ -72,15 +66,16 @@ class Cell(One["Cells"]):
     What a cell has is a property: ``id``, ``name``, ``cls``, ``attributes``,
     and of its content ``spec``, ``version``, ``args``.
     What has to be looked for is a method: ``path()``, ``parent()``,
-    ``children()``, ``select(...)``. So is what changes it: ``append(...)``,
+    ``children()``, ``descendants()``. So is what changes it: ``append(...)``,
     ``set_name(...)``, ``add_class(...)``.
 
     **When there is no cell**, ``exists()`` is false, a step leads to none and
     so does ``/``, unless its path starts with ``/``. Properties and
-    ``path()`` read NULL, walks are empty and nothing matches.
+    ``path()`` read NULL, and walks are empty.
     ``.fallback(...)`` is safe on a NULL, other methods of the value are not:
-    ``cell.cls.contains("web")`` raises, so write ``cell.matches(".web")``, or
-    check ``exists()`` first. A path, selector or id that reads NULL itself is
+    ``cell.cls.contains("web")`` raises, so write
+    ``cell.cls.fallback([]).contains("web")``, or check ``exists()`` first. A
+    path or an id that reads NULL itself is
     like a cell that is not there. A change or a watch raises
     :class:`~nucell.errors.Missing`, saying where it looked.
 
@@ -319,48 +314,6 @@ class Cell(One["Cells"]):
         """
         return ops.set_content(self, spec, version, args)
 
-    # --- selecting ---
-    # A selector sees the whole tree this cell is in, what is above it too. This cell is
-    # its ``:scope``. A NULL selector finds nothing. One that is wrong raises a ValueError.
-
-    def select(self, selector: nu.StrArg) -> Cells:
-        """The cells inside this one that match ``selector``, in tree order.
-
-        What the others have counts wherever they are: ``.board .web`` finds a
-        ``.web`` in here also when the ``.board`` is above. Write
-        ``:scope > .web`` for the ones directly inside.
-
-        Reads as it is pulled.
-
-        Raises:
-            ValueError: Not a selector.
-        """
-        return Cells(kv.atomic(select(self, selector)))
-
-    def select_one(self, selector: nu.StrArg) -> Cell:
-        """The first cell :meth:`select` finds.
-
-        Raises:
-            ValueError: Not a selector.
-        """
-        return Cell(kv.atomic(select_one(self, selector)))
-
-    def matches(self, selector: nu.StrArg) -> nu.Bool:
-        """Whether this cell is what ``selector`` describes.
-
-        Raises:
-            ValueError: Not a selector.
-        """
-        return nu.Bool(kv.atomic(matches(self, selector)))
-
-    def closest(self, selector: nu.StrArg) -> Cell:
-        """The nearest cell that matches: this one, its parent, and so on up.
-
-        Raises:
-            ValueError: Not a selector.
-        """
-        return Cell(kv.atomic(closest(self, selector)))
-
     # --- watching ---
     # A stored key is ("/", "cells", id, "cls"), or ("/", ..., id) when it is about a place.
 
@@ -383,23 +336,6 @@ class Cell(One["Cells"]):
 # --- many ---
 
 
-@nu.host
-def _Checked(selector: str | Null) -> str | Null:  # noqa: N802
-    """``selector``, refused when it is none. A stream may turn out to have no cell to try it on."""
-    if not is_null(selector):
-        parse_selector(selector)
-    return selector
-
-
-def _with_selector(selector: nu.StrArg, find: Callable[[nu.Ref, nu.Ref], nu.Nu]) -> Cells:
-    """What ``find`` finds by ``selector``, read and checked once, and a reader for all of it."""
-    # In a list, as it may read NULL.
-    body = nu.let(
-        lambda held, by: find(held[0], by), held=nu.List.of(_Checked(selector)), by=reader()
-    )
-    return Cells(kv.atomic(body))
-
-
 class Cells(Many[Cell]):
     """Any number of cells, each once, in the order they are found.
 
@@ -414,17 +350,17 @@ class Cells(Many[Cell]):
 
         team.children().map(lambda a: a.children().map(lambda b: a.name + b.name).to_list())
 
-    A test, for ``filter`` and ``exclude``, can also be a selector. A change is of
-    all of them or of none.
+    A change is of all of them or of none. Ready ways to find some from one cell are
+    in :mod:`nucell.combiners`.
 
     **Lookups** are ``tops()``, ``by_name(...)``, ``by_class(...)``,
     ``by_attribute(...)`` and ``by_spec(...)``. Each asks an index of the whole
     store, tops and what is in them, and scans nothing::
 
         Cells.by_class("page")
-        Cells.tops().select(".web")
+        Cells.tops().descendants()
 
-    They come in no order that means something. ``select`` is the other
+    They come in no order that means something. A walk is the other
     question: what is inside one cell, in tree order. A word that no cell has, or that
     reads NULL, finds none.
 
@@ -478,62 +414,6 @@ class Cells(Many[Cell]):
     def on_by_spec_change(cls, spec: nu.StrArg) -> nu.Nu[str]:
         """Told when a cell gets the Spec as its content, or another in its place."""
         return cls._on_by(Store.indexes.cells.by_spec, spec, "spec")
-
-    # --- which ones ---
-
-    def filter(self, test: Test) -> Cells:
-        """The ones that fit ``test``: a selector, a function, or some cells to be one of.
-
-        Raises:
-            ValueError: Not a selector.
-        """
-        return super().filter(test)
-
-    def exclude(self, test: Test) -> Cells:
-        """The ones that don't fit ``test``. All that ``filter`` leaves out.
-
-        Raises:
-            ValueError: Not a selector.
-        """
-        return super().exclude(test)
-
-    def _tested_by_text(self, test: nu.StrArg, keep: Callable[[nu.Nu, Callable], nu.Nu]) -> Cells:
-        def matching(selector: nu.Ref, by: nu.Ref) -> nu.Nu:
-            return keep(self, lambda id: matches(id, selector, by))
-
-        return _with_selector(test, matching)
-
-    # --- selecting, from every one of them ---
-
-    def select(self, selector: nu.StrArg) -> Cells:
-        """All that ``selector`` finds inside any of them.
-
-        Raises:
-            ValueError: Not a selector.
-        """
-        return _with_selector(
-            selector, lambda text, by: self._walk(lambda cell: Cells(select(cell, text, by)))
-        )
-
-    def select_one(self, selector: nu.StrArg) -> Cells:
-        """The first that ``selector`` finds inside each.
-
-        Raises:
-            ValueError: Not a selector.
-        """
-        return _with_selector(
-            selector, lambda text, by: self._step(lambda cell: Cell(select_one(cell, text, by)))
-        )
-
-    def closest(self, selector: nu.StrArg) -> Cells:
-        """The nearest that matches, for each: itself, its parent, and so on up.
-
-        Raises:
-            ValueError: Not a selector.
-        """
-        return _with_selector(
-            selector, lambda text, by: self._step(lambda cell: Cell(closest(cell, text, by)))
-        )
 
     # --- changes of every one of them ---
     # All are changed, or none when one is refused. With none of them nothing is written.

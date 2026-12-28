@@ -207,7 +207,7 @@ def info():
 def _options():
     options = argparse.ArgumentParser(description="What reading and changing a tree costs.")
     options.add_argument(
-        "--only", default="", help="a part of the names to run, as 'select' or 'new add'"
+        "--only", default="", help="a part of the names to run, as 'find' or 'new add'"
     )
     options.add_argument("--storage", choices=STORAGES)
     options.add_argument("--shape", choices=SHAPES)

@@ -41,7 +41,6 @@ AREAS = {
         "Cells",
         "CellsArg",
         "Change",
-        "Test",
         "add",
         "known",
         "make",
@@ -151,10 +150,10 @@ def test_a_layer_imports_only_the_ones_below_it(layer):
 
 @pytest.mark.parametrize(
     ("part", "below"),
-    [("reach", set()), ("find", {"reach"}), ("ops", {"ops", "find", "reach"})],
+    [("reach", set()), ("ops", {"ops", "reach"})],
 )
 def test_a_part_of_cell_imports_only_the_ones_below_it(part, below):
-    """In one direction: ``reach``, ``find``, ``ops``, and ``Cell`` on top."""
+    """In one direction: ``reach``, ``ops``, and ``Cell`` on top."""
     paths = [*(SOURCE / "cell").glob(f"{part}.py"), *(SOURCE / "cell" / part).rglob("*.py")]
     assert paths
     for path in paths:

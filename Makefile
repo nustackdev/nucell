@@ -17,7 +17,7 @@ help:
 	@echo "  make test            Run all tests"
 	@echo "  make test-cov        Run tests with coverage"
 	@echo "  make test-fast       Run tests (fail fast)"
-	@echo "  make bench           Measure what the tree costs (ONLY=select for some)"
+	@echo "  make bench           Measure what the tree costs (ONLY=find for some)"
 	@echo ""
 	@echo "$(GREEN)Code quality:$(NC)"
 	@echo "  make lint            Check code with ruff"

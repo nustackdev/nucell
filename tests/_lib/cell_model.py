@@ -3,19 +3,15 @@
 - :class:`Cells`: a system on any storage that also tells which keys were read and what a watch heard.
 - :class:`Tree`: the same cells as dicts and lists, with walks and paths by definition.
   Nothing in it is fast or clever, so it can be checked by eye against the spec.
-- :class:`Meaning`: what a selector means on a ``Tree``, by definition too.
 - :func:`grow`: a random system and its ``Tree``.
-- :func:`random_selector` and :func:`spell`: a random selector, and one of the many ways to write it.
 - :func:`smallest`: what is left of a failing case when nothing more can be taken out.
 """
 
 from __future__ import annotations
 
 import random
-import re
 from contextlib import contextmanager
 from dataclasses import dataclass
-from itertools import combinations, pairwise
 from typing import TYPE_CHECKING, Any
 
 from virtuals import Navigator
@@ -30,33 +26,28 @@ import nu
 from nu.core.reactive import ObserverProtocol
 from nu.lang import is_null
 from nucell.cell import Cell, add, make
-from nucell.lang.selector import WORDS, Group, Holds, Part, Selector, Word
 from nucell.store import ROOT, Store, init_store
 
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterable, Iterator
+    from collections.abc import Callable, Iterator
     from pathlib import Path
 
 
 __all__ = [
     "ATTRIBUTES",
-    "BLANK",
     "CLASSES",
     "TO_MANY",
     "TO_ONE",
     "VALUES",
     "Cells",
     "Held",
-    "Meaning",
     "Tree",
     "grow",
     "none",
     "open_cells",
-    "random_selector",
     "seeded",
     "smallest",
-    "spell",
 ]
 
 
@@ -264,100 +255,12 @@ class Tree:
         return "\n".join(row for top in tops for row in line(top, 0))
 
 
-class Meaning:
-    """What selectors mean on ``tree`` as it is now: every rule as the spec says it."""
-
-    def __init__(self, tree: Tree) -> None:
-        self.tree = tree
-        #: By join: every two cells that stand to each other like that.
-        self.pairs = {
-            " ": {(above, id) for id in tree.cells for above in tree.ancestors(id)},
-            ">": {(above, id) for above, kids in tree.kids.items() for id in kids},
-            "+": {two for kids in tree.kids.values() for two in pairwise(kids)},
-            "~": {two for kids in tree.kids.values() for two in combinations(kids, 2)},
-        }
-
-    def select(self, start: str, selector: Selector) -> list[str]:
-        fitting = self.fitting(selector, start)
-        return [id for id in self.tree.below(start) if id in fitting]
-
-    def matches(self, id: str, selector: Selector) -> bool:
-        return id in self.fitting(selector, id)
-
-    def closest(self, id: str, selector: Selector) -> str | None:
-        fitting = self.fitting(selector, id)
-        return next((at for at in [id, *self.tree.ancestors(id)] if at in fitting), None)
-
-    def fitting(self, selector: Selector, scope: str) -> set[str]:
-        """All cells of the system that ``selector`` describes, when ``scope`` is ``:scope``."""
-        found = set()
-        for first, *others in selector.lines:
-            found |= self._last(self._having(first, scope), others, scope)
-        return found
-
-    def _last(self, found: set[str], parts: Iterable[Part], scope: str) -> set[str]:
-        """The cells the last of ``parts`` can be, when they go on from one of ``found``."""
-        for part in parts:
-            joined = {right for left, right in self.pairs[part.join] if left in found}
-            found = joined & self._having(part, scope)
-        return found
-
-    def _having(self, part: Part, scope: str) -> set[str]:
-        """The cells with every test of ``part``."""
-        having = set(self.tree.cells)
-        for test in part.tests:
-            having &= self._passing(test, scope)
-        return having
-
-    def _passing(self, test: Holds | Word | Group, scope: str) -> set[str]:
-        every, pairs = set(self.tree.cells), self.pairs
-        if isinstance(test, Holds):
-            return {id for id in every if self._holds(id, test)}
-        if isinstance(test, Word):
-            return {
-                "scope": lambda: {scope},
-                "root": lambda: every - {inside for _, inside in pairs[">"]},
-                "empty": lambda: every - {above for above, _ in pairs[">"]},
-                "first-child": lambda: every - {right for _, right in pairs["+"]},
-                "last-child": lambda: every - {left for left, _ in pairs["+"]},
-            }[test.word]()
-        if test.word == "has":
-            lines = test.selector.lines
-            return {id for id in every if any(self._last({id}, line, scope) for line in lines)}
-        inside = self.fitting(test.selector, scope)
-        return inside if test.word == "is" else every - inside
-
-    def _holds(self, id: str, test: Holds) -> bool:
-        name, cls, attributes = self.tree.cells[id]
-        what = {k: [_text(v)] for k, v in attributes.items()}
-        what |= {"id": [id], "class": cls, "name": [] if name is None else [name]}
-        texts, value = what.get(test.name, []), test.value
-        if test.sign in ("", "="):
-            return value in texts if test.sign else bool(texts)
-        size = len(value)
-        cuts = {
-            "^=": lambda text: [text[:size]],
-            "$=": lambda text: [text[-size:]],
-            "*=": lambda text: [text[n : n + size] for n in range(len(text))],
-        }
-        return size > 0 and any(value in cuts[test.sign](text) for text in texts)
-
-
 def _first(ids: list[str]) -> str | None:
     return ids[0] if ids else None
 
 
-def _text(value: object) -> str:
-    return str(value).lower() if isinstance(value, bool) else str(value)
-
-
 # --- random cases ---
 
-
-#: What counts as whitespace in a selector.
-BLANK = " \t\r\n\f"
-
-SLUG = re.compile("[A-Za-z0-9_-]+")
 
 NAMES = ("a", "b", "c", "cls")
 CLASSES = ("web", "a", "x-1")
@@ -404,104 +307,6 @@ def grow(cells: Cells, rng: random.Random, size: int) -> Tree:
         if not away:
             tree.kids[parent].append(id)
     return tree
-
-
-def random_selector(
-    rng: random.Random,
-    ids: tuple[str, ...],
-    values: Callable[[], str] | None = None,
-    *,
-    deep: int = 2,
-    lines: tuple[int, ...] = (1, 1, 1, 2, 3),
-) -> Selector:
-    """A random selector, with ``deep`` groups in each other at most.
-
-    ``values`` makes the value of an attribute.
-    """
-
-    def holds() -> Holds:
-        kind = rng.choice(("name", "name", "class", "class", "id", "", ""))
-        slugs = {"name": NAMES, "class": CLASSES, "id": ids}
-        name = kind or rng.choice(ATTRIBUTES)
-        if rng.random() < 0.25:
-            return Holds(name)
-        value = _text(rng.choice(VALUES))
-        if kind:
-            value = rng.choice(slugs[kind])
-        elif values:
-            value = values()
-        if rng.random() < 0.7:
-            return Holds(name, "=", value)
-        start = rng.randrange(len(value) + 1)
-        return Holds(name, rng.choice(("^=", "$=", "*=")), value[start : start + rng.randrange(4)])
-
-    def test(deep: int, in_has: bool) -> Holds | Word | Group:
-        roll = rng.random()
-        if roll < 0.15:
-            return Word(rng.choice(WORDS))
-        if roll < 0.4 and deep:
-            word = rng.choice(("is", "not") if in_has else ("is", "not", "has"))
-            return Group(word, selector(deep - 1, in_has or word == "has", joined=word == "has"))
-        return holds()
-
-    def part(join: str, deep: int, in_has: bool) -> Part:
-        count = rng.choice((0, 0, 1, 1, 1, 1, 2, 3))
-        return Part(tuple(test(deep, in_has) for _ in range(count)), join)
-
-    def selector(deep: int, in_has: bool, joined: bool) -> Selector:
-        def line() -> tuple[Part, ...]:
-            count = rng.choice((1, 1, 1, 2, 2, 3, 4))
-            joins = [rng.choice("  >+~") if n or joined else "" for n in range(count)]
-            return tuple(part(join, deep, in_has) for join in joins)
-
-        return Selector(tuple(line() for _ in range(rng.choice(lines))))
-
-    return selector(deep, in_has=False, joined=False)
-
-
-def spell(rng: random.Random, selector: Selector) -> str:
-    """One of the ways to write ``selector``, picked at random."""
-
-    def blanks(least: int = 0) -> str:
-        return "".join(rng.choice(BLANK) for _ in range(max(least, rng.choice((0, 0, 1, 2)))))
-
-    def value(text: str) -> str:
-        edges = BLANK + '"'
-        bare = text and "]" not in text and text[0] not in edges and text[-1] not in edges
-        if bare and rng.random() < 0.6:
-            return text
-        return '"' + text.replace("\\", "\\\\").replace('"', '\\"') + '"'
-
-    def test(test: Holds | Word | Group, first: bool) -> str:
-        if isinstance(test, Word):
-            return f":{test.word}"
-        if isinstance(test, Group):
-            return f":{test.word}({lines(test.selector)})"
-        short = {"name": "", "class": ".", "id": "#"}.get(test.name)
-        if short is not None and (short or first) and SLUG.fullmatch(test.value):
-            if test.sign == "=" and rng.random() < 0.6:
-                return short + test.value
-        rest = f"{test.sign}{blanks()}{value(test.value)}{blanks()}" if test.sign else ""
-        return f"[{blanks()}{test.name}{blanks()}{rest}]"
-
-    def line(parts: tuple[Part, ...]) -> str:
-        text = ""
-        for n, part in enumerate(parts):
-            if part.join == " ":
-                # At the start of a line in ``:has`` it goes without saying.
-                text += blanks(least=1 if n else 0)
-            elif part.join:
-                text += blanks() + part.join + blanks()
-            tests = "".join(test(one, not i) for i, one in enumerate(part.tests))
-            # ``*`` may stand before any tests but a name, and has to when there are none.
-            star = not SLUG.match(tests) and (not tests or rng.random() < 0.2)
-            text += "*" * star + tests
-        return text
-
-    def lines(selector: Selector) -> str:
-        return ",".join(blanks() + line(parts) + blanks() for parts in selector.lines)
-
-    return lines(selector)
 
 
 def smallest(case: Any, fails: Callable[[Any], bool]) -> Any:

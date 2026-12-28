@@ -6,7 +6,7 @@ These measure what reading and changing a tree costs, to see what is worth makin
 
 ```bash
 make bench                      # all, a minute and a half
-make bench ONLY=select          # the cases with this in their name
+make bench ONLY=find            # the cases with this in their name
 .venv/bin/python -m tests.bench.run --only "new add" --storage sqlite --shape wide --size 1000
 .venv/bin/python -m tests.bench.run --json after.json
 .venv/bin/python -m tests.bench.run --compare before.json after.json
@@ -14,7 +14,7 @@ make bench ONLY=select          # the cases with this in their name
 
 `make bench` writes `last.json` here. Git ignores the json files here: they are about one machine. To compare, keep one from before a change and run again after it.
 
-`bench_parse.py` is apart: what it costs to parse a path or a selector.
+`bench_parse.py` is apart: what it costs to parse a path.
 
 ## What is measured
 
@@ -65,7 +65,6 @@ Setting a name, a class or attributes also writes the index it is found by. That
 | `beside previous_all` | 1.45 ms | 241 us | 1.39 ms | 194 us | 2.97 ms | 279 us | 999 / 9 |
 | `many first` | 276 us | 68.6 us | 87.3 us | 83.5 us | 135 us | 129 us |  |
 | `many count` | 245 us | 2.09 ms | 27.6 ms | 26.2 ms | 52.0 ms | 48.8 ms |  |
-| `many filter selector` | 874 us | 4.71 ms | 60.3 ms | 58.3 ms | 95.9 ms | 92.5 ms | 100 / 100 |
 | `many filter function` | 642 us | 7.09 ms | 90.0 ms | 89.7 ms | 131 ms | 124 ms | 100 / 100 |
 | `many filter cells` | 1.52 ms | 4.39 ms | 55.3 ms | 36.9 ms | 92.9 ms | 60.9 ms | 1 000 / 10 |
 | `many union` | 765 us | 8.20 ms | 104 ms | 102 ms | 170 ms | 158 ms | 2 000 / 2 000 |
@@ -74,26 +73,10 @@ Setting a name, a class or attributes also writes the index it is found by. That
 | `many parent` | 860 us | 6.46 ms | 80.2 ms | 80.3 ms | 116 ms | 109 ms | 1 / 991 |
 | `many next` | 1.82 ms | 12.1 ms | 153 ms | 146 ms | 227 ms | 196 ms | 999 / 9 |
 | `many children` | 1.37 ms | 9.00 ms | 112 ms | 112 ms | 162 ms | 156 ms | 0 / 990 |
-| `many closest` | 1.66 ms | 6.65 ms | 83.6 ms | 163 ms | 130 ms | 205 ms | 1 / 1 |
-| `many select` | 2.05 ms | 4.32 ms | 54.3 ms | 47.2 ms | 85.3 ms | 81.4 ms | 0 / 90 |
-| `select .web` | 600 us | 34.8 ms | 434 ms | 425 ms | 797 ms | 739 ms | 1 000 / 1 000 |
-| `select [size=7]` | 595 us | 50.7 ms | 515 ms | 502 ms | 856 ms | 828 ms | 10 / 10 |
-| `select .board .card .web` | 596 us | 44.2 ms | 457 ms | 476 ms | 798 ms | 827 ms | 0 / 900 |
-| `select .web + .card` | 813 us | 54.6 ms | 564 ms | 955 ms | 978 ms | 1.65 s | 1 000 / 90 |
-| `select .web ~ .web` | 606 us | 50.7 ms | 519 ms | 475 ms | 934 ms | 767 ms | 990 / 90 |
-| `select .none ~ .card` | 608 us | 54.7 ms | 553 ms | 949 ms | 893 ms | 1.43 s | 0 / 0 |
-| `select :not(.web)` | 598 us | 46.2 ms | 467 ms | 460 ms | 750 ms | 639 ms | 9 022 / 9 022 |
-| `select :has(> .web)` | 603 us | 58.1 ms | 599 ms | 757 ms | 884 ms | 1.08 s | 10 / 910 |
-| `select .web:has(.web)` | 599 us | 46.3 ms | 475 ms | 732 ms | 695 ms | 1.05 s | 0 / 900 |
-| `select .web:has(none)` | 606 us | 45.6 ms | 471 ms | 702 ms | 696 ms | 1.00 s | 0 / 0 |
-| `select :scope > .board` | 595 us | 353 us | 349 us | 318 us | 426 us | 380 us | 10 / 10 |
-| `select in part *` | 603 us | 388 us | 385 us | 360 us | 556 us | 503 us | 10 / 10 |
-| `select in part part > p5` | 602 us | 553 us | 546 us | 505 us | 748 us | 679 us | 1 / 1 |
-| `select_one .web` | 652 us | 169 us | 169 us | 153 us | 218 us | 190 us |  |
-| `matches .card` | 537 us | 89.8 us | 87.9 us | 80.3 us | 93.6 us | 83.2 us |  |
-| `matches .board .card` | 533 us | 109 us | 107 us | 711 us | 115 us | 844 us |  |
-| `matches :has(+ .card)` | 538 us | 330 us | 2.00 ms | 121 us | 4.06 ms | 141 us |  |
-| `closest .board` | 540 us | 106 us | 107 us | 696 us | 112 us | 844 us |  |
+| `find descendants_by_class` | 1.03 ms | 81.2 ms | 812 ms | 794 ms | 986 ms | 1.11 s | 1 000 / 1 000 |
+| `find children_by_class` | 1.02 ms | 629 us | 605 us | 607 us | 635 us | 621 us | 10 / 10 |
+| `find ancestors_by_class` | 1.61 ms | 224 us | 226 us | 3.64 ms | 217 us | 3.43 ms | 1 / 1 |
+| `find descendants_by_attribute` | 1.04 ms | 92.0 ms | 917 ms | 915 ms | 1.15 s | 1.13 s | 10 / 10 |
 | `new make` | 4.74 ms | 425 us | 435 us | 405 us | 523 us | 484 us |  |
 | `new add` | 12.2 ms | 1.00 ms | 1.01 ms | 924 us | 1.17 ms | 1.04 ms |  |
 | `new add with class and attributes` | 18.0 ms | 1.52 ms | 1.53 ms | 1.40 ms | 1.74 ms | 1.52 ms |  |

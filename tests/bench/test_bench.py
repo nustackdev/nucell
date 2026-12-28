@@ -69,4 +69,4 @@ def test_a_case_finds_something_on_one_of_the_trees(trees, case):
         value = tree.run(term.to_list() if isinstance(term, nu.Iterator) else term)
         return bool(value) and not is_null(value)
 
-    assert any(map(found, trees.values())) is not case.in_vain
+    assert any(map(found, trees.values()))
