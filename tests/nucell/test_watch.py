@@ -32,7 +32,7 @@ WATCHES = {
 
 @pytest.fixture
 def ids(cells):
-    """``/team`` with ``ideas``, ``helper`` and ``last``, ``/other``, and ``loose``, detached."""
+    """``/team`` with ``ideas``, ``helper`` and ``last``, ``/other``, and ``loose``, a top."""
     team = cells.made(add, ROOT, "team")
     ids = {
         "root": ROOT,
@@ -91,10 +91,10 @@ WAKES = {
     "remove attribute": (lambda c: c["ideas"].remove_attribute("n"), {"itself ideas > ideas"}),
     "a parent's name": (lambda c: c["team"].set_name("crew"), {"itself team > team"}),
     "root's name": (lambda c: c["root"].set_name("home"), {"itself root > root"}),
-    "a detached cell": (lambda c: c["loose"].set_name(None), {"itself loose > loose"}),
+    "a top": (lambda c: c["loose"].set_name(None), {"itself loose > loose"}),
     # what it holds
     "first content": (lambda c: c["ideas"].set_content("a.b", "1"), {"content ideas > ideas"}),
-    "content of a detached cell": (
+    "content of a top": (
         lambda c: c["loose"].set_content("a.b", "1", "args = {}"),
         {"content loose > loose"},
     ),
@@ -108,8 +108,8 @@ WAKES = {
     "after": (lambda c: c["helper"].after(c["ideas"]), entry("ideas", "team")),
     "detach": (lambda c: c["ideas"].detach(), entry("ideas", "team")),
     "detach a subtree": (lambda c: c["team"].detach(), entry("team", "root")),
-    "place a detached one": (lambda c: c["team"].append(c["loose"]), entry("loose", "team")),
-    "into a detached cell": (
+    "place a top": (lambda c: c["team"].append(c["loose"]), entry("loose", "team")),
+    "into a top": (
         lambda c: c["loose"].append(c["ideas"]),
         entry("ideas", "team", "loose"),
     ),
@@ -125,7 +125,7 @@ WAKES = {
     "the place it has": (lambda c: c["team"].append(c["last"]), set()),
     "no class to add": (lambda c: c["ideas"].add_class("web"), set()),
     "remove no attribute": (lambda c: c["ideas"].remove_attribute("zip"), set()),
-    "detach a detached one": (lambda c: c["loose"].detach(), set()),
+    "detach a top": (lambda c: c["loose"].detach(), set()),
 }
 
 
@@ -160,7 +160,7 @@ async def test_a_refused_change_wakes_nobody(told, change, why):
 
 @BOTH
 async def test_a_watch_goes_along_with_its_cell(told):
-    """Moved, renamed, detached, changed while detached, and back: each is told."""
+    """Moved, renamed, taken out, changed while out, and back: each is told."""
     ideas = {"itself ideas > ideas"}
     for change, wakes in (
         (lambda c: c["other"].append(c["ideas"]), entry("ideas", "team", "other")),

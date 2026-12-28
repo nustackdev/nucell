@@ -20,7 +20,7 @@ EMPTY = {
     "cells": {ROOT: {"cls": [], "attributes": {}}},
     "cell_children": {ROOT: {"ids": []}},
     "cell_content": {},
-    "indexes": {"parent": {}, "child": {ROOT: {"ids": {}}}, "by_spec": {}, "detached": {}},
+    "indexes": {"parent": {}, "child": {ROOT: {"ids": {}}}, "by_spec": {}, "tops": {ROOT: True}},
 }
 
 
@@ -58,7 +58,7 @@ async def test_init_again_changes_nothing(system, ids):
 
 
 @pytest.mark.parametrize(
-    "part", [Store.cell_content, Store.indexes.cells.by_spec, Store.indexes.cells.detached]
+    "part", [Store.cell_content, Store.indexes.cells.by_spec, Store.indexes.cells.tops]
 )
 async def test_init_makes_what_is_missing_and_keeps_the_rest(system, ids, part):
     stored = await system.stored()
@@ -115,7 +115,7 @@ async def test_a_program_that_is_not_given_the_system_can_not_reach_it():
 
 
 async def test_a_new_cell_is_empty_and_has_no_name(system):
-    await system.run(kv.atomic(new_cell("n1") >> Store.indexes.cells.detached.set_item("n1", True)))
+    await system.run(kv.atomic(new_cell("n1") >> Store.indexes.cells.tops.set_item("n1", True)))
     assert await system.stored() == {
         "cells": {**EMPTY["cells"], "n1": {"cls": [], "attributes": {}}},
         "cell_children": {**EMPTY["cell_children"], "n1": {"ids": []}},
@@ -124,7 +124,7 @@ async def test_a_new_cell_is_empty_and_has_no_name(system):
             "parent": {},
             "child": {ROOT: {"ids": {}}, "n1": {"ids": {}}},
             "by_spec": {},
-            "detached": {"n1": True},
+            "tops": {ROOT: True, "n1": True},
         },
     }
 

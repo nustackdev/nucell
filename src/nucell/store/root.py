@@ -14,7 +14,7 @@
         │   ├── parent[id]          the id of its parent
         │   ├── child[parent]       ids[name of a child], the id of that child
         │   ├── by_spec[spec]       ids[id]
-        │   └── detached[id]
+        │   └── tops[id]            the ones with no parent
         └── runs
             ├── parent[id]          the id of the run that started it
             └── by_cell[cell]       ids[id], in order
@@ -38,7 +38,7 @@ __all__ = ["FORMAT", "ROOT", "Info", "Store"]
 #: The store layout. A store of another format is refused.
 FORMAT = 4
 
-#: The id of the root cell.
+#: The id of the root cell: a top that is always there, where ``/`` starts.
 ROOT = "root"
 
 

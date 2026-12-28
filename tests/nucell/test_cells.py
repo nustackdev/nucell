@@ -34,7 +34,7 @@ def ids(cells):
     │   └── b1  .web
     └── c       .web
 
-    loose       detached, with no name
+    loose       a top, with no name
     """
     ids = {"root": ROOT}
     for name, parent, cls in (
@@ -384,7 +384,7 @@ async def test_one_goes_around_many_and_away_again(cells, ids, read, named):
     assert await named(box.children()) == "b a2"
     await read(box.children().unwrap())
     assert await named(ROOT_CELL.children()) == "a b a2 c"
-    assert not await read(box.is_attached())
+    assert await read(box.is_top())
 
 
 #: Each change of many, on ``some``, with ``box`` for the one that needs a cell.

@@ -79,7 +79,7 @@ def unwrap(cells: CellsArg) -> Change:
                 ),
             )
             gone = children.del_item(box) >> parents.del_item(box)
-            return each >> gone >> Store.indexes.cells.detached.set_item(box, True)
+            return each >> gone >> Store.indexes.cells.tops.set_item(box, True)
 
         return nu.let(out, outer=parents[box], at=box)
 

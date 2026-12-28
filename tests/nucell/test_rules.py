@@ -101,7 +101,7 @@ async def test_the_rules_can_be_any_term_that_yields_them(runs, card, given):
     assert runs.said == ["a", "hi", "/a"]
 
 
-async def test_a_detached_cell_is_matched_by_what_it_has(runs, card):
+async def test_a_cell_that_is_not_under_root_is_matched_by_what_it_has(runs, card):
     await runs.cells.run(Cell.from_id(card).detach())
     both = {".wide": says("a"), "board .wide": says("b")}
     await runs.cells.run(rules(both, body=run(card)))

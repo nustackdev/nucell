@@ -60,7 +60,7 @@ async def test_with_no_children_it_waits_for_the_first(parents, parent):
         await parents.went(parents.does("a", STAYS, parent), None)
 
 
-async def test_one_that_is_attached_starts_and_one_that_is_detached_ends(parents, parent):
+async def test_one_that_comes_in_starts_and_one_that_is_taken_out_ends(parents, parent):
     a, b = parents.does("a", STAYS, parent), parents.does("b", STAYS)
     with parents.meanwhile(run(parent)):
         await parents.went(a, None)
@@ -173,7 +173,7 @@ async def test_an_id_that_is_no_cell_is_left_out(parents):
         assert parents.exits(parent) == [None]
 
 
-async def test_one_given_by_its_path_ends_when_it_is_detached_and_no_other_does(parents):
+async def test_one_given_by_its_path_ends_when_it_is_taken_out_and_no_other_does(parents):
     paths = nu.List.of(Cell.from_path("/parent/a"), Cell.from_path("/parent/b"))
     parent = parents.does("parent", supervise(cells=paths))
     a, b = parents.does("a", STAYS, parent), parents.does("b", STAYS, parent)
@@ -282,7 +282,7 @@ async def test_an_ask_by_an_older_run_is_about_the_one_that_is_going_now(parents
         assert parents.ids(a) == ran
 
 
-async def test_an_ask_about_one_that_was_detached_means_nothing_when_it_is_back(parents, parent):
+async def test_an_ask_about_one_that_was_taken_out_means_nothing_when_it_is_back(parents, parent):
     a = parents.does("a", STAYS, parent)
     with parents.meanwhile(run(parent)):
         await parents.went(a, None)

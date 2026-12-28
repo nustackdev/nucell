@@ -38,7 +38,7 @@ def init_store() -> nu.Nu:
         >> cells.parent.init({})
         >> cells.child.init({})
         >> cells.by_spec.init({})
-        >> cells.detached.init({})
+        >> cells.tops.init({ROOT: True})
         >> Store.runs.init({})
         >> Store.run_children.init({})
         >> runs.parent.init({})

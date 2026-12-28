@@ -73,7 +73,7 @@ RECORDS = {
             "cell_children new",
             "cell_children new ids",
             "indexes cells child new",
-            "indexes cells detached new",
+            "indexes cells tops new",
         },
     ),
     "add": (
@@ -116,7 +116,7 @@ RECORDS = {
             "cell_children team ids",
             "indexes cells child team",
             "indexes cells parent ideas",
-            "indexes cells detached ideas",
+            "indexes cells tops ideas",
         },
     ),
     "detach": (
@@ -125,7 +125,7 @@ RECORDS = {
             "cell_children team ids",
             "indexes cells child team",
             "indexes cells parent ideas",
-            "indexes cells detached ideas",
+            "indexes cells tops ideas",
         },
     ),
     "rename": (ideas.set_name("x"), {"cells ideas name", "indexes cells child team"}),

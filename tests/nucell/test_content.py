@@ -88,7 +88,7 @@ def test_the_same_spec_again_leaves_the_index_alone(traced):
     assert {key[0] for key in traced.written} == {"cell_content"}
 
 
-async def test_root_and_a_detached_cell_can_have_content(system, ids):
+async def test_any_top_can_have_content(system, ids):
     loose = await system.made(make)
     await system.run(
         Cell.from_id(ROOT).set_content("x.a", "1") >> Cell.from_id(loose).set_content("x.a", "1")

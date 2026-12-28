@@ -151,7 +151,7 @@ def hits(found):
     return [(hit["cell"], hit["key"]) for hit in found["hits"]]
 
 
-async def test_search_goes_over_all_cells_a_page_at_a_time_detached_ones_too(ids, said):
+async def test_search_goes_over_all_cells_a_page_at_a_time_in_every_tree(ids, said):
     a, b, c = ids.values()
     page = kv.atomic(search(Note, text=Held.text, after=Held.id, limit=nu.Int(1) + 1))
     program = (
@@ -207,7 +207,9 @@ async def test_clear_erases_all_of_one_cell_and_nothing_else(ids, said):
     assert await said(program) == [[None, None, None], [1, ["x"], ["x"]]]
 
 
-async def test_clear_takes_a_detached_cell_and_refuses_one_that_is_not_there(ids, said):
+async def test_clear_takes_a_cell_that_is_not_under_root_and_refuses_one_that_is_not_there(
+    ids, said
+):
     b = Cell.from_id(ids["b"])
     count = state(Counter, b).value
     program = (

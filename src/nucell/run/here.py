@@ -22,7 +22,7 @@ class Here(nu.Shape):
 
     #: The id of the cell. The same cell also after it is moved or renamed.
     cell = nu.StrRef.slot()
-    #: Where the cell was when the run began, ``None`` when it was detached. Not
+    #: Where the cell was when the run began, ``None`` when not under root. Not
     #: kept up to date: ``Cell.from_id(Here.cell).path()`` is where it is now.
     path = nu.StrRef.slot()
     #: The id of the run itself, see :class:`~nucell.run.Run`.

@@ -68,5 +68,5 @@ class CellIndexes(nu.Shape):
     child = kv.DictRef.slot(ChildNames)
     #: By the id of a Spec. A row stays when its last cell is gone.
     by_spec = kv.DictRef.slot(CellIds)
-    #: By the id of a cell with no parent, root aside. Always ``True``.
-    detached = kv.DictRef.slot(bool)
+    #: By the id of a cell with no parent. Root is one. Always ``True``.
+    tops = kv.DictRef.slot(bool)

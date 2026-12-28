@@ -49,6 +49,8 @@ def new_run_id() -> nu.Nu:
 def new_cell(id: nu.StrArg) -> nu.Nu:
     """Write an empty cell, with its empty children and names, so all can be read and watched.
 
+    Where it is, a parent or that it is a top, is for the caller to write.
+
     Slot by slot: a record set as one dict stores what is inside it as plain
     dicts and lists, not the way its slots declare.
     """

@@ -98,7 +98,7 @@ def make(
     args: nu.StrArg | Unset = UNSET,
     into: nu.Ref | Unset = UNSET,
 ) -> Change:
-    """Make a new cell, detached. What is not given it doesn't have.
+    """Make a new cell, a top. What is not given it doesn't have.
 
     Args:
         name: Its name. It needs one to be placed.
@@ -115,7 +115,7 @@ def make(
         TypeError: A spec without a version, or a version or args without a spec, at build.
     """
     values = given(name=name, classes=cls, attributes=attributes) | _content(spec, version, args)
-    made = _set_up(Args.cell, values) >> Store.indexes.cells.detached.set_item(Args.cell, True)
+    made = _set_up(Args.cell, values) >> Store.indexes.cells.tops.set_item(Args.cell, True)
     if into is not UNSET:
         made = made >> into.set(Args.cell)
     return kv.atomic(nu.let(Args, made, cell=new_id(), **values))
@@ -138,7 +138,7 @@ def add(
     """Make a cell and place it, in one. Last, unless told otherwise.
 
     Args:
-        parent: The cell to put it into. It may be detached itself.
+        parent: The cell to put it into. It may be a top itself.
         name: Its name.
         first: Put it before every other child.
         before: A child of ``parent`` to put it before.
@@ -194,7 +194,7 @@ def clone(
     name: nu.StrArg | Unset = UNSET,
     into: nu.Ref,
 ) -> Change:
-    """Make a copy of a cell, detached, and with ``subtree`` of all inside it."""
+    """Make a copy of a cell, a top, and with ``subtree`` of all inside it."""
     parents, copies = Store.indexes.cells.parent, _Copies.ids
 
     def copied(cell: nu.Ref, new: nu.Ref) -> nu.Nu:
@@ -205,7 +205,7 @@ def clone(
         return (
             _copy(cell, new)
             >> copies.set_item(cell, new)
-            >> nu.IfDo(cell != Args.cell, enter, Store.indexes.cells.detached.set_item(new, True))
+            >> nu.IfDo(cell != Args.cell, enter, Store.indexes.cells.tops.set_item(new, True))
         )
 
     top = nu.List.of(Args.cell)

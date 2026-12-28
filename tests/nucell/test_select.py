@@ -223,7 +223,7 @@ async def test_closest_goes_up_from_the_cell_itself(cells, tree, ids):
     assert await cells.run(chart.closest("nope").exists()) is False
 
 
-async def test_a_detached_cell_is_the_top_of_a_tree_of_its_own(cells, tree, ids):
+async def test_a_top_is_the_root_of_a_tree_of_its_own(cells, tree, ids):
     await cells.run(Cell.from_id(ids["inner"]).detach())
     assert await found(cells, tree, "status") == ["/status"]
     assert await found(cells, tree, ".web", ids["inner"]) == ["inner/chart"]

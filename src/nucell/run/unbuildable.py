@@ -30,7 +30,7 @@ NO_STREAM = Law(
 
 @nu.host
 def CellName(id: str, path: str | None) -> str:  # noqa: N802
-    """What an error calls a cell: by its path and id, or by its id when it is detached."""
+    """What an error calls a cell: by its path and id, or by its id when it has no path."""
     return f"cell {path} ({id})" if path else f"cell {id}"
 
 

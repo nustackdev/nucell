@@ -109,8 +109,8 @@ class Cell(Surface, Form[str]):
     may give several, and a rare one is lost.
 
     The cell is looked up once, when the subscription opens. From then on it is
-    about that cell, by id: it goes along when the cell is renamed, moved or
-    detached. When a path leads to another cell later, the subscription does
+    about that cell, by id: it goes along when the cell is renamed or moved,
+    also out of its tree. When a path leads to another cell later, the subscription does
     not follow. A flow that cares about the path has to open it again.
     """
 
@@ -125,7 +125,7 @@ class Cell(Surface, Form[str]):
 
     @classmethod
     def from_id(cls, id: nu.StrArg) -> Cell:
-        """The cell with this id, attached or not. None when the store has no such id."""
+        """The cell with this id, wherever it is. None when the store has no such id."""
         return cls(kv.atomic(look_up(id)))
 
     def __truediv__(self, path: nu.StrArg) -> Cell:
@@ -183,13 +183,13 @@ class Cell(Surface, Form[str]):
         return self.is_null().not_()
 
     def path(self) -> nu.Str:
-        """The path that leads to it from the root. NULL when none does: the cell is detached."""
+        """The path that leads to it from the root. NULL when it is not under root."""
         return nu.Str(kv.atomic(path_to(self)))
 
     # --- steps to one ---
 
     def parent(self) -> Cell:
-        """The cell it is in. None for root and a detached cell."""
+        """The cell it is in. None for a top."""
         return self / UP
 
     def first_child(self) -> Cell:
@@ -209,7 +209,7 @@ class Cell(Surface, Form[str]):
         return Cell(kv.atomic(walk.previous(self)))
 
     def top(self) -> Cell:
-        """The top of its tree: root, or the detached cell it is in. Itself, if it is the top."""
+        """The top of its tree. Itself, if it is one."""
         return Cell(kv.atomic(walk.top(self)))
 
     # --- steps to many ---
@@ -238,7 +238,11 @@ class Cell(Surface, Form[str]):
         """All siblings before it, the nearest first. For that one alone, :meth:`previous` reads less."""
         return Cells(kv.atomic(walk.previous_all(self)))
 
-    # --- two cells ---
+    # --- questions ---
+
+    def is_top(self) -> nu.Bool:
+        """Whether it has no parent, so it is the top of a tree. Root is one."""
+        return nu.Bool(kv.atomic(walk.is_top(self)))
 
     def contains(self, other: CellArg) -> nu.Bool:
         """Whether ``other`` is inside it, or is it."""
@@ -251,10 +255,6 @@ class Cell(Surface, Form[str]):
         """
         return nu.Bool(kv.atomic(walk.is_before(self, other)))
 
-    def is_attached(self) -> nu.Bool:
-        """Whether it is in the tree of root. Root is."""
-        return nu.Bool(kv.atomic(walk.contains(ROOT, self)))
-
     # --- changes ---
     # Each is one commit, all or nothing, and part of a bigger ``atomic`` around it.
     # Arguments are read once, before anything is written. One that reads NULL is Refused.
@@ -266,7 +266,7 @@ class Cell(Surface, Form[str]):
         name: nu.StrArg | Unset = UNSET,
         into: nu.Ref,
     ) -> Change:
-        """Make a copy, detached and with an id of its own, which ``into`` is set to.
+        """Make a copy, a top with an id of its own, which ``into`` is set to.
 
         Its content is copied, its Runs and State are not. With ``subtree``
         all cells inside it are copied too. ``name`` is for the copy, which
@@ -330,7 +330,7 @@ class Cell(Surface, Form[str]):
         return ops.replace_children(self, *cells)
 
     def detach(self) -> Change:
-        """Take it out of its parent, with all inside it. It still exists, and keeps its name.
+        """Take it out of its parent, with all inside it, so that it is a top. It keeps its name.
 
         One that has no parent is left as it is.
 
@@ -467,7 +467,7 @@ class Cell(Surface, Form[str]):
         return kv.atomic(Store.cells[known(self)].on_change(emit=itemgetter(2)))
 
     def on_children_change(self) -> nu.Nu[str]:
-        """Told when a child is attached, moved, reordered or detached. Hands on the child's id.
+        """Told when a child comes, goes or gets another place. Hands on the child's id.
 
         What a child has, its name too, says nothing here.
         """
@@ -475,7 +475,7 @@ class Cell(Surface, Form[str]):
         return kv.atomic(children.on_children_change(emit=itemgetter(-1)))
 
     def on_entry_change(self) -> nu.Nu[str]:
-        """Told when it is attached, moved, reordered or detached. Hands on its id.
+        """Told when it is placed, moved, reordered or taken out. Hands on its id.
 
         What happens to its siblings or its ancestors says nothing here.
         """

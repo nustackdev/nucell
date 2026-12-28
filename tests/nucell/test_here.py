@@ -46,7 +46,7 @@ async def test_it_holds_the_id_and_the_path_of_the_cell(ids, as_helper):
     assert await as_helper(log(Here.cell, Here.path)) == [ids["helper"], "/team/helper"]
 
 
-async def test_a_detached_cell_has_no_path(runs):
+async def test_a_cell_that_is_not_under_root_has_no_path(runs):
     cell = runs.does("a", log(Here.cell, Here.path))
     await runs.cells.run(Cell.from_id(cell).detach())
     assert await runs.run(cell) == [cell, None]
@@ -87,7 +87,7 @@ async def test_a_nested_run_has_its_own_and_the_outer_one_keeps_its(runs, ids):
     assert await runs.run(outer) == [outer, inner, ROOT, outer, outer, outer]
 
 
-async def test_the_path_of_an_outer_run_is_not_taken_for_that_of_a_detached_cell(runs):
+async def test_the_path_of_an_outer_run_is_not_taken_for_that_of_a_cell_without_one(runs):
     inner = runs.does("inner", log(Here.path))
     outer = runs.does("outer", run(inner))
     await runs.cells.run(Cell.from_id(inner).detach())

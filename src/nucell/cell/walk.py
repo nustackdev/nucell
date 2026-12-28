@@ -41,6 +41,7 @@ __all__ = [
     "follow",
     "gather",
     "is_before",
+    "is_top",
     "known",
     "last_child",
     "look_up",
@@ -106,7 +107,7 @@ def _PathTo(cell: str | Null, cells: Mapping, parents: Mapping) -> str | Null:  
         return cell
     *line, top = climb(cell, parents)
     if top != ROOT:
-        return Null(f"{cell}, which is detached and has no path")
+        return Null(f"{cell}, which is not under root and has no path")
     return "/" + "/".join(cells[id]["name"] for id in reversed(line))
 
 
@@ -130,7 +131,7 @@ def follow(path: nu.StrArg, start: nu.StrArg) -> nu.Nu:
 
 
 def path_to(cell: nu.StrArg) -> nu.Nu:
-    """The path that leads to ``cell`` from the root, NULL when it is detached."""
+    """The path that leads to ``cell`` from the root, NULL when it is not under root."""
     return _PathTo(cell, Store.cells, Store.indexes.cells.parent)
 
 
@@ -152,6 +153,16 @@ def ancestors(cell: nu.StrArg) -> nu.Iterator:
 def top(cell: nu.StrArg) -> nu.Nu:
     """The last one on the way up from ``cell``, itself when it has no parent."""
     return up(cell).last(nu.NullForm())
+
+
+def is_top(cell: nu.StrArg) -> nu.Bool:
+    """Whether ``cell`` has no parent. Not when it is not there."""
+
+    def body(me: nu.Ref) -> nu.Nu:
+        placed = Store.indexes.cells.parent.contains(me)
+        return nu.And(Store.cell_children.contains(me), placed.not_())
+
+    return nu.Bool(nu.let(body, me=nu.Fallback(cell, "")))
 
 
 # --- beside and directly inside ---

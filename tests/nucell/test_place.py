@@ -21,7 +21,7 @@ async def abc(system):
 # --- moving ---
 
 
-async def test_a_detached_cell_goes_under_a_parent(system, ids):
+async def test_a_top_goes_under_a_parent(system, ids):
     stored, loose = await system.stored(), await system.made(make)
     await system.run(
         Cell.from_id(loose).set_name("loose") >> Cell.from_id(ids["team"]).append(loose)
@@ -123,32 +123,32 @@ async def test_detach_takes_out_the_entry_and_leaves_the_cell(system, ids):
     stored["cell_children"][ROOT]["ids"].remove(team)
     del stored["indexes"]["child"][ROOT]["ids"]["team"]
     del stored["indexes"]["parent"][team]
-    stored["indexes"]["detached"][team] = True
+    stored["indexes"]["tops"][team] = True
     assert await system.stored() == stored
     assert await system.tree() == {}
 
 
-async def test_detaching_a_detached_cell_changes_nothing(system, ids):
+async def test_detaching_a_top_changes_nothing(system, ids):
     await system.run(Cell.from_id(ids["team"]).detach())
     stored = await system.stored()
     await system.run(Cell.from_id(ids["team"]).detach())
     assert await system.stored() == stored
 
 
-async def test_placing_a_detached_cell_again_brings_back_the_subtree(system, ids):
+async def test_placing_a_cell_again_brings_back_the_subtree(system, ids):
     stored = await system.stored()
     await system.run(Cell.from_id(ids["team"]).detach() >> Cell.from_id(ROOT).append(ids["team"]))
     assert await system.stored() == stored
 
 
-async def test_the_name_of_a_detached_cell_is_free(system, ids):
+async def test_the_name_of_a_cell_that_was_taken_out_is_free(system, ids):
     await system.run(Cell.from_id(ids["ideas"]).detach() >> add(ids["team"], "ideas"))
     assert await system.tree() == {"team": {"helper": {}, "ideas": {}}}
     reason = f"^the name ideas is taken in {ids['team']}$"
     await system.refused(Cell.from_id(ids["team"]).append(ids["ideas"]), Exists, reason)
 
 
-async def test_a_detached_subtree_is_changed_like_any_other(system, ids):
+async def test_a_tree_beside_that_of_root_is_changed_like_any_other(system, ids):
     team, ideas, helper = ids.values()
     await system.run(Cell.from_id(team).detach())
     await system.run(
@@ -163,21 +163,19 @@ async def test_a_detached_subtree_is_changed_like_any_other(system, ids):
     assert await system.tree() == {"team": {"new": {}, "i": {"helper": {}}}}
 
 
-async def test_a_cell_can_move_out_of_a_detached_subtree(system, ids):
+async def test_a_cell_can_move_from_tree_to_tree(system, ids):
     await system.run(Cell.from_id(ids["team"]).detach() >> Cell.from_id(ROOT).append(ids["ideas"]))
     assert await system.tree() == {"ideas": {}}
-    assert set((await system.stored())["indexes"]["detached"]) == {ids["team"]}
+    assert set((await system.stored())["indexes"]["tops"]) == {ROOT, ids["team"]}
 
 
 # --- refusals ---
 
 
-async def test_root_is_never_placed_or_detached(system, ids):
+async def test_root_is_never_moved(system, ids):
     await system.run(Cell.from_id(ROOT).set_name("home"))
-    await system.refused(
-        Cell.from_id(ids["team"]).append(ROOT), Refused, "^root can't be attached$"
-    )
-    await system.refused(Cell.from_id(ROOT).detach(), Refused, "^root can't be detached$")
+    await system.refused(Cell.from_id(ids["team"]).append(ROOT), Refused, "^root can't be moved$")
+    await system.refused(Cell.from_id(ROOT).detach(), Refused, "^root can't be moved$")
 
 
 async def test_a_cell_never_goes_inside_itself(system, ids):
@@ -213,7 +211,7 @@ async def test_a_taken_name_is_refused_wherever_the_cell_comes_from(system, ids)
         await system.refused(Cell.from_id(ids["helper"]).before(cell), Exists, reason)
 
 
-async def test_a_detached_cell_that_lost_its_name_needs_one_to_come_back(system, ids):
+async def test_a_top_that_lost_its_name_needs_one_to_come_back(system, ids):
     team = ids["team"]
     await system.run(Cell.from_id(team).detach() >> Cell.from_id(team).set_name(None))
     await system.refused(Cell.from_id(ROOT).append(team), Refused, f"^cell {team} has no name$")
@@ -226,7 +224,7 @@ async def test_a_detached_cell_that_lost_its_name_needs_one_to_come_back(system,
 
 @pytest.fixture
 async def rows(system):
-    """``a`` to ``d`` under root, ``x`` with ``p`` and ``q`` in it, and ``loose``, detached. By name."""
+    """``a`` to ``d`` under root, ``x`` with ``p`` and ``q`` in it, and ``loose``, a top. By name."""
     ids = {name: await system.made(add, ROOT, name) for name in "abcdx"}
     ids |= {name: await system.made(add, ids["x"], name) for name in "pq"}
     return ids | {"loose": await system.made(make, "loose"), "root": ROOT}
@@ -284,9 +282,9 @@ async def test_many_go_in_side_by_side_in_the_order_given(system, rows, op, at, 
         assert written(await system.tree()) == after
 
 
-async def test_what_is_replaced_is_detached_with_all_inside_it(system, rows):
+async def test_what_is_replaced_is_a_top_with_all_inside_it(system, rows):
     await system.run(Cell.from_id(rows["x"]).replace_with(rows["loose"]))
-    assert set((await system.stored())["indexes"]["detached"]) == {rows["x"]}
+    assert set((await system.stored())["indexes"]["tops"]) == {ROOT, rows["x"]}
     assert (await system.stored())["cell_children"][rows["x"]]["ids"] == [rows["p"], rows["q"]]
 
 
@@ -327,7 +325,7 @@ async def test_names_are_checked_on_how_a_change_ends(system, rows):
 async def test_what_can_not_be_placed_is_refused(system, rows):
     a, nameless = Cell.from_id(rows["a"]), await system.made(make)
     loose = Cell.from_id(rows["loose"])
-    await system.refused(loose.append(rows["b"], ROOT), Refused, "^root can't be attached$")
+    await system.refused(loose.append(rows["b"], ROOT), Refused, "^root can't be moved$")
     await system.refused(a.append(rows["b"], nameless), Refused, f"^cell {nameless} has no name$")
     await system.refused(a.append(a), Refused, "is inside")
     await system.refused(a.append(rows["b"], None), Missing, "^no cell None$")
@@ -346,7 +344,7 @@ async def test_detach_takes_many(system, rows):
     await system.run(Cells.of(rows["a"], rows["loose"], rows["x"]).detach())
     await system.run(Cells.of().detach())
     assert written(await system.tree()) == "b c d"
-    await system.refused(Cells.of(rows["b"], ROOT).detach(), Refused, "^root can't be detached$")
+    await system.refused(Cells.of(rows["b"], ROOT).detach(), Refused, "^root can't be moved$")
 
 
 # --- around many ---
@@ -386,7 +384,7 @@ async def test_the_parent_around_a_cell_can_have_its_name(system, rows):
     assert written(await system.tree()) == "a b(b) c d x(p q)"
     await system.run(Cells.of(rows["b"]).unwrap())
     assert written(await system.tree()) == "a b c d x(p q)"
-    assert set((await system.stored())["indexes"]["detached"]) == {box, rows["loose"]}
+    assert set((await system.stored())["indexes"]["tops"]) == {ROOT, box, rows["loose"]}
 
 
 async def test_unwrap_puts_all_children_where_the_parent_was(system, rows):

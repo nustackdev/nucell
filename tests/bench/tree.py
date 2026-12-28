@@ -44,7 +44,7 @@ class Made(nu.Shape):
 
 
 def forget(cell: nu.StrArg) -> nu.Nu:
-    """Remove a detached cell and all inside it from the store, as if it had never been there."""
+    """Remove a top and all inside it from the store, as if it had never been there."""
     indexes = Store.indexes.cells
 
     def gone(id):
@@ -56,7 +56,7 @@ def forget(cell: nu.StrArg) -> nu.Nu:
     inside = Cell.from_id(cell).descendants().to_list()
     return kv.atomic(
         nu.let(lambda ids: nu.ForEachDo(ids, gone), ids=nu.List.of(cell) + inside)
-        >> indexes.detached.del_item(cell)
+        >> indexes.tops.del_item(cell)
     )
 
 

@@ -27,9 +27,9 @@ def ids(cells):
     │   └── helper
     └── status
 
-    old             detached
+    old             a top
     └── draft
-    (loose)         detached, with no name
+    (loose)         a top, with no name
     """
     team = cells.made(add, ROOT, "team", cls=["board"])
     old = cells.made(add, ROOT, "old")
@@ -58,7 +58,8 @@ def looks(name, **what):
     empty = {"name": name, "cls": [], "attributes": {}, "path": None}
     content = {"spec": None, "version": None, "args": None}
     steps = dict.fromkeys(TO_ONE) | {step: [] for step in TO_MANY}
-    return {"exists": True, "is_attached": "path" in what, **empty, **content, **steps, **what}
+    is_top = "parent" not in what and "exists" not in what
+    return {"exists": True, "is_top": is_top, **empty, **content, **steps, **what}
 
 
 WORLD = {
@@ -142,7 +143,7 @@ async def look(cells, cell, ids):
     has = ("name", "cls", "attributes", "spec", "version", "args")
     seen = {what: none(await cells.run(getattr(cell, what))) for what in has}
     seen["exists"] = await cells.run(cell.exists())
-    seen["is_attached"] = await cells.run(cell.is_attached())
+    seen["is_top"] = await cells.run(cell.is_top())
     seen["path"] = none(await cells.run(cell.path()))
     for step in TO_ONE:
         seen[step] = names.get(none(await cells.run(getattr(cell, step)())))
@@ -424,7 +425,7 @@ NOWHERE = [
     # a path or an id that reads NULL
     (
         lambda ids: Cell.from_path(Cell.from_id(ids["old"]).path()),
-        "at the path <NULL {old}, which is de",
+        "at the path <NULL {old}, which is not under root",
     ),
     (lambda ids: Cell.from_path(Cell.from_id("nope").name), "at the path <NULL "),
     (lambda ids: Cell.from_id(ROOT) / Cell.from_id(ids["loose"]).name, "at the path <NULL "),
@@ -619,7 +620,7 @@ async def test_every_walk_on_a_random_tree_goes_where_the_spec_says(cells, seed,
         has = tuple([await read(what) for what in (cell.name, cell.cls, cell.attributes)])
         assert has == tree.cells[id], said
         assert await read(cell.path()) == tree.path(id), said
-        assert await read(cell.is_attached()) == tree.is_attached(id), said
+        assert await read(cell.is_top()) == tree.is_top(id), said
         for step in TO_ONE:
             assert await read(getattr(cell, step)()) == getattr(tree, step)(id), f"{step}, {said}"
         for step in TO_MANY:

@@ -241,7 +241,7 @@ async def test_a_nested_cell_that_does_not_build_is_the_one_named(runs):
         await runs.run(outer)
 
 
-async def test_a_detached_cell_runs_and_has_its_id_for_a_name(runs):
+async def test_a_cell_that_is_not_under_root_runs_and_has_its_id_for_a_name(runs):
     good, bad = runs.cell("a", "say"), runs.cell("b", "nope")
     await runs.cells.run(Cell.from_id(good).detach() >> Cell.from_id(bad).detach())
     assert await runs.run(good) == ["hi"]

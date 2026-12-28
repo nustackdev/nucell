@@ -51,7 +51,7 @@ async def test_a_cell_watches_another_that_never_kept_anything(runs):
     assert await said(runs, nu.ParallelAsync(run(b), counting)) == ["watching", 2]
 
 
-async def test_it_stays_when_the_cell_is_detached_and_attached_elsewhere(runs):
+async def test_it_stays_when_the_cell_is_taken_out_and_placed_elsewhere(runs):
     a, b = runs.does("a", COUNT), runs.does("b", COUNT)
     moved = state(Counter, Cell.from_path("/b/a")).value
     program = (

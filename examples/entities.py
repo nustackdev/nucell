@@ -1,7 +1,7 @@
 """Entities: cells keep collections of typed items, and one search goes over all of them.
 
 ``home`` and ``work`` run the same Spec, which keeps notes. Then the notes of
-both are searched, also when one of the cells is detached.
+both are searched, also when one of the cells is out of the tree.
 
     .venv/bin/python examples/entities.py
 """
@@ -79,7 +79,7 @@ program = (
     >> found("basil, starred:", text="basil", stars=1)
     >> clear(home)
     >> work.detach()
-    >> found("basil, with home cleared and work detached:", text="basil")
+    >> found("basil, with home cleared and work out of the tree:", text="basil")
 )
 
 if __name__ == "__main__":

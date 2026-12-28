@@ -28,7 +28,7 @@ class _Run(nu.Shape):
     """What one run holds. The rest is read from its record."""
 
     id = nu.StrRef.slot()
-    #: Where the cell was when it began, ``None`` when it was detached.
+    #: Where the cell was when it began, ``None`` when not under root.
     path = nu.StrRef.slot()
     #: What the :func:`~nucell.run.rules` it matched do to its program.
     transforms = nu.ListRef.slot(object)
@@ -159,7 +159,7 @@ def run(cell: nu.StrArg, *, into: nu.Ref | Unset = UNSET) -> nu.Nu:
     or ``nu.ParallelThreaded``, as ``|`` takes no program that is built on the way.
 
     Args:
-        cell: The cell. It may be detached.
+        cell: The cell. It may be anywhere, also not under root.
         into: A ref set to the id of the run when it begins, before anything is built.
 
     Yields:

@@ -64,7 +64,7 @@ class Model:
         return [] if cell is None else [cell, *self.upwards(self.parent(cell))]
 
     def path(self, cell):
-        """The path to ``cell``, ``None`` when it is detached."""
+        """The path to ``cell``, ``None`` when it is not under root."""
         *line, top = self.upwards(cell)
         names = [self.cells[id]["name"] for id in reversed(line)]
         return "/" + "/".join(names) if top == ROOT else None
@@ -321,7 +321,7 @@ def _is_value(value):
 
 
 def check_store(stored):
-    """That cells, their children and the indexes agree and form one tree, detached ones beside it."""
+    """That cells, their children and the indexes agree and form trees."""
     cells, indexes = stored["cells"], stored["indexes"]
     children = {id: list(row["ids"]) for id, row in stored["cell_children"].items()}
     placed = [(child, parent) for parent, below in children.items() for child in below]
@@ -333,9 +333,9 @@ def check_store(stored):
     )
     assert len(parents) == len(placed), "a cell has one entry at most"
     assert set(parents) <= set(cells), "an entry is for a cell that is there"
-    assert ROOT not in parents, "root has no entry"
+    assert ROOT not in parents, "root is a top"
     assert indexes["parent"] == parents
-    assert set(indexes["detached"]) == set(cells) - set(parents) - {ROOT}
+    assert set(indexes["tops"]) == set(cells) - set(parents)
     names = {id: [cells[child]["name"] for child in below] for id, below in children.items()}
     for below in names.values():
         assert len(set(below)) == len(below), "siblings never share a name"
@@ -346,7 +346,7 @@ def check_store(stored):
     assert set(contents) <= set(cells), "a content is for a cell that is there"
     listed = {(spec, id) for spec, row in indexes["by_spec"].items() for id in row["ids"]}
     assert listed == {(content["spec"], id) for id, content in contents.items()}
-    reached, tops = set(), [ROOT, *indexes["detached"]]
+    reached, tops = set(), [*indexes["tops"]]
     while tops:
         reached.add(id := tops.pop())
         tops += children[id]

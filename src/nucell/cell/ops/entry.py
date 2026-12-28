@@ -62,9 +62,9 @@ def staying(children: nu.Ref, start: nu.StrArg, besides: nu.StrArg = "") -> nu.N
     )
 
 
-def not_root(cell: nu.Ref, change: str) -> nu.Nu:
-    """Refuse root."""
-    return nu.Reject(cell == ROOT, "root can't be ", change, exc_cls=Refused)
+def not_root(cell: nu.Ref) -> nu.Nu:
+    """Refuse root, which is a top for good."""
+    return nu.Reject(cell == ROOT, "root can't be moved", exc_cls=Refused)
 
 
 def has_parent(cell: nu.Ref) -> nu.Nu:
@@ -78,7 +78,7 @@ def has_parent(cell: nu.Ref) -> nu.Nu:
 def checked(cell: nu.Ref, parent: nu.Ref, line: nu.Ref) -> nu.Nu:
     """Refuse a ``cell`` that can't go under ``parent``. ``line`` is that one and all above it."""
     return (
-        not_root(cell, "attached")
+        not_root(cell)
         >> nu.Ensure(
             Store.cells[cell].name.exists(), "cell ", cell, " has no name", exc_cls=Refused
         )
@@ -89,17 +89,17 @@ def checked(cell: nu.Ref, parent: nu.Ref, line: nu.Ref) -> nu.Nu:
 
 
 def leave(cell: nu.Ref) -> nu.Nu:
-    """Take ``cell`` from where it is: out of its parent, or off the list of the detached."""
+    """Take ``cell`` from where it is: out of its parent, or off the list of the tops."""
     parents = Store.indexes.cells.parent
     children = Store.cell_children[parents[cell]].ids
     out = free_name(cell, parents[cell]) >> children.del_item(cell) >> parents.del_item(cell)
-    return nu.IfDo(parents.contains(cell), out, Store.indexes.cells.detached.del_item(cell))
+    return nu.IfDo(parents.contains(cell), out, Store.indexes.cells.tops.del_item(cell))
 
 
 def take_out(cell: nu.Ref) -> nu.Nu:
-    """Detach ``cell``. One with no parent is left as it is."""
+    """Make ``cell`` a top. One that is a top already is left as it is."""
     indexes = Store.indexes.cells
-    out = leave(cell) >> indexes.detached.set_item(cell, True)
+    out = leave(cell) >> indexes.tops.set_item(cell, True)
     return nu.IfDo(indexes.parent.contains(cell), out)
 
 
@@ -162,8 +162,8 @@ def _place(
         if out is UNSET:
             return checks >> moved
         stays = Args.cells.contains
-        detached = nu.ForEachDo(out, lambda id: nu.IfDo(stays(id).not_(), take_out(id)))
-        return checks >> detached >> moved
+        outs = nu.ForEachDo(out, lambda id: nu.IfDo(stays(id).not_(), take_out(id)))
+        return checks >> outs >> moved
 
     children = Store.cell_children[parent].ids
     return nu.let(
@@ -229,4 +229,4 @@ def replace_children(parent: nu.StrArg, *cells: CellsArg) -> Change:
 
 def detach(cell: CellsArg) -> Change:
     """Take a cell, or each of many, out from under its parent."""
-    return change_every(cell, every(lambda cell: not_root(cell, "detached") >> take_out(cell)))
+    return change_every(cell, every(lambda cell: not_root(cell) >> take_out(cell)))

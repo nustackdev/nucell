@@ -205,8 +205,8 @@ class Tree:
     def top(self, id: str) -> str:
         return [id, *self.ancestors(id)][-1]
 
-    def is_attached(self, id: str) -> bool:
-        return self.top(id) == ROOT
+    def is_top(self, id: str) -> bool:
+        return self.parent(id) is None
 
     def contains(self, id: str, other: str) -> bool:
         return other in (id, *self.below(id))
@@ -352,7 +352,7 @@ def seeded(seed: int) -> random.Random:
 
 
 def grow(cells: Cells, rng: random.Random, size: int) -> Tree:
-    """Make about ``size`` random cells, some moved, some detached, and return them as a ``Tree``."""
+    """Make about ``size`` random cells, some moved, some taken out, and return them as a ``Tree``."""
     tree = Tree({ROOT: (None, [], {})}, {ROOT: []})
 
     def free(parent: str, id: str | None = None) -> list[str]:

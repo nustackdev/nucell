@@ -21,7 +21,7 @@ def clear(cell: nu.StrArg) -> nu.Nu:
     with a change of the tree.
 
     Args:
-        cell: The cell. It may be detached.
+        cell: The cell. It may be anywhere, also not under root.
 
     Raises:
         Missing: No such cell.
