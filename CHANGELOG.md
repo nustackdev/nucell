@@ -9,6 +9,7 @@ Below is the changelog for **nucell** and **nucell-std** - the full commit strea
 
 ## Unreleased
 
+- The examples and the readme ask cells in plain nu, with no selector texts
 - Find cells from one by their class or an attribute, with ready functions
 - Go as many levels down from a cell or a run as you say
 - Rewrite your rules: a function on the cell says which ones they are for

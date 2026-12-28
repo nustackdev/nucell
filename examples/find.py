@@ -1,4 +1,4 @@
-"""Find cells by path and by selector, ask what one matches, and react to a change.
+"""Find cells by path, by class and by attribute, ask what one has, and react to a change.
 
 Run it::
 
@@ -12,6 +12,12 @@ import asyncio
 import nu
 import nustd.kv as kv
 from nucell.cell import Cell, Cells, add
+from nucell.combiners import (
+    ancestors_by_class,
+    children_by_class,
+    descendants_by_attribute,
+    descendants_by_class,
+)
 from nucell.store import Store, init_store
 
 
@@ -34,18 +40,23 @@ def paths(cells: Cells) -> nu.Nu:
     return nu.Str(", ").join(cells.map(lambda cell: cell.path()).to_list())
 
 
+def is_web(cell: Cell) -> nu.Bool:
+    return cell.cls.contains("web")
+
+
 def finding() -> nu.Nu:
-    """Paths, steps, selectors and matches. Nothing here changes the tree."""
+    """Paths, steps and combiners. Nothing here changes the tree."""
     return (
         nu.print("/team/helper has", helper.cls, helper.attributes)
         >> nu.print("../ideas from there is", (helper / "../ideas").path())
         >> nu.print("/team/nope is", (team / "nope").name.fallback("not there"))
         >> nu.print("children of root:", paths(root.children()))
-        >> nu.print(".web:", paths(root.select(".web")))
-        >> nu.print(":scope > .web:", paths(root.select(":scope > .web")))
-        >> nu.print(".board > [icon=bot]:", paths(root.select(".board > [icon=bot]")))
-        >> nu.print("helper matches .board > .web:", helper.matches(".board > .web"))
-        >> nu.print("status matches .board > .web:", (root / "status").matches(".board > .web"))
+        >> nu.print("web, in root:", paths(descendants_by_class(root, ["web"])))
+        >> nu.print("web, directly in root:", paths(children_by_class(root, ["web"])))
+        >> nu.print("bots, in team:", paths(descendants_by_attribute(team, "icon", "bot")))
+        >> nu.print("the board helper is on:", ancestors_by_class(helper, ["board"]).first().path())
+        >> nu.print("not web, in root:", paths(root.descendants().exclude(is_web)))
+        >> nu.print("helper is web:", is_web(helper))
     )
 
 

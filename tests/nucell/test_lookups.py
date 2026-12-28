@@ -93,11 +93,12 @@ async def test_what_is_found_is_like_any_cells(system, ids):
     assert await system.run(Cells.by_class("seen").count()) == 2
 
 
-async def test_select_on_tops_goes_into_each_tree(system, ids):
+async def test_a_walk_from_tops_goes_into_each_tree(system, ids):
     loose = await system.made(make, "loose", cls=["web"])
     inside = await system.made(add, loose, "a", cls=["web"])
     placed = await system.made(add, ids["ideas"], "b", cls=["web"])
-    assert set(await system.run(Cells.tops().select(".web").to_list())) == {inside, placed}
+    below = Cells.tops().descendants().filter(lambda c: c.cls.contains("web"))
+    assert set(await system.run(below.to_list())) == {inside, placed}
 
 
 async def test_the_word_can_be_a_term_also_for_each_of_many(system, ids):

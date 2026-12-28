@@ -302,9 +302,10 @@ async def test_reconcile_ends_on_the_state_as_it_is(cells, ids, runs):
 
 
 @BOTH
-async def test_wait_until_wakes_when_the_cell_matches(cells, ids):
+async def test_wait_until_wakes_when_the_cell_is_as_asked(cells, ids):
     ideas = Cell.from_path("/team/ideas")
-    waiting = asyncio.create_task(cells.run(nu.WaitUntil(ideas.on_change(), ideas.matches(".go"))))
+    waited = nu.WaitUntil(ideas.on_change(), ideas.cls.contains("go"))
+    waiting = asyncio.create_task(cells.run(waited))
     await cells.run(ideas.set_attribute("n", 2))
     await asyncio.sleep(0.02)
     assert not waiting.done()
