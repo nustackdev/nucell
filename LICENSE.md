@@ -1,6 +1,6 @@
 Copyright (C) 2026 Gor Arakelyan
 
-nucell is licensed under the GNU Affero General Public License v3.0.
+nucell and all packages in this repository are licensed under the GNU Affero General Public License v3.0 or later.
 
 ---
 
