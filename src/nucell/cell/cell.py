@@ -1,4 +1,4 @@
-"""``Cell``: a term that says how to reach one cell.
+"""``Cell``: a term that says how to reach one cell. ``Cells``: how to reach many.
 
 It yields the id of the cell, looked up again on every use, or NULL when there
 is none. So a ``Cell`` goes wherever an id goes::
@@ -7,69 +7,89 @@ is none. So a ``Cell`` goes wherever an id goes::
     ideas.name.fallback("nothing there")
     attach(ideas, Cell.from_id("h1").parent())
 
-Every read has its own ``atomic``, so it sees one state of the store, and is
-part of a bigger ``atomic`` around it.
+Every read and every walk has its own ``atomic``, so it sees one state of the
+store, and is part of a bigger ``atomic`` around it. A function given to
+``map`` or ``filter`` reads on its own, for each cell.
 """
 
 from __future__ import annotations
 
+from collections.abc import Callable
+from contextvars import ContextVar
+from functools import cache
 from operator import itemgetter
-from typing import Any
+from typing import Any, TypeAlias, Union
 
 import nu
+import nustd.itertools as it
 import nustd.kv as kv
 from nu.lang import Form, Null, Surface, is_null
+from nu.lang.binding import is_builder
 from nucell.lang.path import UP, parse_path
+from nucell.lang.selector import parse_selector
 from nucell.store import ROOT, Store
 
+from . import walk
 from .find import Find, closest, matches
-from .walk import follow, known, look_up, path_to, upwards
+from .walk import follow, known, look_up, path_to
 
 
-__all__ = ["Cell"]
+__all__ = ["Cell", "CellArg", "Cells", "CellsArg", "Test"]
 
 
-def _from_root(path: str | Null) -> str | Null:
+#: One cell. Text is an id, never a path.
+CellArg: TypeAlias = Union["Cell", nu.StrArg]
+
+#: Any number of cells. A list keeps its own order.
+CellsArg: TypeAlias = Union[CellArg, "Cells", nu.ListArg[str]]
+
+#: What a cell has to fit: a selector, a function that gets the cell, or some cells to be one of.
+Test: TypeAlias = Union[nu.StrArg, Callable[["Cell"], nu.BoolArg], "Cell", "Cells"]
+
+
+@nu.host
+def _FromRoot(path: str | Null) -> str | Null:  # noqa: N802
     """``path``, refused when it does not start at the root."""
     if not is_null(path) and not parse_path(path).absolute:
-        msg = f"path {path!r} has no start: use .at({path!r}) on the cell it starts from"
+        msg = f"path {path!r} has no start: write cell / {path!r}, with the cell it starts from"
         raise ValueError(msg)
     return path
-
-
-_FromRoot = nu.host(_from_root, name="FromRoot")
 
 
 class Cell(Surface, Form[str]):
     """One cell, or none. Yields its id, or NULL.
 
     Make one with :meth:`from_path` or :meth:`from_id`, or from another with
-    :meth:`at` and :meth:`parent`.
+    ``/`` and the steps::
+
+        team / "ideas"
+        me / "../alice"
+        me.parent().first_child()
 
     What a cell has is a property: ``id``, ``name``, ``cls``, ``attributes``,
     and of its content ``spec``, ``version``, ``args``.
     What has to be looked for is a method: ``path()``, ``parent()``,
     ``children()``, ``select(...)``.
 
-    **When there is no cell**, ``exists()`` is false, ``parent`` leads to
-    none and so does ``at``, unless its path starts with ``/``. Properties and
-    ``path()`` read NULL, streams are empty and nothing matches.
+    **When there is no cell**, ``exists()`` is false, a step leads to none and
+    so does ``/``, unless its path starts with ``/``. Properties and
+    ``path()`` read NULL, walks are empty and nothing matches.
     ``.fallback(...)`` is safe on a NULL, other methods of the value are not:
     ``cell.cls.contains("web")`` raises, so write ``cell.matches(".web")``, or
     check ``exists()`` first. A path, selector or id that reads NULL itself is
     like a cell that is not there. A change or a watch raises
     :class:`~nucell.errors.Missing`, saying where it looked.
 
-    **Streams** yield ids:
-    ``cell.children().map(lambda id: Cell.from_id(id).name)``. A stream reads as it is
-    pulled and keeps one snapshot open until it is drained, so all of it is
+    **Walks** to many give :class:`Cells`, a stream. It reads as it is
+    pulled and keeps one snapshot open until it is drained, so all of a walk is
     one state of the store:
 
     - on its own, a loop over it may change the tree. It goes on yielding what
       was there when it started.
     - inside an ``atomic`` it reads what that ``atomic`` writes. Take
-      ``.to_list()`` first and change after.
-    - don't wait in a loop over it: the snapshot stays open meanwhile.
+      ``.to_list()`` first and change after, or use ``each``, which does.
+    - don't wait in a loop over it: the snapshot stays open meanwhile. In
+      ``each`` you may.
 
     **Watches** are ``on_change``, ``on_content_change``, ``on_entry_change``
     and ``on_children_change``. Each opens a subscription for a reactive flow such
@@ -94,20 +114,24 @@ class Cell(Surface, Form[str]):
         Raises:
             ValueError: Not a path, or a relative one.
         """
-        return cls(ROOT).at(_FromRoot(path))
+        return cls(ROOT) / _FromRoot(path)
 
     @classmethod
     def from_id(cls, id: nu.StrArg) -> Cell:
         """The cell with this id, attached or not. None when the store has no such id."""
         return cls(kv.atomic(look_up(id)))
 
-    def at(self, path: nu.StrArg) -> Cell:
+    def __truediv__(self, path: nu.StrArg) -> Cell:
         """The cell ``path`` leads to from this one. One that starts with ``/`` starts at the root.
 
         Raises:
             ValueError: Not a path.
         """
         return Cell(kv.atomic(follow(path, self)))
+
+    def at(self, path: nu.StrArg) -> Cell:
+        """The same as ``cell / path``, which is the way to write it."""
+        return self / path
 
     @property
     def _key(self) -> nu.Nu:
@@ -159,37 +183,80 @@ class Cell(Surface, Form[str]):
         """The path that leads to it from the root. NULL when none does: the cell is detached."""
         return nu.Str(kv.atomic(path_to(self)))
 
-    # --- walking ---
+    # --- steps to one ---
 
     def parent(self) -> Cell:
-        """The cell it is in. None for root and a cell with no entry."""
-        return self.at(UP)
+        """The cell it is in. None for root and a detached cell."""
+        return self / UP
 
-    def children(self) -> nu.Iterator:
-        """The ids directly inside it, in order."""
-        return self.select(":scope > *")
+    def first_child(self) -> Cell:
+        """The first cell directly inside it."""
+        return Cell(kv.atomic(walk.first_child(self)))
 
-    def siblings(self) -> nu.Iterator:
-        """The ids of the other children of its parent, in order."""
+    def last_child(self) -> Cell:
+        """The last cell directly inside it."""
+        return Cell(kv.atomic(walk.last_child(self)))
 
-        def body(me: nu.Ref) -> nu.Nu:
-            return Cell(me).parent().children().filter(lambda id: id != me)
+    def next(self) -> Cell:
+        """The sibling right after it."""
+        return Cell(kv.atomic(walk.next(self)))
 
-        return nu.Iterator(kv.atomic(nu.let(body, me=self._key)))
+    def previous(self) -> Cell:
+        """The sibling right before it."""
+        return Cell(kv.atomic(walk.previous(self)))
 
-    def ancestors(self) -> nu.Iterator:
-        """The ids above it: its parent first, the top last."""
-        return nu.Iterator(kv.atomic(upwards(self)[1:].iter()))
+    def top(self) -> Cell:
+        """The top of its tree: root, or the detached cell it is in. Itself, if it is the top."""
+        return Cell(kv.atomic(walk.top(self)))
 
-    def descendants(self) -> nu.Iterator:
-        """The ids of all cells below it, in tree order."""
-        return self.select("*")
+    # --- steps to many ---
+
+    def children(self) -> Cells:
+        """The cells directly inside it, in order."""
+        return Cells(kv.atomic(walk.children(self)))
+
+    def descendants(self) -> Cells:
+        """All cells inside it, in tree order: each before what is inside it."""
+        return Cells(kv.atomic(walk.Below(self)))
+
+    def ancestors(self) -> Cells:
+        """All cells above it: its parent first, the top last."""
+        return Cells(kv.atomic(walk.ancestors(self)))
+
+    def siblings(self) -> Cells:
+        """The other children of its parent, in order."""
+        return Cells(kv.atomic(walk.siblings(self)))
+
+    def next_all(self) -> Cells:
+        """All siblings after it, in order. For the first alone, :meth:`next` reads less."""
+        return Cells(kv.atomic(walk.next_all(self)))
+
+    def previous_all(self) -> Cells:
+        """All siblings before it, the nearest first. For that one alone, :meth:`previous` reads less."""
+        return Cells(kv.atomic(walk.previous_all(self)))
+
+    # --- two cells ---
+
+    def contains(self, other: CellArg) -> nu.Bool:
+        """Whether ``other`` is inside it, or is it."""
+        return nu.Bool(kv.atomic(walk.contains(self, other)))
+
+    def is_before(self, other: CellArg) -> nu.Bool:
+        """Whether it comes before ``other`` in tree order. A cell comes before what is inside it.
+
+        False when they are the same cell, or in two trees.
+        """
+        return nu.Bool(kv.atomic(walk.is_before(self, other)))
+
+    def is_attached(self) -> nu.Bool:
+        """Whether it is in the tree of root. Root is."""
+        return nu.Bool(kv.atomic(walk.contains(ROOT, self)))
 
     # --- selecting ---
     # A selector sees the whole tree this cell is in, what is above it too. This cell is
     # its ``:scope``. A NULL selector finds nothing. One that is wrong raises a ValueError.
 
-    def select(self, selector: nu.StrArg) -> nu.Iterator:
+    def select(self, selector: nu.StrArg) -> Cells:
         """The cells inside this one that match ``selector``, in tree order.
 
         What the others have counts wherever they are: ``.board .web`` finds a
@@ -201,7 +268,7 @@ class Cell(Surface, Form[str]):
         Raises:
             ValueError: Not a selector.
         """
-        return nu.Iterator(kv.atomic(Find(self, selector)))
+        return Cells(kv.atomic(Find(self, selector)))
 
     def select_one(self, selector: nu.StrArg) -> Cell:
         """The first cell :meth:`select` finds.
@@ -252,3 +319,219 @@ class Cell(Surface, Form[str]):
         """
         children = Store.entries[known(self)].children
         return kv.atomic(children.on_children_change(emit=itemgetter(-1)))
+
+
+# --- many ---
+
+
+#: How many functions the one that is being built is inside of.
+_depth: ContextVar[int] = ContextVar("depth", default=0)
+
+
+@cache
+def _held(depth: int) -> type[nu.Shape]:
+    """The Shape that holds the cell for a function inside ``depth`` others."""
+
+    class Item(nu.Shape):
+        id = nu.StrRef.slot()
+
+    return Item
+
+
+def _on_cell(function: Callable[[Cell], nu.Nu]) -> Callable[[nu.Ref], nu.Nu]:
+    """``function``, that takes a ``Cell``, as one that takes an id.
+
+    A function inside another has its own cell and still reads the one of the
+    outer, also when both are the same function. The inner one is built while
+    the outer is, so how deep it is tells the two apart. A new Shape for each
+    would too, but nu keeps every Shape it has seen.
+    """
+    depth = _depth.get()
+    item = _held(depth)
+    before = _depth.set(depth + 1)
+    try:
+        body = function(Cell(item.id))
+    finally:
+        _depth.reset(before)
+    return lambda id: nu.let(item, body, id=id)
+
+
+@nu.host
+def _Checked(selector: str | Null) -> str | Null:  # noqa: N802
+    """``selector``, refused when it is none. A stream may turn out to have no cell to try it on."""
+    if not is_null(selector):
+        parse_selector(selector)
+    return selector
+
+
+class Cells(nu.Iterator):
+    """Any number of cells, each once, in the order they are found.
+
+    A stream of ids, so it goes wherever a stream goes. The walks of a
+    :class:`Cell` give one, and :meth:`of` makes one from single cells.
+
+    Down from a cell the order is tree order. Up and backwards, the nearest is first.
+    Nothing is sorted, as that would read everything before the first.
+
+    **Functions** given to ``map``, ``filter``, ``exclude`` and ``each`` get a
+    :class:`Cell`. They are called once, to build the term, so there is no
+    Python ``if`` on what a cell has. Each cell is read when its turn comes.
+    For one state of everything, put ``kv.atomic`` around it all, the end too::
+
+        kv.atomic(team.children().map(lambda c: c.path()).to_list())
+
+    A ``map`` in a ``map`` gives a stream of streams, so end the inner one::
+
+        team.children().map(lambda a: a.children().map(lambda b: a.name + b.name).to_list())
+
+    **What a Cell can do**, many can. A step or a walk goes from every one of
+    them, and gives what all found, each once.
+
+    The rest of ``nu.Iterator`` is here too, like ``to_list()``, ``count()`` and
+    ``reversed()``. It gives and takes plain ids.
+    """
+
+    @classmethod
+    def of(cls, *cells: CellsArg) -> Cells:
+        """These cells, each once. The ones that are not there are left out."""
+        return cls(kv.atomic(walk.gather(*cells)))
+
+    # --- keeping some ---
+
+    def filter(self, test: Test) -> Cells:
+        """The ones that fit ``test``: a selector, a function, or some cells to be one of.
+
+        Raises:
+            ValueError: Not a selector.
+        """
+        return self._tested(test, nu.Filter)
+
+    def exclude(self, test: Test) -> Cells:
+        """The ones that don't fit ``test``. All that ``filter`` leaves out.
+
+        Raises:
+            ValueError: Not a selector.
+        """
+        return self._tested(test, lambda ids, fits: it.filterfalse(fits, ids))
+
+    def _tested(self, test: Test, keep: Callable[[nu.Nu, Callable], nu.Nu]) -> Cells:
+        """What ``keep`` leaves of it, given it and a function from an id to whether that fits."""
+        if is_builder(test):
+            return Cells(keep(self, _on_cell(test)))
+        if isinstance(test, (Cell, nu.Iterator)):
+
+            def one_of(these: nu.Ref) -> nu.Nu:
+                return keep(self, lambda id: these.contains(id))
+
+            return Cells(kv.atomic(nu.let(one_of, these=Cells.of(test).to_set())))
+
+        # In a list, as a selector may read NULL.
+        def matching(text: nu.Ref) -> nu.Nu:
+            return keep(self, _on_cell(lambda cell: cell.matches(text[0])))
+
+        return Cells(kv.atomic(nu.let(matching, text=nu.List.of(_Checked(test)))))
+
+    def union(self, *cells: CellsArg) -> Cells:
+        """These and then ``cells``, each once."""
+        return Cells.of(self, *cells)
+
+    # --- one of them, or a value ---
+
+    def first(self) -> Cell:
+        """The first one. None when there are none. Reads no further."""
+        return Cell(nu.First(self, nu.NullForm()))
+
+    def last(self) -> Cell:
+        """The last one. None when there are none."""
+        return Cell(nu.Last(self, nu.NullForm()))
+
+    def nth(self, n: nu.IntArg) -> Cell:
+        """The one at ``n``, from 0. None when there is none at ``n``. Reads no further."""
+
+        def body(at: nu.Ref) -> nu.Nu:
+            numbered = nu.Iterator(nu.Enumerate(self)).filter(lambda pair: pair[0] == at)
+            return numbered.map(lambda pair: pair[1]).first(nu.NullForm())
+
+        return Cell(nu.let(body, at=nu.Fallback(n, -1)))
+
+    def exists(self) -> nu.Bool:
+        """Whether there is any."""
+        return self.first().exists()
+
+    def map(self, transform: Callable[[Cell], nu.Nu]) -> nu.Iterator:
+        """What ``transform`` reads of each, a stream."""
+        return nu.Iterator(nu.Map(self, _on_cell(transform)))
+
+    def each(self, body: Callable[[Cell], nu.Nu]) -> nu.Nu:
+        """Do ``body`` for each, one after the other. Yields nothing.
+
+        All are found before the first is done, so ``body`` may change the tree, and may wait.
+        """
+        return nu.ForEachDo(self.to_list(), _on_cell(body))
+
+    # --- what a Cell can do, for every one of them ---
+
+    def _step(self, step: Callable[[Cell], Cell]) -> Cells:
+        """The cell that ``step`` leads to from each, where there is one."""
+        found = self.map(step).filter(lambda id: id.is_null().not_())
+        return Cells(kv.atomic(found.unique()))
+
+    def _walk(self, find: Callable[[Cell], Cells]) -> Cells:
+        """All cells that ``find`` finds from each."""
+        return Cells(kv.atomic(self.map(find).flatten().unique()))
+
+    def parent(self) -> Cells:
+        """The parent of each."""
+        return self._step(lambda cell: cell.parent())
+
+    def first_child(self) -> Cells:
+        """The first child of each."""
+        return self._step(lambda cell: cell.first_child())
+
+    def last_child(self) -> Cells:
+        """The last child of each."""
+        return self._step(lambda cell: cell.last_child())
+
+    def next(self) -> Cells:
+        """The sibling right after each."""
+        return self._step(lambda cell: cell.next())
+
+    def previous(self) -> Cells:
+        """The sibling right before each."""
+        return self._step(lambda cell: cell.previous())
+
+    def top(self) -> Cells:
+        """The top of the tree of each."""
+        return self._step(lambda cell: cell.top())
+
+    def children(self) -> Cells:
+        """The children of all."""
+        return self._walk(lambda cell: cell.children())
+
+    def descendants(self) -> Cells:
+        """All cells inside any of them."""
+        return self._walk(lambda cell: cell.descendants())
+
+    def ancestors(self) -> Cells:
+        """All cells above any of them."""
+        return self._walk(lambda cell: cell.ancestors())
+
+    def siblings(self) -> Cells:
+        """The siblings of all. One of them is among these when it is a sibling of another."""
+        return self._walk(lambda cell: cell.siblings())
+
+    def next_all(self) -> Cells:
+        """All siblings after any of them."""
+        return self._walk(lambda cell: cell.next_all())
+
+    def previous_all(self) -> Cells:
+        """All siblings before any of them."""
+        return self._walk(lambda cell: cell.previous_all())
+
+    def select(self, selector: nu.StrArg) -> Cells:
+        """All that ``selector`` finds inside any of them.
+
+        Raises:
+            ValueError: Not a selector.
+        """
+        return self._walk(lambda cell: cell.select(selector))

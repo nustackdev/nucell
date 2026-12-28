@@ -9,6 +9,7 @@ Below is the changelog for **nucell** and **nucell-std** - the full commit strea
 
 ## Unreleased
 
+- Go from a cell to any around it, from many as from one
 - Find cells by what is beside, inside or above them, anywhere in the tree
 - Keep the changes of the tree apart from the Cell, which offers them
 - nucell-std: say cell in what cells keep too; what was kept is not read

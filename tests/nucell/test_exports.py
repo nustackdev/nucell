@@ -31,6 +31,10 @@ LAYERS = {
 AREAS = {
     "cell": {
         "Cell",
+        "CellArg",
+        "Cells",
+        "CellsArg",
+        "Test",
         "add",
         "attach",
         "del_attribute",

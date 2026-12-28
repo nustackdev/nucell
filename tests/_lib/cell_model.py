@@ -164,12 +164,62 @@ class Tree:
         above = self.parent(id)
         return [] if above is None else [above, *self.ancestors(above)]
 
+    def descendants(self, id: str) -> list[str]:
+        return self.below(id)
+
     def below(self, id: str) -> list[str]:
         return [found for kid in self.kids[id] for found in (kid, *self.below(kid))]
 
     def siblings(self, id: str) -> list[str]:
         above = self.parent(id)
         return [] if above is None else [kid for kid in self.kids[above] if kid != id]
+
+    def children(self, id: str) -> list[str]:
+        return self.kids[id]
+
+    def first_child(self, id: str) -> str | None:
+        return _first(self.kids[id])
+
+    def last_child(self, id: str) -> str | None:
+        return _first(self.kids[id][::-1])
+
+    def _row(self, id: str) -> list[str]:
+        """The children of its parent, it too. It alone when it has no parent."""
+        above = self.parent(id)
+        return [id] if above is None else self.kids[above]
+
+    def next_all(self, id: str) -> list[str]:
+        row = self._row(id)
+        return row[row.index(id) + 1 :]
+
+    def previous_all(self, id: str) -> list[str]:
+        row = self._row(id)
+        return row[: row.index(id)][::-1]
+
+    def next(self, id: str) -> str | None:
+        return _first(self.next_all(id))
+
+    def previous(self, id: str) -> str | None:
+        return _first(self.previous_all(id))
+
+    def top(self, id: str) -> str:
+        return [id, *self.ancestors(id)][-1]
+
+    def is_attached(self, id: str) -> bool:
+        return self.top(id) == ROOT
+
+    def contains(self, id: str, other: str) -> bool:
+        return other in (id, *self.below(id))
+
+    def is_before(self, id: str, other: str) -> bool:
+        whole = [self.top(id), *self.below(self.top(id))]
+        return other in whole and whole.index(id) < whole.index(other)
+
+    def of_many(self, step: str, ids: list[str]) -> list[str]:
+        """What ``step``, the name of a walk above, finds from each of ``ids``, each once."""
+        found = [getattr(self, step)(id) for id in ids]
+        many = [one if isinstance(one, list) else [one] for one in found]
+        return list(dict.fromkeys(id for some in many for id in some if id is not None))
 
     def path(self, id: str) -> str | None:
         *line, top = [id, *self.ancestors(id)]
@@ -272,6 +322,10 @@ class Meaning:
             "*=": lambda text: [text[n : n + size] for n in range(len(text))],
         }
         return size > 0 and any(value in cuts[test.sign](text) for text in texts)
+
+
+def _first(ids: list[str]) -> str | None:
+    return ids[0] if ids else None
 
 
 def _text(value: object) -> str:

@@ -1,6 +1,11 @@
-"""From an id or a path to a cell, and from a cell up to the top.
+"""From an id or a path to a cell, and from a cell to the ones around it.
 
-Each walk is one atom: plain Python over the stored views.
+All take ids, and a NULL or an id that is no cell has nothing around it. A step
+to one cell yields its id or NULL. A walk to many is a stream of ids that reads
+as it is pulled. None opens a snapshot of its own: put ``kv.atomic`` around it.
+
+A walk is a term over the refs of the store. Only what follows a path, and
+:class:`Below`, are Python over the stored views.
 """
 
 from __future__ import annotations
@@ -8,17 +13,46 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import nu
-from nu.lang import Null, is_null
+import nustd.itertools as it
+from nu.lang import Cardinality, Null, StreamQuery, cardinality_of, is_null
 from nucell.errors import Missing
 from nucell.lang.path import UP, parse_path
 from nucell.store import ROOT, Store
 
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator, Mapping
+    from collections.abc import Callable, Iterable, Iterator, Mapping
+
+    from nu.lang.runtime import Runtime
 
 
-__all__ = ["climb", "follow", "known", "look_up", "path_to", "upwards"]
+__all__ = [
+    "Below",
+    "ancestors",
+    "children",
+    "climb",
+    "contains",
+    "each_of",
+    "first_child",
+    "follow",
+    "gather",
+    "is_before",
+    "known",
+    "last_child",
+    "look_up",
+    "next",
+    "next_all",
+    "path_to",
+    "previous",
+    "previous_all",
+    "siblings",
+    "top",
+    "up",
+    "upwards",
+]
+
+
+# --- to one cell, by its id or by a path ---
 
 
 def climb(cell: str | Null, parents: Mapping) -> Iterator[str]:
@@ -64,11 +98,6 @@ def _Follow(  # noqa: N802
 
 
 @nu.host
-def _Upwards(cell: str | Null, parents: Mapping) -> list[str]:  # noqa: N802
-    return list(climb(cell, parents))
-
-
-@nu.host
 def _PathTo(cell: str | Null, cells: Mapping, parents: Mapping) -> str | Null:  # noqa: N802
     if is_null(cell):
         return cell
@@ -97,11 +126,198 @@ def follow(path: nu.StrArg, start: nu.StrArg) -> nu.Nu:
     return _Follow(path, start, Store.indexes.parents, Store.indexes.by_name)
 
 
-def upwards(cell: nu.StrArg) -> nu.List:
-    """The ids of ``cell``, its parent, and so on up to the top. Empty when it is NULL."""
-    return nu.List(_Upwards(cell, Store.indexes.parents))
-
-
 def path_to(cell: nu.StrArg) -> nu.Nu:
     """The path that leads to ``cell`` from the root, NULL when it is detached."""
     return _PathTo(cell, Store.cells, Store.indexes.parents)
+
+
+# --- up ---
+
+
+def up(cell: nu.StrArg) -> nu.Iterator:
+    """``cell``, its parent, and so on. The top is the last."""
+    parents = Store.indexes.parents
+    line = it.accumulate(it.repeat(cell), lambda at, _: parents[at])
+    return it.takewhile(lambda at: at.is_null().not_(), line)
+
+
+def upwards(cell: nu.StrArg) -> nu.List:
+    """What :func:`up` finds, as a list."""
+    return up(cell).to_list()
+
+
+def ancestors(cell: nu.StrArg) -> nu.Iterator:
+    """The ones above ``cell``: its parent first, the top last."""
+    return it.islice(up(cell), 1, None)
+
+
+def top(cell: nu.StrArg) -> nu.Nu:
+    """The last one on the way up from ``cell``, itself when it has no parent."""
+    return up(cell).last(nu.NullForm())
+
+
+# --- beside and directly inside ---
+
+
+def _row(rows: nu.DictRef, cell: nu.StrArg, read: Callable[[nu.Ref], nu.Nu]) -> nu.Iterator:
+    """The ids that ``read`` finds for ``cell``. None when it is no key of ``rows``."""
+
+    def body(me: nu.Ref) -> nu.Nu:
+        return nu.Iter(nu.If(rows.contains(me), read(me), []))
+
+    return nu.Iterator(nu.let(body, me=nu.Fallback(cell, "")))
+
+
+def _inside(cell: nu.StrArg, read: Callable[[nu.DictRef], nu.Nu]) -> nu.Iterator:
+    """The ids that ``read`` finds among the children of ``cell``."""
+    return _row(Store.entries, cell, lambda me: read(Store.entries[me].children))
+
+
+def _beside(cell: nu.StrArg, read: Callable[[nu.DictRef, nu.Ref], nu.Nu]) -> nu.Iterator:
+    """The ids that ``read`` finds among the children of its parent, ``cell`` being one of them."""
+    parents = Store.indexes.parents
+    return _row(parents, cell, lambda me: read(Store.entries[parents[me]].children, me))
+
+
+def children(cell: nu.StrArg) -> nu.Iterator:
+    """The ones directly inside ``cell``, in order."""
+    return _inside(cell, lambda row: row.keys())
+
+
+def first_child(cell: nu.StrArg) -> nu.Nu:
+    """The first one directly inside ``cell``."""
+    return _inside(cell, lambda row: row.keys(limit=1)).first(nu.NullForm())
+
+
+def last_child(cell: nu.StrArg) -> nu.Nu:
+    """The last one directly inside ``cell``."""
+    return _inside(cell, lambda row: row.reversed_keys(limit=1)).first(nu.NullForm())
+
+
+def siblings(cell: nu.StrArg) -> nu.Iterator:
+    """The other children of its parent, in order."""
+
+    def body(me: nu.Ref) -> nu.Nu:
+        return _beside(me, lambda row, _: row.keys()).filter(lambda id: id != me)
+
+    return nu.Iterator(nu.let(body, me=nu.Fallback(cell, "")))
+
+
+def next_all(cell: nu.StrArg) -> nu.Iterator:
+    """The siblings after ``cell``, in order. Their ids are read in one go."""
+    return _beside(cell, lambda row, me: row.keys(after=me))
+
+
+def next(cell: nu.StrArg) -> nu.Nu:
+    """The sibling right after ``cell``."""
+    return _beside(cell, lambda row, me: row.keys(after=me, limit=1)).first(nu.NullForm())
+
+
+def previous_all(cell: nu.StrArg) -> nu.Iterator:
+    """The siblings before ``cell``, the nearest first. Their ids are read in one go."""
+    return _beside(cell, lambda row, me: row.reversed_keys(before=me))
+
+
+def previous(cell: nu.StrArg) -> nu.Nu:
+    """The sibling right before ``cell``."""
+    return _beside(cell, lambda row, me: row.reversed_keys(before=me, limit=1)).first(nu.NullForm())
+
+
+# --- down ---
+
+
+class Below(StreamQuery):
+    """All cells inside one, in tree order: each before what is inside it.
+
+    Args:
+        cell: The id to start from. Nothing is found when it is NULL or no cell.
+
+    Yields:
+        Ids, one at a time: nothing is read ahead of the pull.
+    """
+
+    def __init__(self, cell: nu.StrArg) -> None:
+        super().__init__(cell, Store.entries)
+
+    @staticmethod
+    def _open(cell: str | Null, entries: Mapping) -> Iterator[str]:
+        if is_null(cell) or cell not in entries:
+            return
+        # One level each: the children still to visit.
+        levels = [iter(entries[cell]["children"])]
+        while levels:
+            for child in levels[-1]:
+                yield child
+                levels.append(iter(entries[child]["children"]))
+                break
+            else:
+                levels.pop()
+
+    def _compile(self, nid: int, children: tuple[Callable, ...]) -> Callable:
+        def thunk(rt: Runtime) -> Iterator[str]:
+            return self._open(*[child(rt) for child in children])
+
+        return thunk
+
+    def _acompile(self, nid: int, children: tuple[Callable, ...]) -> Callable:
+        async def athunk(rt: Runtime) -> Iterator[str]:
+            return self._open(*[await child(rt) for child in children])
+
+        return athunk
+
+
+# --- two cells ---
+
+
+def contains(cell: nu.StrArg, other: nu.StrArg) -> nu.Bool:
+    """Whether ``other`` is ``cell`` or inside it. Not when one of them is not there."""
+
+    def body(me: nu.Ref) -> nu.Nu:
+        # Nothing is stored under "", which is what a cell that is not there reads as here.
+        return nu.And(me != "", up(other).map(lambda at: at == me).any())
+
+    return nu.Bool(nu.let(body, me=nu.Fallback(cell, "")))
+
+
+def is_before(cell: nu.StrArg, other: nu.StrArg) -> nu.Bool:
+    """Whether ``cell`` comes before ``other`` in tree order. Not when no tree has both.
+
+    The lines from the top down to each are the same up to where they part. There
+    the order of two siblings decides. When they never part, the shorter one is first.
+    """
+
+    def body(mine: nu.Ref, others: nu.Ref) -> nu.Nu:
+        parted = nu.Iterator(nu.Zip(mine, others)).filter(lambda two: two[0] != two[1])
+        shorter = nu.And(mine.len() > 0, mine.len() < others.len())
+        return parted.map(
+            lambda two: next_all(two[0]).map(lambda after: after == two[1]).any()
+        ).first(shorter)
+
+    def line(of: nu.StrArg) -> nu.List:
+        return up(of).reversed().to_list()
+
+    return nu.Bool(nu.let(body, mine=line(cell), others=line(other)))
+
+
+# --- many ---
+
+
+@nu.host
+def _Several(cells: object) -> Iterable:  # noqa: N802
+    """``cells``, in a list when it is one, or NULL."""
+    one = is_null(cells) or isinstance(cells, str) or not hasattr(type(cells), "__iter__")
+    return [cells] if one else cells
+
+
+def each_of(*cells: nu.StrArg | nu.ListArg[str] | nu.Iterator) -> nu.Iterator:
+    """All that is in ``cells``, one after the other: each is an id, a list or a stream of them."""
+    streams = (
+        given if cardinality_of(given) is Cardinality.STREAM else _Several(given) for given in cells
+    )
+    return it.chain(*streams)
+
+
+def gather(*cells: nu.StrArg | nu.ListArg[str] | nu.Iterator) -> nu.Iterator:
+    """The ids in ``cells``, each once, without those that are no cell."""
+    there = each_of(*cells).filter(lambda id: Store.cells.contains(nu.Fallback(id, "")))
+    return there.unique()
