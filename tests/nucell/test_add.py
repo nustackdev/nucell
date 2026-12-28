@@ -6,16 +6,14 @@ import pytest
 
 import nu
 import nustd.kv as kv
-from nucell.cell import Cell, add, attach, edit, make
+from nucell.cell import Cell, add, make
 from nucell.errors import Exists, Missing, Refused
 from nucell.store import ROOT, Store
 
 
 async def names(system, cell):
     """The names of the children of ``cell``, in order."""
-    return await system.run(
-        Cell.from_id(cell).children().map(lambda id: Cell.from_id(id).name).to_list()
-    )
+    return await system.run(Cell.from_id(cell).children().map(lambda c: c.name).to_list())
 
 
 async def test_make_gives_a_detached_cell_with_nothing_on_it(system, ids):
@@ -44,10 +42,10 @@ async def test_make_takes_all_a_cell_can_have(system):
     await system.refused(make(name=Cell.from_path("/nope").name), Refused, "^name is missing")
 
 
-async def test_a_cell_is_made_detached_then_named_and_attached(system):
+async def test_a_cell_is_made_detached_then_named_and_placed(system):
     id = await system.made(make)
-    await system.refused(attach(id, ROOT), Refused, f"^cell {id} has no name$")
-    await system.run(edit(id, name="draft") >> attach(id, ROOT))
+    await system.refused(Cell.from_id(ROOT).append(id), Refused, f"^cell {id} has no name$")
+    await system.run(Cell.from_id(id).set_name("draft") >> Cell.from_id(ROOT).append(id))
     assert await system.tree() == {"draft": {}}
 
 
@@ -70,10 +68,10 @@ async def test_add_with_a_name_alone_gives_no_class_and_no_attributes(system):
     assert cell == {"name": "team", "cls": [], "attributes": {}}
 
 
-async def test_add_is_make_edit_and_attach_in_one(system, ids):
+async def test_add_is_make_and_a_place_in_one(system, ids):
     slots = {"name": "x", "cls": ["web"], "attributes": {"size": 1}}
-    by_hand = await system.made(make)
-    await system.run(edit(by_hand, **slots) >> attach(by_hand, ids["team"], first=True))
+    by_hand = await system.made(make, **slots)
+    await system.run(Cell.from_id(ids["team"]).prepend(by_hand))
     at_once = await system.made(add, ids["ideas"], first=True, **slots)
     cells = (await system.stored())["cells"]
     assert cells[by_hand] == cells[at_once]
@@ -116,13 +114,28 @@ async def test_add_refuses_a_taken_name(system, ids):
     await system.refused(add(ids["team"], "ideas"), Exists, reason)
 
 
-async def test_add_refuses_a_sibling_from_elsewhere(system, ids):
-    reason = f"^{ids['ideas']} is not another child of root$"
-    for side in ("before", "after"):
-        await system.refused(add(ROOT, "x", **{side: ids["ideas"]}), Refused, reason)
+@pytest.mark.parametrize("side", ["before", "after"])
+async def test_add_refuses_a_place_next_to_what_is_no_child_of_the_parent(system, ids, side):
+    for cell in (ids["ideas"], ROOT, await system.made(make)):
+        reason = f"^{cell} is not a child of root$"
+        await system.refused(add(ROOT, "x", **{side: cell}), Refused, reason)
 
 
-async def test_add_refuses_what_edit_refuses(system):
+@pytest.mark.parametrize(
+    "place",
+    [
+        {"first": True, "before": "c"},
+        {"first": False, "after": "c"},
+        {"before": "c", "after": "c"},
+        {"first": True, "before": "c", "after": "c"},
+    ],
+)
+def test_more_than_one_place_is_an_error_at_build(place):
+    with pytest.raises(TypeError, match=f"^a cell has one place, not both {' and '.join(place)}$"):
+        add("a", "b", **place)
+
+
+async def test_add_refuses_what_is_no_slug(system):
     await system.refused(add(ROOT, "a b"), Refused, "^the name 'a b' is not a slug$")
     await system.refused(add(ROOT, None), Refused, "^the name None is not a slug$")
     await system.refused(add(ROOT, "x", cls="web"), Refused, "is not a list of slugs$")
@@ -136,14 +149,16 @@ async def test_add_refuses_what_edit_refuses(system):
 
 async def test_into_holds_the_new_id_for_what_comes_next(system):
     def team(new: nu.Ref):
-        return add(ROOT, "team", into=new) >> add(new, "ideas") >> edit(new, cls=["web"])
+        cell = Cell.from_id(new)
+        return add(ROOT, "team", into=new) >> add(cell, "ideas") >> cell.add_class("web")
 
-    for term in (nu.let(team, new=""), kv.atomic(nu.let(team, new="") >> edit(ROOT, name="home"))):
-        await system.run(term >> edit(Cell.from_path("/team"), name="done"))
+    home = Cell.from_id(ROOT).set_name("home")
+    for term in (nu.let(team, new=""), kv.atomic(nu.let(team, new="") >> home)):
+        await system.run(term >> Cell.from_path("/team").set_name("done"))
         done = Cell.from_path("/done")
         assert await names(system, done) == ["ideas"]
         assert await system.run(done.cls) == ["web"]
-        await system.run(edit(done, name=nu.Str("old-") + done.id))
+        await system.run(done.set_name(nu.Str("old-") + done.id))
 
 
 async def test_into_can_be_a_place_in_the_system(system, ids):

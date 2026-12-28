@@ -33,8 +33,6 @@ if TYPE_CHECKING:
 
 __all__ = [
     "add_class",
-    "del_attribute",
-    "edit",
     "mark",
     "remove_attribute",
     "remove_class",
@@ -235,39 +233,3 @@ def set_class(cell: nu.StrArg, names: nu.ListArg[str]) -> Change:
         Refused: Not a list of slugs.
     """
     return change(cell, mark(Args.cell, {"classes"}), classes=names)
-
-
-# --- the ways before these ---
-
-
-def edit(
-    cell: nu.StrArg,
-    *,
-    name: nu.StrArg | NoneArg | Unset = UNSET,
-    cls: nu.ListArg[str] | Unset = UNSET,
-    attributes: nu.DictArg[str, AttributeArg] | Unset = UNSET,
-) -> Change:
-    """Set the name, class or attributes of a cell. What is not given is left alone.
-
-    Args:
-        cell: The cell.
-        name: The new name. ``None`` clears it, on root or a cell with no parent.
-        cls: The whole class, a list of slugs.
-        attributes: All attributes: a slug to a str, int, float or bool.
-
-    Raises:
-        Missing: No such cell.
-        Exists: A sibling has the name.
-        Refused: Not a slug, an attribute called id, name or class or with
-            another kind of value, or no name on a cell that has a parent.
-    """
-    given = {"classes": cls, "attributes": attributes}
-    changed = mark(Args.cell, {what for what, value in given.items() if value is not UNSET})
-    if name is not UNSET:
-        changed = _rename(Args.cell, Args.name) >> changed
-    return change(cell, changed, name=name, **given)
-
-
-def del_attribute(cell: nu.StrArg, name: nu.StrArg) -> Change:
-    """The same as :func:`remove_attribute`."""
-    return remove_attribute(cell, name)

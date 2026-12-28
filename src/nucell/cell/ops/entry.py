@@ -15,11 +15,11 @@ from nucell.cell.walk import known, up
 from nucell.errors import Refused
 from nucell.store import ROOT, Store
 
-from .checks import Args, change_each, free_name, given, take_name, taken
+from .checks import Args, change_each, free_name, take_name, taken
 
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Collection
+    from collections.abc import Callable
 
     from .checks import CellsArg, Change
 
@@ -27,7 +27,6 @@ if TYPE_CHECKING:
 __all__ = [
     "after",
     "append",
-    "attach",
     "before",
     "checked",
     "child_before",
@@ -35,14 +34,11 @@ __all__ = [
     "has_parent",
     "leave",
     "leave_all",
-    "place",
     "prepend",
     "replace_children",
     "replace_with",
     "seat",
     "seat_all",
-    "side_fits",
-    "spot",
     "staying",
     "take_out",
 ]
@@ -266,71 +262,3 @@ def detach(cell: CellsArg) -> Change:
         Refused: It is root.
     """
     return change_each(cell, lambda cell: not_root(cell, "detached") >> take_out(cell))
-
-
-# --- one place, said in words ---
-
-
-def place(
-    first: nu.BoolArg | Unset, before: nu.StrArg | Unset, after: nu.StrArg | Unset
-) -> dict[str, nu.Nu]:
-    """Where an entry goes, as values for a ``let``: the one that was given, or none.
-
-    Raises:
-        TypeError: More than one is given.
-    """
-    siblings = {"before": before, "after": after}
-    where = given(first=first)
-    where |= {side: known(cell) for side, cell in siblings.items() if cell is not UNSET}
-    if len(where) > 1:
-        msg = f"a cell has one place, not both {' and '.join(where)}"
-        raise TypeError(msg)
-    return where
-
-
-def spot(children: nu.Ref, where: Collection[str]) -> nu.Nu:
-    """The child to go after, as ``where`` says: last when it is empty."""
-    if "before" in where:
-        return child_before(children, Args.before)
-    if "after" in where:
-        return Args.after
-    last = children.last(default="")
-    return nu.If(Args.first, "", last) if "first" in where else last
-
-
-def side_fits(where: Collection[str], itself: Callable[[nu.Ref], nu.Nu] = lambda _: False) -> nu.Nu:
-    """Refuse a ``before`` or ``after`` that is no child of ``Args.parent``, or is the cell ``itself``."""
-    for name, side in (("before", Args.before), ("after", Args.after)):
-        if name in where:
-            is_child = Store.entries[Args.parent].children.contains(side)
-            return nu.Ensure(
-                is_child.and_(nu.Not(itself(side))),
-                side,
-                " is not another child of ",
-                Args.parent,
-                exc_cls=Refused,
-            )
-    return nu.Noop()
-
-
-def attach(
-    cell: nu.StrArg,
-    parent: nu.StrArg,
-    *,
-    first: nu.BoolArg | Unset = UNSET,
-    before: nu.StrArg | Unset = UNSET,
-    after: nu.StrArg | Unset = UNSET,
-) -> Change:
-    """Put a cell under a parent, last unless told otherwise. A cell that has a parent is moved.
-
-    Raises:
-        Missing: No such cell, parent or sibling.
-        Exists: A child of ``parent`` has its name.
-        Refused: It is root, it has no name, ``parent`` is inside it, or
-            ``before`` / ``after`` is not another child of ``parent``.
-        TypeError: More than one place is given, at build.
-    """
-    where = place(first, before, after)
-    fits = side_fits(where, itself=Args.cells.contains)
-    placed = fits >> _place(Args.parent, lambda children: spot(children, where))
-    return kv.atomic(nu.let(Args, placed, parent=known(parent), cells=taken(cell), **where))

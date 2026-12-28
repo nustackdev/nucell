@@ -85,16 +85,26 @@ class Model:
         content = {what: slots.pop(what) for what in ("spec", "version", "args") if what in slots}
         self._new(new)
         self._all(
-            lambda: self.edit(new, **slots), lambda: content and self.set_content(new, **content)
+            lambda: self._mark(new, **slots), lambda: content and self.set_content(new, **content)
         )
 
     def add(self, new, parent, name, first=False, before=None, after=None, **slots):
-        place = {side: at for side, at in (("before", before), ("after", after)) if at is not None}
-        self._need(parent, *place.values())
+        sibling = before or after
+        self._need(parent, *filter(None, [sibling]))
+        row = self.children[parent]
+        at = 0 if first else len(row)
+        if sibling in row:
+            at = row.index(sibling) + (sibling == after)
         self._all(
             lambda: self.make(new, name=name, **slots),
-            lambda: self.attach(new, parent, first, **place),
+            lambda: self._ensure(sibling is None or sibling in row),
+            lambda: self._put([new], parent, row[:at], row[at:]),
         )
+
+    @staticmethod
+    def _ensure(holds):
+        if not holds:
+            raise No(Refused)
 
     @staticmethod
     def _all(*changes):
@@ -213,35 +223,13 @@ class Model:
             {id: [] if id in boxes else open_up(row) for id, row in self.children.items()}
         )
 
-    def attach(self, cell, parent, first=False, **place):
-        sibling = _sibling(place)
-        self._need(cell, parent, *sibling)
-        name, others = self.cells[cell].get("name"), [c for c in self.children[parent] if c != cell]
-        reasons = set()
-        if cell == ROOT or name is None or cell in self.upwards(parent):
-            reasons.add(Refused)
-        if any(id not in others for id in sibling):
-            reasons.add(Refused)
-        if name is not None and self._taken(cell, name, parent):
-            reasons.add(Exists)
-        if reasons:
-            raise No(*reasons)
-        self.detach([cell])
-        if first:
-            others.insert(0, cell)
-        elif sibling:
-            others.insert(others.index(*sibling) + ("after" in place), cell)
-        else:
-            others.append(cell)
-        self.children[parent] = others
-
     def detach(self, many):
         self._need(*many)
         if ROOT in many:
             raise No(Refused)
         self.children = {id: _less(below, many) for id, below in self.children.items()}
 
-    def edit(self, cell, **slots):
+    def _mark(self, cell, **slots):
         self._need(cell)
         parent, reasons = self.parent(cell), set()
         if "name" in slots:
@@ -262,13 +250,13 @@ class Model:
             del self.cells[cell]["name"]
 
     def set_name(self, cell, name):
-        self.edit(cell, name=name)
+        self._mark(cell, name=name)
 
     def set_class(self, cell, names):
-        self.edit(cell, cls=names)
+        self._mark(cell, cls=names)
 
     def set_attributes(self, cell, attributes):
-        self.edit(cell, attributes=attributes)
+        self._mark(cell, attributes=attributes)
 
     def set_attribute(self, many, name, value):
         self._need(*many)
@@ -283,9 +271,6 @@ class Model:
             raise No(Refused)
         for cell in many:
             self.cells[cell]["attributes"].pop(name, None)
-
-    def del_attribute(self, cell, name):
-        self.remove_attribute([cell], name)
 
     def _reclass(self, many, names, change):
         """Set the class of each to ``change`` of the one it has."""
@@ -325,10 +310,6 @@ def _less(row, cells):
 def _once(cells):
     """Each once, where it is last."""
     return [id for n, id in enumerate(cells) if id not in cells[n + 1 :]]
-
-
-def _sibling(place):
-    return [place[side] for side in ("before", "after") if side in place]
 
 
 def _is_value(value):
@@ -448,7 +429,7 @@ def _given(cell, way, model, ids):
     if way == "path" and cell in model.cells and (path := model.path(cell)):
         return Cell.from_path(path)
     if way == "step" and (parent := model.parent(cell)):
-        return Cell.from_id(Labels.ids[parent]).at(model.cells[cell]["name"])
+        return Cell.from_id(Labels.ids[parent]) / model.cells[cell]["name"]
     if way == "cell":
         return Cell.from_id(known)
     return ids.get(cell, known) if way == "id" else known
@@ -527,10 +508,8 @@ class _Dice:
         placed = [id for below in model.children.values() for id in below]
         # Most cells that go somewhere can: they have a name and are not root.
         named = [id for id in cells if id != ROOT and "name" in model.cells[id]] or cells
-        if op in ("add", "attach"):
+        if op == "add":
             place = self._place(model.children.get(parent), cells)
-            if op == "attach":
-                return {"cell": cell, "parent": parent, **place}
             name = {"name": self._one(NAMES, NO_NAMES)}
             content = self._content() if self.random.random() < 0.2 else {}
             return {
@@ -561,9 +540,6 @@ class _Dice:
             return {"many": self._cells(self._one([placed or cells], [cells])), "parent": parent}
         if op in ("unwrap", "detach"):
             return {"many": self._cells(self._one([placed or cells], [cells]))}
-        if op == "edit":
-            name = {"name": self._one((*NAMES, None), NO_NAMES)}
-            return {"cell": cell, **self.random.choice([{}, name]), **self._marks()}
         if op == "set_name":
             return {"cell": cell, "name": self._one((*NAMES, None), NO_NAMES)}
         if op == "set_class":
@@ -573,8 +549,6 @@ class _Dice:
             return {"cell": cell, "attributes": {n: self._one(VALUES, NO_VALUES) for n in names}}
         if op == "set_content":
             return {"cell": cell, **self._content()}
-        if op == "del_attribute":
-            return {"cell": cell, "name": self._one(ATTRIBUTES, NO_ATTRIBUTES)}
         many = {"many": self._cells(cells)}
         if op in ("add_class", "remove_class"):
             return {**many, "names": self._some(CLASSES, NO_NAMES)}
@@ -592,27 +566,24 @@ WEIGHTS = {
     "make": 6,
     "add": 40,
     "clone": 8,
-    "append": 14,
-    "prepend": 10,
+    "append": 20,
+    "prepend": 12,
     "before": 14,
     "after": 14,
     "replace_with": 8,
     "replace_children": 5,
-    "detach": 6,
+    "detach": 8,
     "wrap_all": 10,
     "unwrap": 9,
-    "set_name": 10,
+    "set_name": 16,
     "set_attribute": 6,
     "remove_attribute": 6,
-    "set_attributes": 4,
+    "set_attributes": 8,
     "add_class": 5,
     "remove_class": 5,
     "toggle_class": 5,
-    "set_class": 4,
+    "set_class": 8,
     "set_content": 8,
-    "attach": 14,
-    "edit": 12,
-    "del_attribute": 7,
 }
 
 

@@ -13,7 +13,7 @@ from run_specs import log
 
 import nu
 import nustd.kv as kv
-from nucell.cell import Cell, detach, set_content
+from nucell.cell import Cell
 from nucell.cell import add as cell_add
 from nucell.errors import Missing, Refused, Unbuildable
 from nucell.run import Here, Run, add, end, run, runs_of
@@ -92,7 +92,7 @@ async def test_a_run_that_fails(runs, written, sync, spec, error, text):
     if spec is None:
         await runs.cells.run(kv.atomic(Store.content.del_item(failing)))
     elif spec != "given":
-        await runs.cells.run(set_content(failing, **content(spec)))
+        await runs.cells.run(Cell.from_id(failing).set_content(**content(spec)))
     with pytest.raises(error):
         if sync:
             await asyncio.to_thread(runs.cells.run_sync, run(failing))
@@ -239,7 +239,7 @@ async def test_an_end_that_is_written_already_is_left(runs, written):
 
 
 async def test_the_content_is_the_one_at_the_start(runs, written):
-    change = set_content(Cell.from_id(Here.cell), **content("say"))
+    change = Cell.from_id(Here.cell).set_content(**content("say"))
     cell = runs.does("a", change)
     await runs.run(cell)
     await runs.run(cell)
@@ -385,7 +385,7 @@ async def test_a_run_reads_what_is_stored(runs):
     cell = runs.cell("a", "say", "args = {}")
     id = runs.cells.made(add, cell)
     child = runs.cells.made(add, ROOT, parent=id)
-    await runs.cells.run(end(id, "failed", error="why") >> detach(cell))
+    await runs.cells.run(end(id, "failed", error="why") >> Cell.from_id(cell).detach())
     it = Run.from_id(id)
     fields = nu.List.of(
         it.id, it.cell, it.cell.name, it.spec, it.version, it.args, it.exit, it.error

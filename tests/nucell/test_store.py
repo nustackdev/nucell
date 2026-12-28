@@ -10,7 +10,7 @@ from model import STORES
 
 import nu
 import nustd.kv as kv
-from nucell.cell import Cell, add, edit, make
+from nucell.cell import Cell, add, make
 from nucell.errors import Exists, Refused
 from nucell.lang import is_slug
 from nucell.store import FORMAT, ROOT, Store, init_store, new_cell, new_id
@@ -47,7 +47,10 @@ async def test_init_makes_a_root_with_nothing_in_it(open_store, store):
 
 
 async def test_init_again_changes_nothing(system, ids):
-    await system.run(edit(ROOT, name="home", cls=["web"], attributes={"icon": "bot"}))
+    root = Cell.from_id(ROOT)
+    await system.run(
+        root.set_name("home") >> root.add_class("web") >> root.set_attribute("icon", "bot")
+    )
     info, stored = await system.run(kv.atomic(Store.info)), await system.stored()
     await system.run(init_store())
     assert await system.run(kv.atomic(Store.info)) == info
@@ -125,7 +128,7 @@ async def test_a_new_cell_is_empty_and_has_no_name(system):
 @pytest.mark.parametrize("op", [make, lambda **into: add(ROOT, "x", **into)], ids=["make", "add"])
 async def test_a_cell_can_be_read_before_it_has_children(system, op):
     id = await system.made(op)
-    for cell in (Cell.from_id(id), Cell.from_id(ROOT).at("/")):
+    for cell in (Cell.from_id(id), Cell.from_id(ROOT) / "/"):
         assert await system.run(cell.cls) == []
         assert await system.run(cell.attributes) == {}
     for term in (

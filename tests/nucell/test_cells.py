@@ -7,7 +7,7 @@ from cell_model import Held, Meaning, grow, none, random_selector, seeded, spell
 
 import nu
 import nustd.kv as kv
-from nucell.cell import Cell, Cells, add, attach, detach, edit, make, set_attribute
+from nucell.cell import Cell, Cells, add, make
 from nucell.errors import Missing, Refused
 from nucell.store import ROOT, Store
 
@@ -177,7 +177,7 @@ async def test_one_of_them(cells, ids, read):
 
 async def test_a_change_of_one_that_is_not_there_is_refused(cells, ids):
     with pytest.raises(Missing):
-        await cells.run(detach(ROOT_CELL.children().filter("nope").first()))
+        await cells.run(ROOT_CELL.children().filter("nope").first().detach())
 
 
 @BOTH
@@ -188,7 +188,7 @@ async def test_a_function_gets_each_cell(cells, ids, read):
     assert await read(paths.first()) == "/a"
     assert await read(ROOT_CELL.children().map(Cell.path).to_list()) == ["/a", "/b", "/c"]
     # one that takes an id is no different
-    names = ROOT_CELL.children().map(lambda id: Cell.from_id(id).name)
+    names = ROOT_CELL.children().map(lambda c: c.name)
     assert await read(names.to_list()) == ["a", "b", "c"]
 
 
@@ -324,7 +324,10 @@ async def test_a_function_that_fails_leaves_nothing_behind(cells, ids):
 async def test_each_takes_all_before_it_does_the_first(cells, ids, read, named):
     """The body puts new cells where it is looking, and takes others away."""
     grown = ROOT_CELL.children().each(
-        lambda c: add(ROOT, nu.Str("new-") + c.name) >> nu.IfDo(c.name == "a", detach(ids["b"]))
+        lambda c: (
+            add(ROOT, nu.Str("new-") + c.name)
+            >> nu.IfDo(c.name == "a", Cell.from_id(ids["b"]).detach())
+        )
     )
     await read(kv.atomic(grown))
     names = ROOT_CELL.children().map(lambda c: c.name).to_list()
@@ -332,7 +335,7 @@ async def test_each_takes_all_before_it_does_the_first(cells, ids, read, named):
 
 
 async def test_the_body_of_each_may_wait_while_others_write(cells, ids):
-    waiting = ROOT_CELL.children().each(lambda c: nu.Delay(0.01) >> set_attribute(c, "seen", True))
+    waiting = ROOT_CELL.children().each(lambda c: nu.Delay(0.01) >> c.set_attribute("seen", True))
     await cells.run(waiting | add(ROOT, "d"))
     seen = ROOT_CELL.children().filter(lambda c: c.attributes.contains("seen"))
     assert await cells.run(seen.count()) == 3
@@ -424,7 +427,7 @@ async def test_a_change_is_of_all_or_of_none(cells, ids, named):
 async def test_a_walk_is_one_state_and_a_function_reads_when_its_turn_comes(cells, ids, read):
     """The body renames the last one and adds another, while the stream is still read."""
     await read(Held.log.set([]))
-    change = edit(ids["c"], name="z") >> nu.IfDo(
+    change = Cell.from_id(ids["c"]).set_name("z") >> nu.IfDo(
         Cell.from_path("/late").exists().not_(), add(ROOT, "late")
     )
     names = ROOT_CELL.children().map(lambda c: c.name)
@@ -435,7 +438,8 @@ async def test_a_walk_is_one_state_and_a_function_reads_when_its_turn_comes(cell
 @BOTH
 async def test_in_an_atomic_all_of_it_sees_what_was_written(cells, ids):
     paths = ROOT_CELL.children().filter(".new").map(lambda c: c.path()).to_list()
-    changed = edit(ids["b"], name="x", cls=["new"]) >> add(ROOT, "y", cls=["new"])
+    b = Cell.from_id(ids["b"])
+    changed = b.set_name("x") >> b.add_class("new") >> add(ROOT, "y", cls=["new"])
     await cells.run(kv.atomic(changed >> Held.log.set(paths)))
     assert await cells.run(Held.log) == ["/x", "/y"]
 
@@ -585,5 +589,5 @@ async def test_any_chain_on_a_random_tree_finds_what_the_spec_says(cells, seed, 
 async def test_a_moved_cell_is_found_where_it_is(ids, named, cells):
     walk = ROOT_CELL.children().children()
     assert await named(walk) == "a1 a2 b1"
-    await cells.run(attach(ids["a1"], ids["c"]))
+    await cells.run(Cell.from_id(ids["c"]).append(ids["a1"]))
     assert await named(walk) == "a2 b1 a1"

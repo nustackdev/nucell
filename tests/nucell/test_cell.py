@@ -9,7 +9,7 @@ from cell_model import Held, grow, none, seeded
 
 import nu
 import nustd.kv as kv
-from nucell.cell import Cell, add, attach, detach, edit, make, ops, set_attribute
+from nucell.cell import Cell, add, make, ops
 from nucell.errors import Missing, NucellError, Refused
 from nucell.store import ROOT
 
@@ -45,7 +45,7 @@ def ids(cells):
         "draft": cells.made(add, old, "draft"),
         "loose": cells.made(make),
     }
-    cells.run_sync(detach(old))
+    cells.run_sync(Cell.from_id(old).detach())
     return ids
 
 
@@ -155,7 +155,7 @@ async def look(cells, cell, ids):
 def test_look_covers_every_public_read():
     """A new property or method on ``Cell`` needs a place in this file."""
     public = {name for name in vars(Cell) if not name.startswith("_")}
-    others = {"from_path", "from_id", "at", "id", "contains", "is_before"}
+    others = {"from_path", "from_id", "id", "contains", "is_before"}
     others |= {"select", "select_one", "matches", "closest"}
     watches = {"on_change", "on_content_change", "on_entry_change", "on_children_change"}
     # The changes. The methods are named as the functions they call.
@@ -195,7 +195,7 @@ async def test_every_way_to_give_a_cell_reads_the_same(cells, ids, name):
 async def test_an_id_that_is_no_cell_does_not_exist(cells):
     assert not await cells.run(Cell.from_id("nope").exists())
     with pytest.raises(Missing, match=r"^no cell nope$"):
-        await cells.run(detach(Cell.from_id("nope")))
+        await cells.run(Cell.from_id("nope").detach())
 
 
 @BOTH
@@ -256,7 +256,6 @@ async def test_a_path_starts_from_the_cell_or_from_root(cells, ids, start, path,
     cell = Cell.from_id(ids[start])
     assert none(await cells.run(cell / path)) == ids.get(name)
     assert none(await cells.run(cell / (nu.Str(path) + ""))) == ids.get(name)
-    assert none(await cells.run(cell.at(path))) == ids.get(name)
 
 
 async def test_a_path_goes_on_from_a_path(cells, ids):
@@ -278,12 +277,17 @@ async def test_a_cell_is_found_by_any_name_a_slug_can_be(cells, ids):
 async def test_a_path_follows_the_place_and_an_id_the_cell(cells, ids):
     by_path, by_id = Cell.from_path("/team/ideas"), Cell.from_id(ids["ideas"])
     for change, at_path, path in (
-        (edit(ids["ideas"], name="plans"), None, "/team/plans"),
-        (edit(ids["helper"], name="ideas"), "helper", "/team/plans"),
-        (attach(ids["ideas"], ROOT), "helper", "/plans"),
-        (detach(ids["ideas"]), "helper", None),
-        (detach(ids["helper"]), None, None),
-        (edit(ids["ideas"], name="ideas") >> attach(ids["ideas"], ids["team"]), "ideas", None),
+        (Cell.from_id(ids["ideas"]).set_name("plans"), None, "/team/plans"),
+        (Cell.from_id(ids["helper"]).set_name("ideas"), "helper", "/team/plans"),
+        (Cell.from_id(ROOT).append(ids["ideas"]), "helper", "/plans"),
+        (Cell.from_id(ids["ideas"]).detach(), "helper", None),
+        (Cell.from_id(ids["helper"]).detach(), None, None),
+        (
+            Cell.from_id(ids["ideas"]).set_name("ideas")
+            >> Cell.from_id(ids["team"]).append(ids["ideas"]),
+            "ideas",
+            None,
+        ),
     ):
         await cells.run(change)
         assert none(await cells.run(by_path)) == ids.get(at_path)
@@ -343,12 +347,12 @@ async def test_bad_text_is_refused_when_it_runs(cells, take, text, why):
 @BOTH
 async def test_reads_join_the_atomic_around_them(cells, ids):
     new, seen = Cell.from_path("/team/new"), Held.log
-    change = add(ids["team"], "new") >> edit(new, cls=["x"]) >> set_attribute(new, "n", 1)
+    change = add(ids["team"], "new") >> new.set_class(["x"]) >> new.set_attribute("n", 1)
     read = seen.set(nu.List.of(new.exists(), new.path(), new.cls, new.attributes))
     await cells.run(kv.atomic(change >> read))
     assert await cells.run(seen) == [True, "/team/new", ["x"], {"n": 1}]
     with pytest.raises(Refused):
-        await cells.run(kv.atomic(edit(new, name="gone") >> detach(ROOT)))
+        await cells.run(kv.atomic(new.set_name("gone") >> Cell.from_id(ROOT).detach()))
     assert await cells.run(new.exists())
 
 
@@ -360,7 +364,7 @@ def test_a_read_sees_one_state_of_the_system(cells):
 
     def rename_both():
         for name in "bababababababababababababababa":
-            cells.run_sync(kv.atomic(edit(top, name=name) >> edit(cell, name=name)))
+            cells.run_sync(kv.atomic(Cell.from_id(top).set_name(name) >> cell.set_name(name)))
 
     writer, seen = threading.Thread(target=rename_both), set()
     writer.start()
@@ -388,12 +392,14 @@ async def test_what_it_has_can_be_worked_with_as_what_it_is(cells, ids):
     assert await cells.run(helper.cls.contains("web"))
     assert await cells.run(helper.attributes.get_item("n") + 1) == 4
     assert await cells.run(helper.path().split("/")) == ["", "team", "helper"]
-    names = Cell.from_id(ROOT).children().map(lambda id: Cell.from_id(id).name).to_list()
+    names = Cell.from_id(ROOT).children().map(lambda c: c.name).to_list()
     assert await cells.run(names) == ["team", "status"]
 
 
 async def test_a_moved_cell_takes_its_new_place_in_tree_order(cells, ids):
-    await cells.run(attach(ids["helper"], ids["team"], first=True) >> attach(ids["team"], ROOT))
+    await cells.run(
+        Cell.from_id(ids["team"]).prepend(ids["helper"]) >> Cell.from_id(ROOT).append(ids["team"])
+    )
     root = await look(cells, Cell.from_id(ROOT), ids)
     assert root["children"] == ["status", "team"]
     assert root["descendants"] == ["status", "team", "helper", "ideas"]
@@ -437,7 +443,7 @@ async def test_no_cell_reads_empty_and_a_change_says_where_it_looked(cells, ids,
     for one, other in ((cell, ROOT), (Cell.from_id(ROOT), cell), (cell, cell)):
         assert await cells.run(one.contains(other)) is False
         assert await cells.run(one.is_before(other)) is False
-    for change in (detach(cell), add(cell, "x"), attach(ids["ideas"], cell), edit(cell, cls=[])):
+    for change in (cell.detach(), add(cell, "x"), cell.append(ids["ideas"]), cell.set_class([])):
         with pytest.raises(Missing) as missing:
             await cells.run(change)
         assert str(missing.value).startswith("no cell " + where.format(**ids))
@@ -465,9 +471,9 @@ async def test_a_fallback_stands_in_for_what_is_not_there(cells, ids):
 async def test_a_cell_goes_wherever_an_id_goes(cells, ids):
     root, team, status = map(Cell.from_path, ("/", "/team", "/status"))
     await cells.run(
-        attach(team / "ideas", root, before=status)
-        >> attach(Cell.from_id(ids["old"]), status)
-        >> attach(status / "old/draft", team, after=team / "helper")
+        status.before(team / "ideas")
+        >> status.append(Cell.from_id(ids["old"]))
+        >> (team / "helper").after(status / "old/draft")
     )
     order = ["team", "helper", "draft", "ideas", "status", "old"]
     assert (await look(cells, root, ids))["descendants"] == order

@@ -10,7 +10,7 @@ from cell_model import Held, Meaning, grow, none, random_selector, seeded, small
 
 import nu
 import nustd.kv as kv
-from nucell.cell import Cell, add, attach, detach, edit
+from nucell.cell import Cell, add
 from nucell.errors import Missing, Refused
 from nucell.lang.selector import parse_selector
 from nucell.store import ROOT
@@ -223,7 +223,7 @@ async def test_closest_goes_up_from_the_cell_itself(cells, tree, ids):
 
 
 async def test_a_detached_cell_is_the_top_of_a_tree_of_its_own(cells, tree, ids):
-    await cells.run(detach(ids["inner"]))
+    await cells.run(Cell.from_id(ids["inner"]).detach())
     assert await found(cells, tree, "status") == ["/status"]
     assert await found(cells, tree, ".web", ids["inner"]) == ["inner/chart"]
     assert await found(cells, tree, ":root > :first-child", ids["inner"]) == ["inner/chart"]
@@ -276,7 +276,9 @@ async def test_a_value_is_compared_as_text(cells, value, same, others):
 
 async def test_a_number_too_long_to_write_equals_no_text(cells):
     huge = 10**5000
-    await cells.run(edit(ROOT, attributes={"n": huge}) >> add(ROOT, "a", attributes={"n": huge}))
+    await cells.run(
+        Cell.from_id(ROOT).set_attributes({"n": huge}) >> add(ROOT, "a", attributes={"n": huge})
+    )
     for selector, finds in (("[n]", True), ("[n=1]", False), ("[n=None]", False)):
         assert await cells.run(Cell.from_id(ROOT).matches(selector)) == finds
         assert await cells.run(Cell.from_id(ROOT).select(selector).count()) == finds
@@ -287,7 +289,7 @@ async def test_a_name_or_class_that_is_not_there_is_not_had(cells):
     assert await cells.run(root.matches("[id]"))
     assert not await cells.run(root.matches("[name]"))
     assert not await cells.run(root.matches("[class]"))
-    await cells.run(edit(ROOT, name="home", cls=["a"]))
+    await cells.run(Cell.from_id(ROOT).set_name("home") >> Cell.from_id(ROOT).set_class(["a"]))
     assert await cells.run(root.matches("[name][class]"))
 
 
@@ -324,12 +326,12 @@ async def test_no_cell_and_no_selector_find_nothing(cells, tree):
 async def test_what_is_found_is_a_cell_to_go_on_from(cells, tree, ids):
     root = Cell.from_id(ROOT)
     assert await cells.run(root.select_one("helper").parent().path()) == "/team"
-    await cells.run(edit(root.select_one("status"), name="state"))
+    await cells.run(root.select_one("status").set_name("state"))
     assert await cells.run(Cell.from_id(ids["inner/status"]).name) == "state"
     with pytest.raises(Missing, match="no cell"):
-        await cells.run(edit(root.select_one("nope"), name="x"))
+        await cells.run(root.select_one("nope").set_name("x"))
     with pytest.raises(Missing, match="that matches 'nope' from "):
-        await cells.run(edit(root.closest("nope"), name="x"))
+        await cells.run(root.closest("nope").set_name("x"))
 
 
 # --- against the spec, at random ---
@@ -417,7 +419,7 @@ def test_many_ways_to_match_find_a_cell_once(cells):
 
 @BOTH
 def test_in_an_atomic_a_selector_sees_what_was_written_before_it(cells, tree, ids):
-    change = attach(ids["/draft"], ids["team"], first=True)
+    change = Cell.from_id(ids["team"]).prepend(ids["/draft"])
     root = Cell.from_id(ROOT)
     read = Held.log.set(
         root.select("draft + inner, team > :first-child, status:last-child").to_list()
@@ -521,10 +523,10 @@ STREAMS = {
 }
 
 CHANGES = {
-    "detach each": lambda id: nu.IfDo(id != ROOT, detach(id)),
-    "unmark each": lambda id: edit(id, cls=[], attributes={}),
+    "detach each": lambda id: nu.IfDo(id != ROOT, Cell.from_id(id).detach()),
+    "unmark each": lambda id: Cell.from_id(id).set_class([]) >> Cell.from_id(id).set_attributes({}),
     "add below each": lambda id: add(id, "new", cls=["web"], first=True),
-    "move each to the end": lambda id: nu.IfDo(id != ROOT, attach(id, Cell.from_id(id).parent())),
+    "move each to the end": lambda id: nu.IfDo(id != ROOT, Cell.from_id(id).parent().append(id)),
 }
 
 LOG = Held.log
@@ -532,7 +534,7 @@ LOG = Held.log
 
 def named(stream):
     """The names of the cells of a stream."""
-    return stream.map(lambda id: Cell.from_id(id).name).to_list()
+    return stream.map(lambda c: c.name).to_list()
 
 
 @pytest.mark.parametrize(
@@ -551,7 +553,9 @@ def test_a_stream_goes_on_with_what_was_there(cells, drive, tree, ids, stream, c
 def test_what_is_pulled_late_is_as_old_as_the_first(cells, tree, ids):
     stream = cells.run_sync(Cell.from_id(ROOT).select("*"))
     assert tree[next(stream)] == "team"
-    cells.run_sync(detach(ids["inner"]) >> attach(ids["/draft"], ids["team"], first=True))
+    cells.run_sync(
+        Cell.from_id(ids["inner"]).detach() >> Cell.from_id(ids["team"]).prepend(ids["/draft"])
+    )
     assert [tree[id] for id in stream] == SELECTORS["*"][1:]
     assert cells.run_sync(named(Cell.from_id(ROOT).select("*"))) == [
         "team",
@@ -585,7 +589,7 @@ async def test_in_an_atomic_a_list_is_taken_first_and_changed_after(cells, tree,
 
 @BOTH
 async def test_in_an_atomic_a_stream_reads_what_was_written_before_it(cells, tree, ids):
-    change = detach(ids["inner"]) >> add(ids["team"], "new", cls=["web"], first=True)
+    change = Cell.from_id(ids["inner"]).detach() >> add(ids["team"], "new", cls=["web"], first=True)
     await cells.run(kv.atomic(change >> LOG.set(named(Cell.from_id(ids["team"]).select(".web")))))
     assert await cells.run(LOG) == ["new", "helper"]
 
@@ -596,7 +600,8 @@ async def test_a_refused_change_ends_the_loop_and_undoes_only_its_own_atomic(cel
     loop = nu.ForEachDo(
         root.children().to_list(),
         lambda id: (
-            nu.Reject(Cell.from_id(id).name == "status", "no", exc_cls=Refused) >> detach(id)
+            nu.Reject(Cell.from_id(id).name == "status", "no", exc_cls=Refused)
+            >> Cell.from_id(id).detach()
         ),
     )
     with pytest.raises(Refused):
@@ -625,7 +630,7 @@ async def test_loops_over_streams_nest(cells, tree):
     inside = nu.ForEachDo(
         root.children(),
         lambda id: nu.ForEachDo(
-            Cell.from_id(id).children(), lambda kid: LOG.append(kid) >> detach(kid)
+            Cell.from_id(id).children(), lambda kid: LOG.append(kid) >> Cell.from_id(kid).detach()
         ),
     )
     await cells.run(LOG.set([]) >> inside)

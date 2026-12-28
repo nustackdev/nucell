@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 
 import nu
-from nucell.cell import Cell, add, detach, edit, make, set_content
+from nucell.cell import Cell, add, make
 from nucell.errors import Refused
 from nucell.store import ROOT
 
@@ -31,7 +31,7 @@ async def users(system, spec):
 
 async def test_set_content_writes_the_content_and_the_index_and_nothing_else(system, ids):
     stored, cell = await system.stored(), ids["ideas"]
-    await system.run(set_content(cell, **CONTENT))
+    await system.run(Cell.from_id(cell).set_content(**CONTENT))
     stored["content"][cell] = CONTENT
     stored["indexes"]["by_spec"][CONTENT["spec"]] = {"ids": {cell: True}}
     assert await system.stored() == stored
@@ -40,13 +40,14 @@ async def test_set_content_writes_the_content_and_the_index_and_nothing_else(sys
 
 @pytest.mark.parametrize("args", ["", "# \u00e9\nn = 1\n\n{'n': n}\n\n", "not ( Python", "1 / 0"])
 async def test_args_are_kept_as_they_are_written_and_not_run(system, ids, args):
-    await system.run(set_content(ids["ideas"], "x.a", "1", args))
+    await system.run(Cell.from_id(ids["ideas"]).set_content("x.a", "1", args))
     assert await content(system, ids["ideas"]) == ("x.a", "1", args)
 
 
 async def test_no_args_are_an_empty_text(system, ids):
     await system.run(
-        set_content(ids["ideas"], "x.a", "1") >> add(ROOT, "x", spec="x.a", version="1")
+        Cell.from_id(ids["ideas"]).set_content("x.a", "1")
+        >> add(ROOT, "x", spec="x.a", version="1")
     )
     for cell in (ids["ideas"], Cell.from_path("/x")):
         assert await content(system, cell) == ("x.a", "1", "")
@@ -54,15 +55,18 @@ async def test_no_args_are_an_empty_text(system, ids):
 
 async def test_the_version_is_the_one_it_was_given(system, ids):
     """``testing.echo`` is installed, in another version."""
-    await system.run(set_content(ids["ideas"], "testing.echo", "0.0.1"))
+    await system.run(Cell.from_id(ids["ideas"]).set_content("testing.echo", "0.0.1"))
     assert await content(system, ids["ideas"]) == ("testing.echo", "0.0.1", "")
 
 
 async def test_another_spec_takes_the_place_of_the_first(system, ids):
     ideas, helper = ids["ideas"], ids["helper"]
-    await system.run(set_content(ideas, "x.a", "1", "{}") >> set_content(helper, "x.a", "1"))
+    await system.run(
+        Cell.from_id(ideas).set_content("x.a", "1", "{}")
+        >> Cell.from_id(helper).set_content("x.a", "1")
+    )
     assert await users(system, "x.a") == {ideas, helper}
-    await system.run(set_content(ideas, "x.b", "2"))
+    await system.run(Cell.from_id(ideas).set_content("x.b", "2"))
     assert await content(system, ideas) == ("x.b", "2", "")
     assert await users(system, "x.a") == {helper}
     assert await users(system, "x.b") == {ideas}
@@ -70,35 +74,41 @@ async def test_another_spec_takes_the_place_of_the_first(system, ids):
 
 async def test_the_same_spec_again_replaces_version_and_args(system, ids):
     ideas = ids["ideas"]
-    await system.run(set_content(ideas, "x.a", "1", "{}") >> set_content(ideas, "x.a", "2"))
+    await system.run(
+        Cell.from_id(ideas).set_content("x.a", "1", "{}")
+        >> Cell.from_id(ideas).set_content("x.a", "2")
+    )
     assert await content(system, ideas) == ("x.a", "2", "")
     assert await users(system, "x.a") == {ideas}
 
 
 def test_the_same_spec_again_leaves_the_index_alone(traced):
-    traced.trace(set_content(ROOT, "x.a", "1"))
-    traced.trace(set_content(ROOT, "x.a", "2", "{}"))
+    traced.trace(Cell.from_id(ROOT).set_content("x.a", "1"))
+    traced.trace(Cell.from_id(ROOT).set_content("x.a", "2", "{}"))
     assert {key[0] for key in traced.written} == {"content"}
 
 
 async def test_root_and_a_detached_cell_can_have_content(system, ids):
     loose = await system.made(make)
-    await system.run(set_content(ROOT, "x.a", "1") >> set_content(loose, "x.a", "1"))
+    await system.run(
+        Cell.from_id(ROOT).set_content("x.a", "1") >> Cell.from_id(loose).set_content("x.a", "1")
+    )
     assert await users(system, "x.a") == {ROOT, loose}
 
 
 async def test_content_stays_when_the_cell_changes(system, ids):
     ideas = ids["ideas"]
-    await system.run(set_content(ideas, "x.a", "1") >> edit(ideas, name="x", cls=["web"]))
-    await system.run(detach(ideas))
+    cell = Cell.from_id(ideas)
+    await system.run(cell.set_content("x.a", "1") >> cell.set_name("x") >> cell.add_class("web"))
+    await system.run(cell.detach())
     assert await content(system, ideas) == ("x.a", "1", "")
 
 
 async def test_a_cell_can_take_over_the_content_of_another(system, ids):
     helper = Cell.from_path("/team/helper")
     held = {"spec": helper.spec, "version": helper.version, "args": helper.args}
-    await system.run(set_content(helper, **CONTENT))
-    await system.run(set_content(ids["ideas"], **held) >> add(helper, "x", **held))
+    await system.run(helper.set_content(**CONTENT))
+    await system.run(Cell.from_id(ids["ideas"]).set_content(**held) >> add(helper, "x", **held))
     for cell in (ids["ideas"], Cell.from_path("/team/helper/x")):
         assert await content(system, cell) == tuple(CONTENT.values())
 
@@ -126,11 +136,11 @@ async def test_a_cell_can_take_over_the_content_of_another(system, ids):
     ],
 )
 async def test_what_has_the_wrong_form_is_refused(system, ids, wrong, reason):
-    await system.run(set_content(ids["ideas"], "x.a", "1"))
+    await system.run(Cell.from_id(ids["ideas"]).set_content("x.a", "1"))
     values = CONTENT | wrong
     for change in (
-        set_content(ids["ideas"], **values),
-        set_content(ids["helper"], **values),
+        Cell.from_id(ids["ideas"]).set_content(**values),
+        Cell.from_id(ids["helper"]).set_content(**values),
         add(ROOT, "new", **values),
     ):
         await system.refused(change, Refused, reason)
@@ -142,7 +152,7 @@ async def test_what_has_the_wrong_form_is_refused(system, ids, wrong, reason):
 async def test_add_with_a_spec_is_add_and_set_content_in_one(system, ids):
     at_once = await system.made(add, ids["ideas"], "x", cls=["web"], first=True, **CONTENT)
     by_hand = await system.made(add, ids["helper"], "x", cls=["web"], first=True)
-    await system.run(set_content(by_hand, **CONTENT))
+    await system.run(Cell.from_id(by_hand).set_content(**CONTENT))
     stored = await system.stored()
     assert stored["cells"][at_once] == stored["cells"][by_hand]
     assert stored["content"] == {at_once: CONTENT, by_hand: CONTENT}

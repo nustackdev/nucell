@@ -21,7 +21,7 @@ import nustd.kv as kv
 import nustd.time
 from nu.engine.validation import ValidationError
 from nu.meta import ConstructionError, PyBrace
-from nucell.cell import Cell, add, detach, edit, set_attribute, set_content
+from nucell.cell import Cell, add
 from nucell.errors import Missing, NucellError, Refused, Unbuildable
 from nucell.run import run
 from nucell.run.join import join
@@ -214,13 +214,13 @@ async def test_content_that_gives_no_program_names_the_cell_and_the_spec(runs, s
 
 INNER = {
     "a plain error": (log(nu.Div(1, 0)), ZeroDivisionError),
-    "one of ours": (detach("nope"), Missing),
+    "one of ours": (Cell.from_id("nope").detach(), Missing),
     "source that does not build": (nu.mrun(nu.MSource("(").construct()), ConstructionError),
     "a program that breaks a law": (nu.mrun(nu.MNu.of(nu.Race(1, 2))), ValidationError),
 }
 
 #: Runs the cell ``child`` of the cell it is in.
-RUN_CHILD = run(ME.at("child"))
+RUN_CHILD = run(ME / "child")
 
 
 @pytest.mark.parametrize("inner", INNER)
@@ -243,7 +243,7 @@ async def test_a_nested_cell_that_does_not_build_is_the_one_named(runs):
 
 async def test_a_detached_cell_runs_and_has_its_id_for_a_name(runs):
     good, bad = runs.cell("a", "say"), runs.cell("b", "nope")
-    await runs.cells.run(detach(good) >> detach(bad))
+    await runs.cells.run(Cell.from_id(good).detach() >> Cell.from_id(bad).detach())
     assert await runs.run(good) == ["hi"]
     with pytest.raises(Unbuildable, match=f"^cell {bad} does not build from running.nope: "):
         await runs.run(bad)
@@ -385,7 +385,7 @@ GO = nu.WaitUntil(Cell.from_id(ROOT).on_change(), Cell.from_id(ROOT).attributes.
 async def test_the_loser_of_a_race_is_ended(runs):
     with runs.meanwhile(nu.Race(run(runs.does("a", PARKED)), GO)) as task:
         await runs.until(lambda: runs.said == ["in"])
-        await runs.cells.run(set_attribute(ROOT, "go", True))
+        await runs.cells.run(Cell.from_id(ROOT).set_attribute("go", True))
         await task
     assert runs.said == ["in", "out"]
 
@@ -400,14 +400,14 @@ async def test_no_bracket_is_open_while_the_program_runs(runs):
         await runs.run(runs.does("a", nu.print(Store.info.format)))
     with runs.meanwhile(run(runs.does("b", PARKED))) as task:
         await runs.until(lambda: runs.said == ["in"])
-        await runs.cells.run(edit(ROOT, name="home"))
+        await runs.cells.run(Cell.from_id(ROOT).set_name("home"))
         assert not task.done()
 
 
 @BOTH
 async def test_a_program_has_transactions_of_its_own(runs):
     def both(then):
-        return kv.atomic(add(ROOT, "x") >> set_attribute(ROOT, "n", 1) >> then)
+        return kv.atomic(add(ROOT, "x") >> Cell.from_id(ROOT).set_attribute("n", 1) >> then)
 
     seen = nu.List.of(Cell.from_path("/x").exists(), Cell.from_id(ROOT).attributes)
     with pytest.raises(RuntimeError, match="stop"):
@@ -421,8 +421,8 @@ async def test_a_program_has_transactions_of_its_own(runs):
 async def test_spec_and_args_are_read_as_one(runs):
     """Never the Spec of one content with the args of another, which would not build."""
     cell = runs.cell("a", "say")
-    say = set_content(cell, **content("say", "args = {'text': 'said'}"))
-    needs = set_content(cell, **content("needs", "args = {'name': 'needed'}"))
+    say = Cell.from_id(cell).set_content(**content("say", "args = {'text': 'said'}"))
+    needs = Cell.from_id(cell).set_content(**content("needs", "args = {'name': 'needed'}"))
     enough = threading.Event()
 
     def change():
@@ -449,15 +449,17 @@ async def test_new_content_reaches_the_next_run_and_not_this_one(runs):
     cell = runs.does("a", log("old") >> GO >> log("still old"))
     with runs.meanwhile(run(cell)) as first:
         await runs.until(lambda: runs.said == ["old"])
-        await runs.cells.run(set_content(cell, **content("say", "args = {'text': 'new'}")))
+        await runs.cells.run(
+            Cell.from_id(cell).set_content(**content("say", "args = {'text': 'new'}"))
+        )
         assert await runs.run(cell) == ["new"]
-        await runs.cells.run(set_attribute(ROOT, "go", True))
+        await runs.cells.run(Cell.from_id(ROOT).set_attribute("go", True))
         await first
     assert runs.said == ["old", "new", "still old"]
 
 
 async def test_a_cell_can_change_its_own_content_and_run_again(runs):
-    cell = runs.does("a", log("first") >> set_content(ME, **content("say")) >> run(ME))
+    cell = runs.does("a", log("first") >> ME.set_content(**content("say")) >> run(ME))
     assert await runs.run(cell) == ["first", "hi"]
 
 
@@ -466,7 +468,7 @@ async def test_one_cell_runs_many_times_at_once_and_each_on_its_own(runs):
     cell = runs.does("a", nu.let(lambda n: log("in") >> GO >> n.set(n + 1) >> log(n), n=0))
     with runs.meanwhile(nu.ParallelAsync(*[run(cell)] * 20)) as task:
         await runs.until(lambda: runs.said == ["in"] * 20)
-        await runs.cells.run(set_attribute(ROOT, "go", True))
+        await runs.cells.run(Cell.from_id(ROOT).set_attribute("go", True))
         await task
     assert runs.said == ["in"] * 20 + [1] * 20
 

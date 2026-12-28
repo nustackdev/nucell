@@ -14,7 +14,7 @@ from model import hang, run_terms
 
 import nu
 import nustd.kv as kv
-from nucell.cell import Cell, add, attach, detach, edit, make, set_attribute, set_content
+from nucell.cell import Cell, add, make
 from nucell.errors import Exists, Missing, NucellError, Refused
 from nucell.store import ROOT, init_store
 
@@ -103,7 +103,7 @@ class Race:
 
 def count_up(cell):
     counted = nu.int(cell.attributes.get_item("n", 0)) + 1
-    return set_attribute(cell, "n", counted)
+    return Cell.from_id(cell).set_attribute("n", counted)
 
 
 RACES = {
@@ -116,9 +116,9 @@ RACES = {
     "taking one name in different ways": Race(
         lambda cell: [
             add(cell("p"), "x"),
-            attach(cell("x"), cell("p"), first=True),
-            edit(cell("a"), name="x"),
-            edit(cell("b"), name="x"),
+            cell("p").prepend(cell("x")),
+            cell("a").set_name("x"),
+            cell("b").set_name("x"),
         ],
         winners=1,
         error=Exists,
@@ -130,27 +130,27 @@ RACES = {
         ),
     ),
     "two moves that make a cycle": Race(
-        lambda cell: [attach(cell("a"), cell("b")), attach(cell("b"), cell("a"))],
+        lambda cell: [cell("b").append(cell("a")), cell("a").append(cell("b"))],
         winners=1,
         error=Refused,
         trees=({"b": {"a": {}}, "c": {}}, {"a": {"b": {}}, "c": {}}),
     ),
     "three moves that make a cycle": Race(
         lambda cell: [
-            attach(cell("a"), cell("b")),
-            attach(cell("b"), cell("c")),
-            attach(cell("c"), cell("a")),
+            cell("b").append(cell("a")),
+            cell("c").append(cell("b")),
+            cell("a").append(cell("c")),
         ],
         winners=2,
         error=Refused,
         trees=({"c": {"b": {"a": {}}}}, {"a": {"c": {"b": {}}}}, {"b": {"a": {"c": {}}}}),
     ),
-    "detach against attach": Race(
+    "detach against append": Race(
         lambda cell: [
-            detach(cell("a")),
-            attach(cell("a"), cell("b")),
-            detach(cell("a")),
-            attach(cell("a"), cell("c")),
+            cell("a").detach(),
+            cell("b").append(cell("a")),
+            cell("a").detach(),
+            cell("c").append(cell("a")),
         ],
         winners=4,
         trees=(
@@ -160,16 +160,16 @@ RACES = {
         ),
     ),
     "a cell under one that is taken out": Race(
-        lambda cell: [detach(cell("a")), add(cell("a"), "new"), attach(cell("b"), cell("a"))],
+        lambda cell: [cell("a").detach(), add(cell("a"), "new"), cell("a").append(cell("b"))],
         winners=3,
         trees=({"c": {}},),
     ),
     "one cell given different specs": Race(
         lambda cell: [
-            set_content(cell("a"), "x.one", "1"),
-            set_content(cell("a"), "x.two", "1"),
-            set_content(cell("a"), "x.one", "2", "{}"),
-            set_content(cell("a"), "x", "1"),
+            cell("a").set_content("x.one", "1"),
+            cell("a").set_content("x.two", "1"),
+            cell("a").set_content("x.one", "2", "{}"),
+            cell("a").set_content("x", "1"),
         ],
         winners=3,
         error=Refused,
@@ -185,7 +185,7 @@ async def rounds_of_cells(system):
         parent = await system.made(add, ROOT, f"p{number}")
         ids = {name: await system.made(add, parent, name) for name in "abc"}
         loose = await system.made(make)
-        await system.run(edit(loose, name="x"))
+        await system.run(Cell.from_id(loose).set_name("x"))
         rounds.append({"p": parent, "x": loose, **ids})
     return rounds
 
@@ -218,7 +218,7 @@ async def test_writers_of_one_cell_do_not_undo_each_other(store, way):
     await system.run(init_store() >> add(ROOT, "a"))
     a = Cell.from_path("/a")
     rounds = [
-        [set_attribute(a, f"w{n}-{number}", n) >> count_up(a) for n in range(4)]
+        [a.set_attribute(f"w{n}-{number}", n) >> count_up(a) for n in range(4)]
         for number in range(ROUNDS)
     ]
     raised = await WAYS[way](system, path, rounds)
@@ -246,11 +246,15 @@ async def test_a_mix_of_changes_from_everywhere_keeps_the_store_whole(store):
         for number in range(15):
             cell, other = ids[(n + number) % 10], ids[(3 * n + 7 * number) % 10]
             yield (
-                attach(cell, other, first=True),
-                attach(cell, ROOT),
-                detach(cell),
-                edit(cell, name=f"n{number % 4}"),
-                kv.atomic(attach(cell, ROOT) >> add(cell, "x") >> detach(other)),
+                Cell.from_id(other).prepend(cell),
+                Cell.from_id(ROOT).append(cell),
+                Cell.from_id(cell).detach(),
+                Cell.from_id(cell).set_name(f"n{number % 4}"),
+                kv.atomic(
+                    Cell.from_id(ROOT).append(cell)
+                    >> add(cell, "x")
+                    >> Cell.from_id(other).detach()
+                ),
             )[(n + number) % 5]
 
     rounds = [list(zip(*map(line, range(at, at + 3)), strict=True)) for at in (0, 3)]
@@ -270,14 +274,14 @@ async def test_a_mix_of_changes_from_everywhere_keeps_the_store_whole(store):
 # --- cut off in the middle ---
 
 
-HALF = add(ROOT, "half") >> attach(Cell.from_path("/a"), Cell.from_path("/b"))
+HALF = add(ROOT, "half") >> Cell.from_path("/b").append(Cell.from_path("/a"))
 
 
 async def test_a_process_killed_in_the_middle_leaves_nothing_of_the_change(store, tmp_path):
     system, path = store
     await system.run(init_store() >> add(ROOT, "a") >> add(ROOT, "b"))
     before, flag = await system.stored(), tmp_path / "in-the-middle"
-    stuck = kv.atomic(HALF >> nu.IfDo(hang(str(flag)), nu.Noop()) >> detach(Cell.from_path("/b")))
+    stuck = kv.atomic(HALF >> nu.IfDo(hang(str(flag)), nu.Noop()) >> Cell.from_path("/b").detach())
     args = path, cloudpickle.dumps([stuck]), SPAWN.Barrier(1), SPAWN.Queue()
     process = SPAWN.Process(target=run_terms, args=args, daemon=True)
     process.start()

@@ -8,15 +8,18 @@ import nu
 import nustd.kv as kv
 from nu.lang import UNSET, Unset
 from nucell.cell.walk import Below, known
+from nucell.errors import Refused
 from nucell.store import Store, new_cell, new_id
 
 from .cell import mark
 from .checks import Args, Slug, given
 from .content import fill, fill_given
-from .entry import place, seat, side_fits, spot
+from .entry import child_before, seat
 
 
 if TYPE_CHECKING:
+    from collections.abc import Collection
+
     from .checks import AttributeArg, Change
 
 
@@ -46,6 +49,43 @@ def _set_up(cell: nu.Ref, values: dict[str, nu.Nu]) -> nu.Nu:
         made = made >> Store.cells[cell].name.set(Slug(Args.name))
     made = made >> mark(cell, values)
     return made >> fill_given(cell) if "spec" in values else made
+
+
+def _place(
+    first: nu.BoolArg | Unset, before: nu.StrArg | Unset, after: nu.StrArg | Unset
+) -> dict[str, nu.Nu]:
+    """Where a new cell goes, as values for a ``let``: the one that was given, or none.
+
+    Raises:
+        TypeError: More than one is given.
+    """
+    siblings = {"before": before, "after": after}
+    where = given(first=first)
+    where |= {side: known(cell) for side, cell in siblings.items() if cell is not UNSET}
+    if len(where) > 1:
+        msg = f"a cell has one place, not both {' and '.join(where)}"
+        raise TypeError(msg)
+    return where
+
+
+def _spot(where: Collection[str]) -> nu.Nu:
+    """The child of ``Args.parent`` to go after, as ``where`` says: the last when it is empty."""
+    children = Store.entries[Args.parent].children
+    if "before" in where:
+        return child_before(children, Args.before)
+    if "after" in where:
+        return Args.after
+    last = children.last(default="")
+    return nu.If(Args.first, "", last) if "first" in where else last
+
+
+def _side_fits(where: Collection[str]) -> nu.Nu:
+    """Refuse a ``before`` or ``after`` that is no child of ``Args.parent``."""
+    for name, side in (("before", Args.before), ("after", Args.after)):
+        if name in where:
+            is_child = Store.entries[Args.parent].children.contains(side)
+            return nu.Ensure(is_child, side, " is not a child of ", Args.parent, exc_cls=Refused)
+    return nu.Noop()
 
 
 def make(
@@ -117,10 +157,9 @@ def add(
         TypeError: As :func:`make`, or more than one place is given.
     """
     values = given(name=name, classes=cls, attributes=attributes) | _content(spec, version, args)
-    where = place(first, before, after)
-    children = Store.entries[Args.parent].children
-    placed = nu.let(lambda at: seat(Args.cell, Args.parent, at), at=spot(children, where))
-    added = side_fits(where) >> _set_up(Args.cell, values) >> placed
+    where = _place(first, before, after)
+    placed = nu.let(lambda at: seat(Args.cell, Args.parent, at), at=_spot(where))
+    added = _side_fits(where) >> _set_up(Args.cell, values) >> placed
     if into is not UNSET:
         added = added >> into.set(Args.cell)
     return kv.atomic(nu.let(Args, added, cell=new_id(), parent=known(parent), **values, **where))

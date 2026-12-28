@@ -136,10 +136,6 @@ class Cell(Surface, Form[str]):
         """
         return Cell(kv.atomic(follow(path, self)))
 
-    def at(self, path: nu.StrArg) -> Cell:
-        """The same as ``cell / path``, which is the way to write it."""
-        return self / path
-
     @property
     def _key(self) -> nu.Nu:
         """The id, ``""`` when there is no cell. Nothing is ever stored under ``""``."""

@@ -66,8 +66,6 @@ def test_the_runs_reach_every_change_and_every_refusal():
         "wrap_all": (Missing, Exists, Refused),
         "unwrap": (Missing, Exists, Refused),
         "set_name": (Missing, Exists, Refused),
-        "attach": (Missing, Exists, Refused),
-        "edit": (Missing, Exists, Refused),
         "clone": (Missing, Refused),
         "detach": (Missing, Refused),
         "set_attribute": (Missing, Refused),
@@ -78,7 +76,6 @@ def test_the_runs_reach_every_change_and_every_refusal():
         "toggle_class": (Missing, Refused),
         "set_class": (Missing, Refused),
         "set_content": (Missing, Refused),
-        "del_attribute": (Missing, Refused),
     }
     expected = {(op, reason) for op, refused in reasons.items() for reason in (None, *refused)}
     assert seen - {("init_store", None)} == expected

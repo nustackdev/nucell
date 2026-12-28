@@ -6,18 +6,7 @@ import pytest
 
 import nu
 import nustd.kv as kv
-from nucell.cell import (
-    Cell,
-    add,
-    attach,
-    del_attribute,
-    detach,
-    edit,
-    make,
-    ops,
-    set_attribute,
-    set_content,
-)
+from nucell.cell import Cell, Cells, add, make
 from nucell.store import ROOT, Store, init_store
 
 
@@ -30,28 +19,28 @@ OPS = {
     "add first": add(ROOT, "new", first=True),
     "add before": add(ROOT, "new", before=N1),
     "add after": add(ROOT, "new", after=N1),
-    "attach last": attach(N1, ROOT),
-    "attach first": attach(N1, ROOT, first=True),
-    "attach before": attach(N1, ROOT, before=N9),
-    "attach after": attach(N1, ROOT, after=N9),
-    "attach elsewhere": attach(N1, N0),
-    "attach into a full one": edit(N0, name="new") >> attach(Cell.from_path("/new"), N1),
-    "detach": detach(N1),
-    "detach and attach": detach(N1) >> attach(N1.at("/n0"), ROOT),
-    "edit": edit(N1, name="new", cls=["web"], attributes={"size": 1}),
-    "set_attribute": set_attribute(N1, "size", 1),
-    "del_attribute": del_attribute(N1, "size"),
-    "set_content": set_content(N1, "x.other", "1"),
+    "append": Cell.from_id(ROOT).append(N1),
+    "prepend": Cell.from_id(ROOT).prepend(N1),
+    "before": N9.before(N1),
+    "after": N9.after(N1),
+    "append elsewhere": N0.append(N1),
+    "append into a full one": N0.set_name("new") >> N1.append(Cell.from_path("/new")),
+    "detach": N1.detach(),
+    "detach and append": N1.detach() >> Cell.from_id(ROOT).append(N1 / "/n0"),
+    "set_name": N1.set_name("new"),
+    "set_class": N1.set_class(["web"]),
+    "set_attributes": N1.set_attributes({"size": 1}),
+    "set_attribute": N1.set_attribute("size", 1),
+    "remove_attribute": N1.remove_attribute("size"),
+    "set_content": N1.set_content("x.other", "1"),
     "add with a spec": add(ROOT, "new", spec="x.spec", version="1"),
     "clone": N1.clone(into=Store.cells[ROOT].attributes["copy"]),
     "append many": N0.append(N1, N9),
-    "before": N1.before(N9),
     "before itself": N1.before(N1),
-    "after": N9.after(N1),
     "replace_with": N1.replace_with(N9),
     "replace_children": N9.replace_children(N1),
     "add_class": N1.add_class("web"),
-    "wrap_all": ops.wrap_all(nu.List.of(N1, N9), N0),
+    "wrap_all": Cells.of(N1, N9).wrap_all(N0),
 }
 
 
@@ -103,7 +92,7 @@ RECORDS = {
         },
     ),
     "move": (
-        attach(ideas, ROOT),
+        Cell.from_id(ROOT).append(ideas),
         {
             "entries team children",
             "entries root children",
@@ -112,7 +101,7 @@ RECORDS = {
             "indexes parents ideas",
         },
     ),
-    "reorder": (attach(ideas, team), {"entries team children", "indexes parents ideas"}),
+    "reorder": (team.append(ideas), {"entries team children", "indexes parents ideas"}),
     "reorder two": (
         team.prepend(last, ideas),
         {"entries team children", "indexes parents last"},
@@ -131,7 +120,7 @@ RECORDS = {
         },
     ),
     "detach": (
-        detach(ideas),
+        ideas.detach(),
         {
             "entries team children",
             "indexes by_name team",
@@ -139,15 +128,14 @@ RECORDS = {
             "indexes detached ideas",
         },
     ),
-    "rename": (edit(ideas, name="x"), {"cells ideas name", "indexes by_name team"}),
-    "the same name": (edit(ideas, name="ideas"), set()),
-    "class": (edit(ideas, cls=["web"]), {"cells ideas cls"}),
-    "attributes": (edit(ideas, attributes={"size": 1}), {"cells ideas attributes"}),
-    "set_attribute": (set_attribute(ideas, "size", 1), {"cells ideas attributes"}),
-    "del_attribute": (del_attribute(ideas, "size"), set()),
-    "nothing": (edit(ideas), set()),
+    "rename": (ideas.set_name("x"), {"cells ideas name", "indexes by_name team"}),
+    "the same name": (ideas.set_name("ideas"), set()),
+    "class": (ideas.set_class(["web"]), {"cells ideas cls"}),
+    "attributes": (ideas.set_attributes({"size": 1}), {"cells ideas attributes"}),
+    "set_attribute": (ideas.set_attribute("size", 1), {"cells ideas attributes"}),
+    "remove_attribute": (ideas.remove_attribute("size"), set()),
     "first content": (
-        set_content(ideas, "x.spec", "1"),
+        ideas.set_content("x.spec", "1"),
         {
             "content ideas",
             "content ideas spec",
@@ -177,7 +165,7 @@ async def test_an_op_writes_these_records_and_no_other(traced, op):
 @pytest.mark.parametrize("system", [0, 1], ids=["small", "large"])
 def test_moving_a_cell_writes_as_much_whatever_is_below_it(small_and_large, system):
     system = small_and_large[system]
-    system.trace(attach(N1, ROOT))
+    system.trace(Cell.from_id(ROOT).append(N1))
     alone = len(system.written)
-    system.trace(attach(N9, ROOT))
+    system.trace(Cell.from_id(ROOT).append(N9))
     assert len(system.written) == alone

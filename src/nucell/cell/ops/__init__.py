@@ -20,8 +20,6 @@ anything is written. One that reads NULL is refused.
 from .around import unwrap, wrap_all
 from .cell import (
     add_class,
-    del_attribute,
-    edit,
     remove_attribute,
     remove_class,
     set_attribute,
@@ -34,7 +32,6 @@ from .content import set_content
 from .entry import (
     after,
     append,
-    attach,
     before,
     detach,
     prepend,
@@ -49,12 +46,9 @@ __all__ = [
     "add_class",
     "after",
     "append",
-    "attach",
     "before",
     "clone",
-    "del_attribute",
     "detach",
-    "edit",
     "make",
     "prepend",
     "remove_attribute",

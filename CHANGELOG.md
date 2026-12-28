@@ -9,6 +9,7 @@ Below is the changelog for **nucell** and **nucell-std** - the full commit strea
 
 ## Unreleased
 
+- Change a cell from the cell itself, in one way everywhere
 - The tests of changes are named by what they are about
 - nucell-std: change cells from the cell itself, in the package and all examples
 - The readme example is written the way cells are reached and changed now

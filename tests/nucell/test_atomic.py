@@ -6,18 +6,7 @@ import pytest
 
 import nu
 import nustd.kv as kv
-from nucell.cell import (
-    Cell,
-    add,
-    attach,
-    del_attribute,
-    detach,
-    edit,
-    make,
-    ops,
-    set_attribute,
-    set_content,
-)
+from nucell.cell import Cell, Cells, add, make
 from nucell.errors import Exists, Missing, NucellError, Refused
 from nucell.store import ROOT, Store, init_store
 
@@ -28,29 +17,31 @@ TEAM, IDEAS, HELPER = (Cell.from_path(p) for p in ("/team", "/team/ideas", "/tea
 GOOD = {
     "make": make(),
     "add": add(TEAM, "new", cls=["web"], attributes={"size": 1}, first=True),
-    "attach": attach(IDEAS, ROOT, before=TEAM),
-    "detach": detach(IDEAS),
-    "edit": edit(IDEAS, name="new", cls=["web"], attributes={"size": 1}),
-    "set_attribute": set_attribute(IDEAS, "size", 1),
-    "del_attribute": del_attribute(HELPER, "icon"),
+    "before": TEAM.before(IDEAS),
+    "detach": IDEAS.detach(),
+    "set_name": IDEAS.set_name("new"),
+    "set_class": IDEAS.set_class(["web"]),
+    "set_attributes": IDEAS.set_attributes({"size": 1}),
+    "set_attribute": IDEAS.set_attribute("size", 1),
+    "remove_attribute": HELPER.remove_attribute("icon"),
     "add with a spec": add(TEAM, "new", spec="x.spec", version="1", args="{}"),
-    "set_content": set_content(IDEAS, "x.spec", "1", "{}"),
+    "set_content": IDEAS.set_content("x.spec", "1", "{}"),
     "make with a spec": make("new", cls=["web"], spec="x.spec", version="1"),
     "clone": TEAM.clone(into=Store.cells[ROOT].attributes["copy"], subtree=True),
     "append": Cell.from_id(ROOT).append(IDEAS, TEAM),
     "after": IDEAS.after(HELPER, IDEAS),
     "replace_with": IDEAS.replace_with(HELPER),
     "replace_children": TEAM.replace_children(HELPER),
-    "add_class": ops.add_class(TEAM.children(), "web"),
-    "wrap_all": ops.wrap_all(IDEAS, HELPER),
-    "unwrap": kv.atomic(add(IDEAS, "deep") >> ops.unwrap(IDEAS.at("deep"))),
+    "add_class": TEAM.children().add_class("web"),
+    "wrap_all": Cells.of(IDEAS).wrap_all(HELPER),
+    "unwrap": kv.atomic(add(IDEAS, "deep") >> Cells.of(IDEAS / "deep").unwrap()),
 }
 
 #: Refusals that leave the names in ``GOOD`` alone, some of them after the op has begun to write.
 BAD = {
-    "missing": (detach("nope"), Missing),
+    "missing": (Cell.from_id("nope").detach(), Missing),
     "exists": (add(ROOT, "team"), Exists),
-    "refused": (edit(HELPER, name="fine", cls=["fine"], attributes={"id": 1}), Refused),
+    "refused": (HELPER.set_attributes({"fine": 1, "id": 1}), Refused),
     "refused among many": (Cell.from_id(ROOT).append(TEAM, ROOT), Refused),
     "refused content": (add(TEAM, "fine", spec="x.spec", version="1", args=5), Refused),
 }
@@ -58,10 +49,10 @@ BAD = {
 
 @pytest.fixture(autouse=True)
 async def icon(system, ids):
-    await system.run(set_attribute(ids["helper"], "icon", "bot"))
+    await system.run(Cell.from_id(ids["helper"]).set_attribute("icon", "bot"))
 
 
-SEVERAL = kv.atomic(add(TEAM, "new") >> detach(IDEAS) >> edit(HELPER, name="ideas"))
+SEVERAL = kv.atomic(add(TEAM, "new") >> IDEAS.detach() >> HELPER.set_name("ideas"))
 
 
 @pytest.mark.parametrize("op", [*GOOD.values(), SEVERAL], ids=[*GOOD, "several"])
@@ -91,7 +82,7 @@ async def test_a_refused_op_takes_those_beside_it_along(system, good, bad):
 
 
 async def test_ops_in_one_atomic_all_land(system):
-    await system.run(kv.atomic(add(TEAM, "new") >> attach(IDEAS, TEAM.at("new")) >> detach(HELPER)))
+    await system.run(kv.atomic(add(TEAM, "new") >> (TEAM / "new").append(IDEAS) >> HELPER.detach()))
     assert await system.tree() == {"team": {"new": {"ideas": {}}}}
 
 
@@ -103,13 +94,13 @@ async def test_ops_on_their_own_land_one_by_one(system):
 
 async def test_an_op_sees_what_was_written_before_it_in_the_same_atomic(system):
     count = nu.Str("n") + nu.str(Store.cells.len())
-    await system.run(kv.atomic(add(ROOT, count) >> add(ROOT, count) >> edit(TEAM, name="old")))
+    await system.run(kv.atomic(add(ROOT, count) >> add(ROOT, count) >> TEAM.set_name("old")))
     assert list(await system.tree()) == ["old", "n4", "n5"]
 
 
 async def test_a_name_can_be_passed_on_in_one_atomic(system):
-    swap = edit(IDEAS, name="tmp") >> edit(HELPER, name="ideas")
-    await system.run(kv.atomic(swap >> edit(TEAM.at("tmp"), name="helper")))
+    swap = IDEAS.set_name("tmp") >> HELPER.set_name("ideas")
+    await system.run(kv.atomic(swap >> (TEAM / "tmp").set_name("helper")))
     assert await system.tree() == {"team": {"helper": {}, "ideas": {}}}
 
 
@@ -117,7 +108,7 @@ async def test_a_name_can_be_passed_on_in_one_atomic(system):
 
 
 async def test_an_error_caught_around_the_atomic_lets_the_program_go_on(system):
-    failing = kv.atomic(add(ROOT, "lost") >> detach("nope"))
+    failing = kv.atomic(add(ROOT, "lost") >> Cell.from_id("nope").detach())
     await system.run(nu.TryCatch(failing, catch=add(ROOT, "after")))
     assert list(await system.tree()) == ["team", "after"]
 
@@ -147,7 +138,9 @@ async def test_an_error_that_is_not_ours_loses_the_atomic_too(system):
 async def test_init_store_can_be_part_of_an_atomic(open_store):
     with open_store("memory") as system:
         with pytest.raises(Missing):
-            await system.run(kv.atomic(init_store() >> add(ROOT, "a") >> detach("nope")))
+            await system.run(
+                kv.atomic(init_store() >> add(ROOT, "a") >> Cell.from_id("nope").detach())
+            )
         assert not await system.run(kv.atomic(Store.cells.exists()))
         await system.run(kv.atomic(init_store() >> add(ROOT, "a")))
         assert await system.tree() == {"a": {}}
@@ -163,10 +156,9 @@ async def test_ops_run_in_a_loop(system):
 
 
 async def test_a_loop_in_an_atomic_is_all_or_nothing(system):
-    children = TEAM.children().to_list()
-    out = nu.ForEachDo(children, lambda id: attach(id, ROOT))
-    await system.refused(kv.atomic(out >> detach("nope")), Missing)
-    taken = nu.ForEachDo(children, lambda id: edit(id, name="same"))
+    out = TEAM.children().each(lambda c: Cell.from_id(ROOT).append(c))
+    await system.refused(kv.atomic(out >> Cell.from_id("nope").detach()), Missing)
+    taken = TEAM.children().each(lambda c: c.set_name("same"))
     await system.refused(kv.atomic(taken), Exists, "the name same is taken")
     await system.run(kv.atomic(out))
     assert await system.tree() == {"team": {}, "ideas": {}, "helper": {}}
@@ -174,8 +166,8 @@ async def test_a_loop_in_an_atomic_is_all_or_nothing(system):
 
 async def test_ops_take_what_a_let_holds(system, ids):
     def body(cell, name):
-        inner = nu.let(lambda cell: edit(cell, cls=["inner"]), cell=ids["helper"])
-        return edit(cell, name=name) >> inner >> attach(cell, ROOT, first=True)
+        inner = nu.let(lambda cell: Cell.from_id(cell).set_class(["inner"]), cell=ids["helper"])
+        return Cell.from_id(cell).set_name(name) >> inner >> Cell.from_id(ROOT).prepend(cell)
 
     await system.run(kv.atomic(nu.let(body, cell=IDEAS, name=nu.Str("moved"))))
     assert await system.tree() == {"moved": {}, "team": {"helper": {}}}
@@ -186,8 +178,11 @@ async def test_nested_lets_do_not_mix_up_the_arguments_of_ops(system):
     """Every op holds its arguments under the same names, so one inside another must not see them."""
 
     def twice(cell, parent):
-        return add(parent, "x", attributes=nu.Dict.of(at=Cell.from_id(cell).name)) >> detach(cell)
+        return (
+            add(parent, "x", attributes=nu.Dict.of(at=Cell.from_id(cell).name))
+            >> Cell.from_id(cell).detach()
+        )
 
     await system.run(nu.let(twice, cell=IDEAS, parent=HELPER))
     assert await system.tree() == {"team": {"helper": {"x": {}}}}
-    assert await system.run(HELPER.at("x").attributes) == {"at": "ideas"}
+    assert await system.run((HELPER / "x").attributes) == {"at": "ideas"}
