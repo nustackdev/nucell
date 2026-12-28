@@ -6,7 +6,7 @@
   [![Python](https://img.shields.io/badge/python-%3E%3D%203.10-blue)](https://pypi.org/project/nucell/)
   [![PyPI](https://img.shields.io/pypi/v/nucell?color=yellow)](https://pypi.org/project/nucell/)
   [![Downloads](https://img.shields.io/pypi/dw/nucell?color=green)](https://pypi.org/project/nucell/)
-  [![License](https://img.shields.io/badge/license-Apache%202.0-orange.svg)](LICENSE.md)
+  [![License](https://img.shields.io/badge/license-AGPL%20v3-orange.svg)](LICENSE.md)
 
   [![Discord](https://img.shields.io/badge/discord-join-5865F2?logo=discord&logoColor=white)](https://discord.gg/tCa8YE7XVr)
   [![X](https://img.shields.io/twitter/follow/nustackdev?style=social)](https://x.com/nustackdev)
@@ -99,4 +99,4 @@ A package lists its Specs as an entry point, so a cell can name them from anywhe
 
 ## License
 
-Apache-2.0. See [LICENSE.md](LICENSE.md).
+GNU Affero General Public License v3.0 or later. See [LICENSE.md](LICENSE.md).

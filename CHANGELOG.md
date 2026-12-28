@@ -10,6 +10,7 @@ Below is the changelog for **nucell** and **nucell-std** - the full commit strea
 
 ## Unreleased
 
+- License it under the AGPL, version 3 or later, as nuspace is
 - Keep the language of the selectors as a plan, in an empty package of its own
 - Selectors are gone: find cells with a walk and a function instead
 - The examples and the readme ask cells in plain nu, with no selector texts

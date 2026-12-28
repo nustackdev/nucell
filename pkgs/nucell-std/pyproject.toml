@@ -7,7 +7,7 @@ name = "nucell-std"
 version = "0.1.0"
 description = "Batteries for nucell: what cells keep, processes of their own, what they print. Imported as nucell_std."
 readme = "README.md"
-license = "Apache-2.0"
+license = "AGPL-3.0-or-later"
 authors = [{ name = "Gor Arakelyan", email = "gorarkln@gmail.com" }]
 requires-python = ">=3.10"
 dependencies = [
