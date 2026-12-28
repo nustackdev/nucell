@@ -27,15 +27,14 @@ from nucell.errors import Missing
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Iterator, Mapping
 
+    from nu.lang import NoneArg
     from nu.lang.runtime import Runtime
 
 
 __all__ = [
     "Below",
     "Rows",
-    "Walk",
     "ancestors",
-    "below",
     "contains",
     "each_of",
     "first_child",
@@ -253,10 +252,11 @@ def previous(rows: Rows, id: nu.StrArg) -> nu.Nu:
 # --- down ---
 
 
-def below(id: str, children: Mapping, depth: int | None = None) -> Iterator[str]:
-    """The ones inside ``id``, each before what is inside it. ``depth``: how many levels at most."""
+def _below(id: str | Null, children: Mapping, depth: int | Null | None) -> Iterator[str]:
+    if is_null(id) or is_null(depth) or id not in children:
+        return
     # One level each: the children still to visit.
-    levels = [iter(children[id]["ids"])]
+    levels = [iter(children[id]["ids"])] if depth is None or depth > 0 else []
     while levels:
         for child in levels[-1]:
             yield child
@@ -267,43 +267,33 @@ def below(id: str, children: Mapping, depth: int | None = None) -> Iterator[str]
             levels.pop()
 
 
-class Walk(StreamQuery):
-    """A walk written in Python. ``_open`` starts it, from what its children yield."""
-
-    @staticmethod
-    def _open(*values: object) -> Iterator[str]:
-        raise NotImplementedError
-
-    def _compile(self, nid: int, children: tuple[Callable, ...]) -> Callable:
-        def thunk(rt: Runtime) -> Iterator[str]:
-            return self._open(*[child(rt) for child in children])
-
-        return thunk
-
-    def _acompile(self, nid: int, children: tuple[Callable, ...]) -> Callable:
-        async def athunk(rt: Runtime) -> Iterator[str]:
-            return self._open(*[await child(rt) for child in children])
-
-        return athunk
-
-
-class Below(Walk):
+class Below(StreamQuery):
     """All inside one, in tree order: each before what is inside it.
 
     Args:
         rows: The forest.
         id: The one to start from. Nothing is found when it is NULL or not there.
+        depth: How many levels to go down at most, 1 for the ones directly inside.
+            ``None`` for all, and nothing is found below 1, or when it is NULL.
 
     Yields:
         Ids, one at a time: nothing is read ahead of the pull.
     """
 
-    def __init__(self, rows: Rows, id: nu.StrArg) -> None:
-        super().__init__(id, rows.children)
+    def __init__(self, rows: Rows, id: nu.StrArg, depth: nu.IntArg | NoneArg = None) -> None:
+        super().__init__(id, rows.children, depth)
 
-    @staticmethod
-    def _open(id: str | Null, children: Mapping) -> Iterator[str]:
-        return iter(()) if is_null(id) or id not in children else below(id, children)
+    def _compile(self, nid: int, children: tuple[Callable, ...]) -> Callable:
+        def thunk(rt: Runtime) -> Iterator[str]:
+            return _below(*[child(rt) for child in children])
+
+        return thunk
+
+    def _acompile(self, nid: int, children: tuple[Callable, ...]) -> Callable:
+        async def athunk(rt: Runtime) -> Iterator[str]:
+            return _below(*[await child(rt) for child in children])
+
+        return athunk
 
 
 # --- two of them ---

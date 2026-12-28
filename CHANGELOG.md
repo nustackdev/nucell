@@ -4,11 +4,19 @@
 
 - **nucell** (the reflective system) — 0.1.0
 - **nucell-std** (standard library) — 0.1.0
+- **nucell-select** (selectors, not built yet) — 0.0.1, not released
 
 Below is the changelog for **nucell** and **nucell-std** - the full commit stream. Newest first.
 
 ## Unreleased
 
+- Keep the language of the selectors as a plan, in an empty package of its own
+- Selectors are gone: find cells with a walk and a function instead
+- The examples and the readme ask cells in plain nu, with no selector texts
+- Find cells from one by their class or an attribute, with ready functions
+- Go as many levels down from a cell or a run as you say
+- Rewrite your rules: a function on the cell says which ones they are for
+- nucell-std: the ready rules are a list now, so join them with yours as lists
 - Runs mirror cells in names and content, and one begins, not is added
 - The measured costs are those with every index in place
 - Rules and the tree example no longer need to know how cells are stored

@@ -64,6 +64,14 @@ def seen(parents):
     return lambda: parents.cells.run_sync(kv.atomic(nu.list(ROWS)))
 
 
+def having(word):
+    """Whether a cell has ``word`` in its class, as the function of a rule."""
+    return lambda cell: cell.cls.contains(word)
+
+
+far = having("far")
+
+
 def echo(parents, name, parent, *cls):
     """A new cell whose program does nothing, of a package that a worker finds too."""
     given = {"spec": "testing.echo", "version": "1.2.0", "cls": list(cls)}
@@ -75,7 +83,7 @@ async def test_a_program_runs_there_as_it_would_here(parents, shared, seen):
     a = parents.does("a", note() >> run(inner), cls=["far"])
     b = echo(parents, "inner", a, "noted")
     c = parents.does("c", nu.Int(7), cls=["far"])
-    given = {".far": in_process, ".noted": noted}
+    given = [(far, in_process), (having("noted"), noted)]
     program = rules(given, body=run(a) >> log(run(c)))
     await parents.cells.run(pool(shared, spares=1, body=program))
     (what, pid, *here), (rule, inner_pid, *inner_here) = seen()
@@ -92,7 +100,7 @@ async def test_from_there_a_cell_goes_on_to_another_process(parents, shared, see
     inner = Cell.from_id(Here.cell) / "inner"
     a = parents.does("a", note() >> run(inner), cls=["far"])
     b = echo(parents, "inner", a, "far", "noted")
-    program = rules({".far": in_process, ".noted": noted}, body=run(a))
+    program = rules([(far, in_process), (having("noted"), noted)], body=run(a))
     await parents.cells.run(pool(shared, body=program))
     assert len({os.getpid(), *(pid for _, pid, *_ in seen())}) == 3
     assert parents.cells.run_sync(Run.from_id(parents.ids(b)[0]).parent()) == parents.ids(a)[0]
@@ -153,7 +161,7 @@ async def test_in_pool_uses_the_one_with_the_tag(parents):
 
     text = nu.GetAttr(TagRef(), "text")
     both = [parents.does(tag, text, cls=[tag]) for tag in ("one", "two")]
-    given = {".one": in_pool("one"), ".two": in_pool(nu.Str("t") + "wo")}
+    given = [(having("one"), in_pool("one")), (having("two"), in_pool(nu.Str("t") + "wo"))]
     program = rules(given, body=nu.Sequential(*(log(run(cell)) for cell in both)))
     await parents.cells.run(nu.With(tagged("one"), tagged("two"), body=program))
     assert parents.said == ["one", "two"]
@@ -178,7 +186,15 @@ async def test_a_pool_of_your_own_goes_before_the_presets_so_output_is_kept(pare
     a = parents.does("a", nu.print("kept"), cls=["far", "capture"])
     lines = kv.atomic(nu.list(printed(Held.id)))
     program = run(a, into=Held.id) >> log(lines)
-    given = {".far": in_pool("far"), **presets}
-    far = pool(shared, tags=("far",))
-    await parents.cells.run(nu.With(shared, far, rules(given), body=program))
+    given = [(far, in_pool("far")), *presets]
+    its_pool = pool(shared, tags=("far",))
+    await parents.cells.run(nu.With(shared, its_pool, rules(given), body=program))
     assert [line[2] for line in parents.said[0]] == ["kept"]
+
+
+async def test_the_presets_leave_a_top_with_no_class_alone(parents, seen):
+    """It has no parent whose class could be asked for."""
+    a = parents.does("a", note())
+    await parents.cells.run(Cell.from_id(a).detach())
+    await parents.cells.run(rules(presets, body=run(a)))
+    assert [pid for _, pid, *_ in seen()] == [os.getpid()]

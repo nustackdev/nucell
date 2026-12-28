@@ -39,8 +39,8 @@ def assembly(folder: str, program: nu.Nu) -> nu.Nu:
     )
     return nu.With(
         shared,
-        # Your own: what goes around the program of each cell that matches.
-        rules({"*": announced}),
+        # Your own: what goes around the program of a cell, for those a function says yes to.
+        rules([(lambda cell: True, announced)]),
         # Processes to send work to, with the same stores open. Leave it out if
         # nothing is sent. The rules and ``Here`` don't travel to them yet.
         pool(shared, spares=1),

@@ -14,6 +14,7 @@ import time
 import nu
 import nustd.kv as kv
 from nucell.cell import Cell, add
+from nucell.combiners import children_by_attribute
 from nucell.run import Here, run
 from nucell.spec import Spec
 from nucell.store import ROOT, Store, init_store
@@ -28,7 +29,7 @@ def light(after: nu.StrArg | None = None) -> nu.Nu:
     if after is None:
         return nu.Delay(0.5) >> lit
     before = me / after
-    return nu.WaitUntil(before.on_change(), before.matches("[lit]")) >> lit
+    return nu.WaitUntil(before.on_change(), before.attributes.fallback({}).contains("lit")) >> lit
 
 
 SPECS = (Spec("light", "0.1.0", light),)
@@ -47,7 +48,7 @@ def main(count: int) -> None:
         return nu.print(clock(), text)
 
     def lit() -> nu.Nu:
-        return root.select("[lit]").count()
+        return children_by_attribute(root, "lit").count()
 
     watch = nu.ForeverDo(nu.Delay(0.25) >> nu.print("      ", lit(), "of", count, "are lit"))
     wave = nu.ForEachParAsync(root.children().to_list(), lambda id: run(id))

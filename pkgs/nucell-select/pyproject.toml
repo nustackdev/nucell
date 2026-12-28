@@ -1,0 +1,20 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "nucell-select"
+version = "0.0.1"
+description = "Selectors for nucell: text that says which cells are meant. Not built yet. Imported as nucell_select."
+readme = "README.md"
+license = "Apache-2.0"
+authors = [{ name = "Gor Arakelyan", email = "gorarkln@gmail.com" }]
+requires-python = ">=3.10"
+# Will need nucell, once there is something in it.
+dependencies = []
+
+[project.urls]
+Repository = "https://github.com/nustackdev/nucell"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/nucell_select"]

@@ -5,7 +5,7 @@ from __future__ import annotations
 from functools import partial
 
 import pytest
-from cell_model import TO_MANY, TO_ONE, Held, Meaning, grow, none, random_selector, seeded, spell
+from cell_model import CLASSES, TO_MANY, TO_ONE, Held, grow, none, seeded
 
 import nu
 import nustd.kv as kv
@@ -19,6 +19,14 @@ BOTH = pytest.mark.parametrize("cells", ["memory", "sqlite"], indirect=True)
 WAYS = pytest.mark.parametrize("how", ["sync", "async"])
 
 ROOT_CELL = Cell.from_id(ROOT)
+
+
+def web(c):
+    return c.cls.contains("web")
+
+
+def called(name):
+    return lambda c: c.name == name
 
 
 @pytest.fixture
@@ -99,15 +107,12 @@ async def test_it_goes_wherever_a_stream_goes(cells, ids):
 
 
 @BOTH
-async def test_a_test_is_a_selector_a_function_or_some_cells(cells, ids, named):
+async def test_a_test_is_a_function_or_some_cells(cells, ids, named):
     every, a = ROOT_CELL.descendants(), Cell.from_id(ids["a"])
     for test, fit in (
-        (".web", "a a1 b1 c"),
-        (nu.Str(".") + "web", "a a1 b1 c"),
-        ("a .web", "a1"),
-        (lambda c: c.cls.contains("web"), "a a1 b1 c"),
+        (web, "a a1 b1 c"),
         (lambda c: c.children().exists(), "a a1 b"),
-        (lambda c: c.children().filter(".web").exists(), "a b"),
+        (lambda c: c.children().filter(web).exists(), "a b"),
         (lambda c: c.parent().contains(ids["a2"]), "a a1 a2 b c"),
         (a, "a"),
         (a.descendants(), "a1 deep a2"),
@@ -119,7 +124,6 @@ async def test_a_test_is_a_selector_a_function_or_some_cells(cells, ids, named):
         (partial(lambda name, c: c.name == name, "b"), "b"),
         # reads NULL for every one
         (lambda c: c.attributes.get_item("no", nu.NullForm()), ""),
-        (Cell.from_id(ids["loose"]).name, ""),
     ):
         assert await named(every.filter(test)) == fit
         left = [name for name in "a a1 deep a2 b b1 c".split() if name not in fit.split()]
@@ -127,7 +131,7 @@ async def test_a_test_is_a_selector_a_function_or_some_cells(cells, ids, named):
 
 
 def test_what_can_be_no_test_is_refused():
-    for test in (Run.from_id("x"), Runs.tops(), 3, None):
+    for test in (Run.from_id("x"), Runs.tops(), 3, None, ".web", nu.Str("a"), ROOT_CELL.name):
         for keep in (Cells.tops().filter, Cells.tops().exclude):
             with pytest.raises(TypeError, match="a test is a function, a Cell or some to be one"):
                 keep(test)
@@ -135,19 +139,13 @@ def test_what_can_be_no_test_is_refused():
 
 async def test_filters_go_on_from_filters(ids, named):
     every = ROOT_CELL.descendants()
-    assert await named(every.filter(".web").exclude("c").filter(lambda c: c.parent().exists())) == (
-        "a a1 b1"
+    assert await named(
+        every.filter(web).exclude(called("c")).filter(lambda c: c.parent().exists())
+    ) == ("a a1 b1")
+    assert (
+        await named(every.filter(every.filter(every.filter(web)).exclude(called("a")))) == "a1 b1 c"
     )
-    assert await named(every.filter(every.filter(every.filter(".web")).exclude("a"))) == "a1 b1 c"
-    assert await named(every.exclude(every.exclude(".web"))) == "a a1 b1 c"
-
-
-@WAYS
-async def test_a_bad_selector_is_refused_even_with_no_cell_to_try_it_on(cells, ids, read):
-    for some in (ROOT_CELL.children(), Cells.of()):
-        for tested in (some.filter("[name"), some.exclude("[name")):
-            with pytest.raises(ValueError, match=r"^selector '\[name', position 5: "):
-                await read(tested.to_list())
+    assert await named(every.exclude(every.exclude(web))) == "a a1 b1 c"
 
 
 # --- one of them, or a value ---
@@ -164,20 +162,20 @@ async def test_one_of_them(cells, ids, read):
         (some.nth(3), None),
         (some.nth(-1), None),
         (some.nth(nu.NullForm()), None),
-        (some.filter("nope").first(), None),
-        (some.filter("nope").last(), None),
-        (some.filter("nope").nth(0), None),
+        (some.filter(called("nope")).first(), None),
+        (some.filter(called("nope")).last(), None),
+        (some.filter(called("nope")).nth(0), None),
     ):
         assert none(await read(one)) == ids.get(name)
         assert none(await read(one.name)) == name
         assert await read(one.exists()) is (name is not None)
     assert await read(some.exists()) is True
-    assert await read(some.filter("nope").exists()) is False
+    assert await read(some.filter(called("nope")).exists()) is False
 
 
 async def test_a_change_of_one_that_is_not_there_is_refused(cells, ids):
     with pytest.raises(Missing):
-        await cells.run(ROOT_CELL.children().filter("nope").first().detach())
+        await cells.run(ROOT_CELL.children().filter(called("nope")).first().detach())
 
 
 @BOTH
@@ -238,11 +236,11 @@ async def test_three_deep_each_reads_all_three(cells, ids, read):
 
 
 @WAYS
-async def test_steps_and_selectors_in_a_function_read_the_outer_cell(cells, ids, read):
+async def test_steps_and_tests_in_a_function_read_the_outer_cell(cells, ids, read):
     pairs = ROOT_CELL.children().map(
         lambda a: (
             a.children()
-            .filter(a.children().filter(".web"))
+            .filter(a.children().filter(web))
             .union(a)
             .parent()
             .filter(lambda up: up.contains(a))
@@ -357,19 +355,27 @@ async def test_an_each_in_an_each(cells, ids):
 @WAYS
 async def test_a_change_is_of_every_one(cells, ids, read, named):
     some, every = ROOT_CELL.children(), ROOT_CELL.descendants()
-    for change, selector, found in (
-        (some.set_attribute("n", 1), "[n=1]", "a b c"),
-        (some.filter(".web").remove_attribute("n"), "[n]", "b"),
-        (every.add_class("x", "y"), ".x.y", "a a1 deep a2 b b1 c"),
-        (some.remove_class("x", "web"), ".x", "a1 deep a2 b1"),
-        (every.toggle_class("x"), ".x", "a b c"),
-        (every.toggle_class("x", some.exists()), ".x", "a a1 deep a2 b b1 c"),
-        (every.select(".web").toggle_class("x", False), ".x", "a deep a2 b c"),
-        (Cells.of(ids["a1"], ids["c"]).toggle_class("x", False), ".x", "a deep a2 b"),
-        (some.children().detach(), "*", "a b c"),
+
+    def x(c):
+        return c.cls.contains("x")
+
+    for change, fits, found in (
+        (some.set_attribute("n", 1), lambda c: c.attributes.get_item("n", 0) == 1, "a b c"),
+        (some.filter(web).remove_attribute("n"), lambda c: c.attributes.contains("n"), "b"),
+        (
+            every.add_class("x", "y"),
+            lambda c: x(c).and_(c.cls.contains("y")),
+            "a a1 deep a2 b b1 c",
+        ),
+        (some.remove_class("x", "web"), x, "a1 deep a2 b1"),
+        (every.toggle_class("x"), x, "a b c"),
+        (every.toggle_class("x", some.exists()), x, "a a1 deep a2 b b1 c"),
+        (every.descendants().filter(web).toggle_class("x", False), x, "a deep a2 b c"),
+        (Cells.of(ids["a1"], ids["c"]).toggle_class("x", False), x, "a deep a2 b"),
+        (some.children().detach(), lambda c: True, "a b c"),
     ):
         await read(change)
-        assert await named(ROOT_CELL.select(selector)) == found
+        assert await named(every.filter(fits)) == found
     assert await named(Cells.of(ids["a1"]).descendants()) == "deep"
 
 
@@ -378,7 +384,7 @@ async def test_a_change_is_of_every_one(cells, ids, read, named):
 async def test_one_goes_around_many_and_away_again(cells, ids, read, named):
     box = Cell.from_id(ids["loose"])
     await read(box.set_name("box"))
-    some = ROOT_CELL.children().exclude(".web").union(ids["a2"])
+    some = ROOT_CELL.children().exclude(web).union(ids["a2"])
     await read(some.wrap_all(box))
     assert await named(ROOT_CELL.children()) == "a loose c"
     assert await named(box.children()) == "b a2"
@@ -404,12 +410,14 @@ CHANGES = {
 async def test_a_change_of_none_changes_nothing(cells, ids, change):
     stored = kv.atomic(nu.List.of(Store.cells.extract(), Store.cell_children.extract()))
     was = await cells.run(stored)
-    await cells.run(CHANGES[change](ROOT_CELL.select("nope"), Cell.from_id(ids["b"])))
+    await cells.run(
+        CHANGES[change](ROOT_CELL.descendants().filter(called("nope")), Cell.from_id(ids["b"]))
+    )
     assert await cells.run(stored) == was
 
 
 async def test_a_change_of_none_asks_for_no_parent_but_for_right_names(cells, ids):
-    none = ROOT_CELL.select("nope")
+    none = ROOT_CELL.descendants().filter(called("nope"))
     await cells.run(none.wrap_all("no such cell"))
     for wrong in (
         none.set_attribute("id", 1),
@@ -452,7 +460,12 @@ async def test_a_walk_is_one_state_and_a_function_reads_when_its_turn_comes(cell
 
 @BOTH
 async def test_in_an_atomic_all_of_it_sees_what_was_written(cells, ids):
-    paths = ROOT_CELL.children().filter(".new").map(lambda c: c.path()).to_list()
+    paths = (
+        ROOT_CELL.children()
+        .filter(lambda c: c.cls.contains("new"))
+        .map(lambda c: c.path())
+        .to_list()
+    )
     b = Cell.from_id(ids["b"])
     changed = b.set_name("x") >> b.add_class("new") >> add(ROOT, "y", cls=["new"])
     await cells.run(kv.atomic(changed >> Held.log.set(paths)))
@@ -462,7 +475,7 @@ async def test_in_an_atomic_all_of_it_sees_what_was_written(cells, ids):
 @BOTH
 async def test_one_that_stopped_early_holds_nothing_up(cells, ids):
     for n in range(20):
-        await cells.run(ROOT_CELL.descendants().parent().filter(".web").first())
+        await cells.run(ROOT_CELL.descendants().parent().filter(web).first())
         await cells.run(add(ROOT, nu.Str("n") + nu.str(n)))
     assert await cells.run(ROOT_CELL.children().count()) == 23
 
@@ -490,38 +503,27 @@ async def test_what_all_find_is_there_once_in_the_order_found(ids, named):
         assert await named(getattr(Cells.of(), step)()) == "", step
 
 
-async def test_a_selector_is_read_from_each_of_them(cells, ids, named):
-    some = Cells.of(ids["b"], ids["a"], ROOT)
-    for found, names in (
-        (some.select(".web"), "b1 a1 a c"),
-        (some.select(":scope > *"), "b1 a1 a2 a b c"),
-        (some.select_one("*"), "b1 a1 a"),
-        (some.select_one(".web ~ *"), "a2"),
-        (some.closest(".web"), "a"),
-        (some.closest(":scope"), "b a root"),
-        (some.closest(":root").select(".web + *"), "a2 b"),
-        (some.select(".web").closest(":not(.web)").select_one(".web"), "b1 a"),
-        (Cells.of().select("*"), ""),
-        (some.select(Cell.from_id(ids["loose"]).name), ""),
-        (some.closest(Cell.from_id(ids["loose"]).name), ""),
+@BOTH
+async def test_descendants_go_as_deep_as_told(cells, ids, named):
+    root, some = ROOT_CELL, Cells.of(ids["b"], ROOT, ids["a"])
+    for depth, one, many in (
+        (0, "", ""),
+        (-1, "", ""),
+        (1, "a b c", "b1 a b c a1 a2"),
+        (2, "a a1 a2 b b1 c", "b1 a a1 a2 b c deep"),
+        (3, "a a1 deep a2 b b1 c", "b1 a a1 deep a2 b c"),
+        (None, "a a1 deep a2 b b1 c", "b1 a a1 deep a2 b c"),
+        (nu.Int(1) + 1, "a a1 a2 b b1 c", "b1 a a1 a2 b c deep"),
+        (nu.NullForm(), "", ""),
     ):
-        assert await named(found) == names
-    for bad in (Cells.of().select("[a"), some.select_one("[a"), Cells.of().closest("[a")):
-        with pytest.raises(ValueError, match=r"^selector '\[a', position 2: "):
-            await cells.run(bad.to_list())
-
-
-async def test_a_selector_can_come_from_the_outer_cell(cells, ids):
-    beside = ROOT_CELL.children().map(
-        lambda a: (
-            ROOT_CELL.children().exclude(a.name).select(nu.Str("#") + a.first_child()).count()
-            + ROOT_CELL.children().filter(a.name).select(nu.Str("#") + a.first_child()).count() * 10
-        )
+        assert await named(root.descendants(depth)) == one
+        assert await named(some.descendants(depth=depth)) == many
+    # a depth that is read from the cell of a function
+    await cells.run(Cell.from_id(ids["a"]).set_attribute("n", 2))
+    deep = root.children().map(
+        lambda a: a.descendants(a.attributes.get_item("n", 0)).map(lambda b: a.name + b.name)
     )
-    with_children = Cells.of(ids["a"], ids["b"])
-    assert await cells.run(beside.first()) == 10
-    same = with_children.map(lambda a: with_children.children().closest(a.name).first().name)
-    assert await cells.run(same.to_list()) == ["a", "b"]
+    assert await cells.run(deep.flatten().to_list()) == ["aa1", "adeep", "aa2"]
 
 
 @pytest.mark.parametrize("cells", ["sqlite"], indirect=True)
@@ -529,7 +531,7 @@ async def test_a_selector_can_come_from_the_outer_cell(cells, ids):
 async def test_the_first_reads_nothing_of_the_others(cells, ids, read):
     for first in (
         ROOT_CELL.children().children().first(),
-        ROOT_CELL.children().filter(".web").first_child().first(),
+        ROOT_CELL.children().filter(web).first_child().first(),
         ROOT_CELL.children().map(lambda c: c.children().first().name).first(),
         nu.Bool(ROOT_CELL.children().descendants().exists()),
     ):
@@ -547,33 +549,40 @@ async def test_any_chain_on_a_random_tree_finds_what_the_spec_says(cells, seed, 
     """Some cells, then up to four steps, each a walk, a test or a union."""
     rng = seeded(seed)
     tree = grow(cells, rng, size=6 + 4 * seed)
-    ids, meaning = list(tree.cells), Meaning(tree)
+    ids = list(tree.cells)
 
     def some():
         return [rng.choice(ids) for _ in range(rng.randrange(1, 4))]
 
     def link(chain, found):
-        kinds = ("walk", "walk", "walk", "select", "test", "function", "cells", "cell", "union")
+        kinds = (
+            "walk",
+            "walk",
+            "walk",
+            "depth",
+            "class",
+            "inside",
+            "cells",
+            "cell",
+            "union",
+        )
         kind, away, other = rng.choice(kinds), rng.random() < 0.5, some()
-        selector = random_selector(rng, tuple(ids))
-        text = spell(rng, selector)
+        word = rng.choice(CLASSES)
         if kind == "walk":
             step = rng.choice(TO_ONE + TO_MANY)
             return getattr(chain, step)(), tree.of_many(step, found), step
-        if kind == "select":
-            use = rng.choice(("select", "select_one", "closest"))
-            if use == "closest":
-                each = [[meaning.closest(id, selector)] for id in found]
-            else:
-                each = [meaning.select(id, selector) for id in found]
-                each = [ids[:1] for ids in each] if use == "select_one" else each
-            flat = dict.fromkeys(id for ids in each for id in ids if id is not None)
-            return getattr(chain, use)(text), list(flat), f"{use} {text!r}"
+        if kind == "depth":
+            depth = rng.randrange(4)
+            return (
+                chain.descendants(depth=depth),
+                tree.of_many("descendants", found, depth),
+                f"{depth} levels",
+            )
         if kind == "union":
             return chain.union(other), list(dict.fromkeys(found + other)), f"union {other}"
         test, fit = {
-            "test": (text, lambda id: meaning.matches(id, selector)),
-            "function": (lambda c: c.children().exists(), lambda id: bool(tree.kids[id])),
+            "class": (lambda c: c.cls.contains(word), lambda id: word in tree.cells[id][1]),
+            "inside": (lambda c: c.children().exists(), lambda id: bool(tree.kids[id])),
             "cells": (Cells.of(other), lambda id: id in other),
             "cell": (Cell.from_id(other[0]), lambda id: id == other[0]),
         }[kind]
@@ -581,7 +590,7 @@ async def test_any_chain_on_a_random_tree_finds_what_the_spec_says(cells, seed, 
         return (
             (chain.exclude if away else chain.filter)(test),
             kept,
-            f"{kind} {away} {other} {text!r}",
+            f"{kind} {away} {other} {word}",
         )
 
     for _ in range(12):

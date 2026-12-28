@@ -14,6 +14,8 @@ from . import walk
 if TYPE_CHECKING:
     from typing_extensions import Self
 
+    from nu.lang import NoneArg
+
     from .many import Many
 
 
@@ -97,9 +99,13 @@ class One(Surface, Form[str], Generic[ManyT]):
         """The ones directly inside it, in order."""
         return self._many._by(self._rows.children, self)
 
-    def descendants(self) -> ManyT:
-        """All inside it, in tree order: each before what is inside it."""
-        return self._many(kv.atomic(walk.Below(self._rows, self)))
+    def descendants(self, depth: nu.IntArg | NoneArg = None) -> ManyT:
+        """All inside it, in tree order: each before what is inside it.
+
+        Args:
+            depth: How many levels to go down at most, 1 for its children. ``None`` for all.
+        """
+        return self._many(kv.atomic(walk.Below(self._rows, self, depth)))
 
     def ancestors(self) -> ManyT:
         """All above it: its parent first, the top last."""

@@ -1,4 +1,4 @@
-"""Rules: what goes around the program of a cell when it runs, by selector.
+"""Rules: what goes around the program of a cell when it runs, by what the cell is.
 
 - :mod:`.fabric`: ``Rules``, what is bound in the Context, and ``RulesRef``, which reads it.
 - :mod:`.provider`: ``rules``, which binds them for a body.

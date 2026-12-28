@@ -10,6 +10,7 @@ from run_specs import log
 import nu
 import nustd.kv as kv
 from nucell.cell import Cell, add
+from nucell.combiners import children_by_class
 from nucell.errors import Missing
 from nucell.run import Here, Run, Runs, rules, run
 from nucell.spec import find_spec
@@ -189,7 +190,7 @@ async def test_one_given_by_its_path_ends_when_it_is_taken_out_and_no_other_does
 
 async def test_cells_that_are_read_from_the_children_follow_them(parents):
     parent = parents.does(
-        "parent", supervise(cells=Cell.from_id(Here.cell).select(":scope > .web"))
+        "parent", supervise(cells=children_by_class(Cell.from_id(Here.cell), ["web"]))
     )
     a = parents.does("a", STAYS, parent)
     with parents.meanwhile(run(parent)):
@@ -384,7 +385,8 @@ async def test_an_edit_reads_the_one_that_is_edited_and_no_other(parents, parent
 
 async def test_a_rule_for_the_children_is_followed(parents, parent):
     a = parents.does("a", log("a"), parent)
-    noted = {"parent > *": lambda program: log("before") >> program}
+    inside = lambda cell: cell.parent().name == "parent"  # noqa: E731
+    noted = [(inside, lambda program: log("before") >> program)]
     with parents.meanwhile(rules(noted, body=run(parent))):
         await parents.went(a, "ok")
     assert parents.said == ["before", "a"]

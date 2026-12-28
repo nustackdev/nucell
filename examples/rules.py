@@ -52,7 +52,7 @@ def everyone() -> nu.Nu:
         nu.print("run by home:")
         >> each
         >> nu.print("and framed by it:")
-        >> rules({"*": framed}, body=each)
+        >> rules([(lambda cell: True, framed)], body=each)
     )
 
 
@@ -68,4 +68,5 @@ program = (
 )
 
 if __name__ == "__main__":
-    nu.run(nu.With(kv.memory_navigator(tags=(Store,)), rules({".timed": timed}), body=program))
+    around = rules([(lambda cell: cell.cls.contains("timed"), timed)])
+    nu.run(nu.With(kv.memory_navigator(tags=(Store,)), around, body=program))

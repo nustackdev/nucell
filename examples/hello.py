@@ -25,7 +25,7 @@ def speaker(text: nu.StrArg) -> nu.Nu:
 
 def listener(to: nu.StrArg) -> nu.Nu:
     other = me / to
-    heard = nu.WaitUntil(other.on_change(), other.matches("[says]"))
+    heard = nu.WaitUntil(other.on_change(), other.attributes.fallback({}).contains("says"))
     return heard >> nu.print(me.name, "hears", other.name, "say:", other.attributes["says"])
 
 

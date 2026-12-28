@@ -17,7 +17,7 @@ help:
 	@echo "  make test            Run all tests"
 	@echo "  make test-cov        Run tests with coverage"
 	@echo "  make test-fast       Run tests (fail fast)"
-	@echo "  make bench           Measure what the tree costs (ONLY=select for some)"
+	@echo "  make bench           Measure what the tree costs (ONLY=find for some)"
 	@echo ""
 	@echo "$(GREEN)Code quality:$(NC)"
 	@echo "  make lint            Check code with ruff"
@@ -25,7 +25,7 @@ help:
 	@echo "  make check           Run format-check + lint"
 	@echo ""
 	@echo "$(GREEN)Packages:$(NC)"
-	@echo "  make build           Build both wheels"
+	@echo "  make build           Build all wheels"
 	@echo ""
 	@echo "$(GREEN)Cleanup:$(NC)"
 	@echo "  make clean           Remove build artifacts"
@@ -83,9 +83,10 @@ check: format-check lint
 	@echo "$(GREEN)All checks passed$(NC)"
 
 build:
-	@echo "$(BLUE)Building the nucell and nucell-std wheels...$(NC)"
+	@echo "$(BLUE)Building the nucell, nucell-std and nucell-select wheels...$(NC)"
 	uv build --wheel
 	uv build --wheel --out-dir dist pkgs/nucell-std
+	uv build --wheel --out-dir dist pkgs/nucell-select
 	@echo "$(GREEN)Built: dist/$(NC)"
 
 clean:

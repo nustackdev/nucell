@@ -7,6 +7,12 @@ from typing import TYPE_CHECKING, NamedTuple
 import nu
 import nustd.kv as kv
 from nucell.cell import Cell, add, make
+from nucell.combiners import (
+    ancestors_by_class,
+    children_by_class,
+    descendants_by_attribute,
+    descendants_by_class,
+)
 
 from .tree import Made, forget
 
@@ -29,8 +35,6 @@ class Case(NamedTuple):
     term: Callable[[Tree], nu.Nu]
     #: For a change: what puts everything back. Not measured.
     undo: Callable[[Tree], nu.Nu] | None = None
-    #: It looks for what is nowhere.
-    in_vain: bool = False
 
 
 def _add_many(t: Tree) -> nu.Nu:
@@ -77,7 +81,6 @@ CASES = [
     # --- many: from all inside one board ---
     Case("many first", lambda t: t.board.descendants().first()),
     Case("many count", lambda t: t.board.descendants().count()),
-    Case("many filter selector", lambda t: t.board.descendants().filter(".web")),
     Case(
         "many filter function",
         lambda t: t.board.descendants().filter(lambda c: c.cls.contains("web")),
@@ -92,27 +95,11 @@ CASES = [
     Case("many parent", lambda t: t.board.descendants().parent()),
     Case("many next", lambda t: t.board.descendants().next()),
     Case("many children", lambda t: t.board.descendants().children()),
-    Case("many closest", lambda t: t.board.descendants().closest(".board")),
-    Case("many select", lambda t: t.board.children().select(".board .web")),
-    # --- selectors ---
-    Case("select .web", lambda t: t.root.select(".web")),
-    Case("select [size=7]", lambda t: t.root.select("[size=7]")),
-    Case("select .board .card .web", lambda t: t.root.select(".board .card .web")),
-    Case("select .web + .card", lambda t: t.root.select(".web + .card")),
-    Case("select .web ~ .web", lambda t: t.root.select(".web ~ .web")),
-    Case("select .none ~ .card", lambda t: t.root.select(".none ~ .card"), in_vain=True),
-    Case("select :not(.web)", lambda t: t.root.select(":not(.web)")),
-    Case("select :has(> .web)", lambda t: t.root.select(":has(> .web)")),
-    Case("select .web:has(.web)", lambda t: t.root.select(".web:has(.web)")),
-    Case("select .web:has(none)", lambda t: t.root.select(".web:has(none)"), in_vain=True),
-    Case("select :scope > .board", lambda t: t.root.select(":scope > .board")),
-    Case("select in part *", lambda t: t.part.select("*")),
-    Case("select in part part > p5", lambda t: t.part.select("part > p5")),
-    Case("select_one .web", lambda t: t.root.select_one(".web")),
-    Case("matches .card", lambda t: t.card.matches(".card")),
-    Case("matches .board .card", lambda t: t.card.matches(".board .card")),
-    Case("matches :has(+ .card)", lambda t: t.card.matches(":has(+ .card)")),
-    Case("closest .board", lambda t: t.card.closest(".board")),
+    # --- the combiners ---
+    Case("find descendants_by_class", lambda t: descendants_by_class(t.root, ["web"])),
+    Case("find children_by_class", lambda t: children_by_class(t.root, ["board"])),
+    Case("find ancestors_by_class", lambda t: ancestors_by_class(t.card, ["board"])),
+    Case("find descendants_by_attribute", lambda t: descendants_by_attribute(t.root, "size", 7)),
     # --- new cells ---
     Case("new make", lambda t: make(into=Made.id), lambda t: forget(Made.id)),
     Case(

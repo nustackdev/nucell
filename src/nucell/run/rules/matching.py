@@ -5,33 +5,31 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import nu
-from nu.lang import Null, is_null
-from nucell.cell.find import reader
-from nucell.lang.selector import parse_selector
 
-from .fabric import Rules, RulesRef
+from .fabric import Asked, Rules, RulesRef
 
 
 if TYPE_CHECKING:
-    from nucell.cell.find import Reader
+    from nu.engine import Program
 
 
 __all__ = ["transforms_for"]
 
 
 @nu.host
-def _TransformsFor(rules: Rules | Null, cell: str, reader: Reader) -> list[nu.Transform]:  # noqa: N802
-    if is_null(rules):
-        return []
-    # The first rule is the outermost, so its transform comes last.
-    return [
-        transform
-        for selector, transform in reversed(rules.pairs)
-        if reader.matches(cell, parse_selector(selector))
-    ]
+def _Asks(rules: Rules) -> Program:  # noqa: N802
+    return rules.asks
+
+
+@nu.host
+def _Chosen(rules: Rules, answers: list[bool]) -> list[nu.Transform]:  # noqa: N802
+    """The transforms of the rules that said yes. The first rule is the outermost, so it comes last."""
+    said = zip(rules.pairs, answers, strict=True)
+    return [transform for (_, transform), yes in said if yes][::-1]
 
 
 def transforms_for(cell: nu.StrArg) -> nu.Nu:
-    """The transforms of the bound rules that ``cell`` matches, in the order to apply them."""
-    # One reader for all, so that what several rules look at is read once.
-    return _TransformsFor(RulesRef(), cell, reader())
+    """The transforms of the bound rules that are for ``cell``, in the order to apply them."""
+    # The functions are values here, so what they ask is a program only now. It runs right here.
+    asked = nu.let(Asked, nu.MProgram(_Asks(RulesRef())).eval(), cell=cell)
+    return nu.If(RulesRef().exists(), _Chosen(RulesRef(), asked), nu.Literal(factory=list))

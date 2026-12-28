@@ -19,6 +19,8 @@ if TYPE_CHECKING:
 
     from typing_extensions import Self
 
+    from nu.lang import NoneArg
+
 
 __all__ = ["Many"]
 
@@ -144,17 +146,11 @@ class Many(nu.Iterator[str], Generic[OneT]):
                 return keep(self, lambda id: these.contains(id))
 
             return type(self)(kv.atomic(nu.let(one_of, these=self.of(test).to_set())))
-        if not isinstance(test, (nu.Nu, str)):
-            raise self._no_test(test)
-        return self._tested_by_text(test, keep)
+        raise self._no_test(test)
 
     def _no_test(self, test: object) -> TypeError:
         one = self._one.__name__
         return TypeError(f"a test is a function, a {one} or some to be one of, not {test!r}")
-
-    def _tested_by_text(self, test: nu.StrArg, keep: Callable[[nu.Nu, Callable], nu.Nu]) -> Self:
-        """As :meth:`_tested`, for a ``test`` that is a text. There is none, unless a subclass has one."""
-        raise self._no_test(test)
 
     def union(self, *others: nu.StrArg | nu.ListArg[str] | nu.Iterator) -> Self:
         """These and then ``others``, each once."""
@@ -244,9 +240,9 @@ class Many(nu.Iterator[str], Generic[OneT]):
         """The children of all."""
         return self._walk(lambda one: one.children())
 
-    def descendants(self) -> Self:
-        """All inside any of them."""
-        return self._walk(lambda one: one.descendants())
+    def descendants(self, depth: nu.IntArg | NoneArg = None) -> Self:
+        """All inside any of them, at most ``depth`` levels below it. ``None`` for all."""
+        return self._walk(lambda one: one.descendants(depth))
 
     def ancestors(self) -> Self:
         """All above any of them."""

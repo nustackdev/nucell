@@ -154,7 +154,6 @@ def test_look_covers_every_public_read():
     """A new property or method on ``Cell`` needs a place in this file."""
     public = {name for name in {**vars(One), **vars(Cell)} if not name.startswith("_")}
     others = {"from_path", "from_id", "id", "contains", "is_before"}
-    others |= {"select", "select_one", "matches", "closest"}
     watches = {"on_change", "on_content_change", "on_entry_change", "on_children_change"}
     # The changes. The methods are named as the functions they call.
     changes = set(ops.__all__) & public
@@ -296,7 +295,9 @@ async def test_a_path_follows_the_place_and_an_id_the_cell(cells, ids):
 
 async def test_a_term_is_read_when_the_cell_is_used(cells, ids):
     by_path, by_id = Cell.from_path(Held.text), Cell.from_id(Held.text)
-    below, chosen = Cell.from_id(ROOT) / Held.text, Cell.from_id(ROOT).select(Held.text).to_list()
+    root = Cell.from_id(ROOT)
+    below = root / Held.text
+    chosen = root.descendants().filter(lambda c: c.name == Held.text).to_list()
     for name in ("team", "status"):
         await cells.run(Held.text.set(f"/{name}"))
         assert await cells.run(by_path.name) == name
@@ -310,10 +311,6 @@ async def test_a_term_is_read_when_the_cell_is_used(cells, ids):
 TAKES_TEXT = {
     "from_path": lambda text: Cell.from_path(text),
     "/": lambda text: Cell.from_id(ROOT) / text,
-    "select": lambda text: Cell.from_id(ROOT).select(text).to_list(),
-    "select_one": lambda text: Cell.from_id(ROOT).select_one(text),
-    "matches": lambda text: Cell.from_id(ROOT).matches(text),
-    "closest": lambda text: Cell.from_id(ROOT).closest(text),
 }
 
 
@@ -329,10 +326,6 @@ TAKES_TEXT = {
         ("from_path", "/a//b", "path '/a//b', position 3: a step is missing"),
         ("from_path", "", "path '', position 0: a step is missing"),
         ("/", "a b", "path 'a b', position 1: "),
-        ("select", ".a >", "selector '.a >', position 4: "),
-        ("select_one", "> a", "selector '> a', position 0: "),
-        ("matches", "[name", "selector '[name', position 5: "),
-        ("closest", ":is(a", "selector ':is(a', position 5: "),
     ],
 )
 async def test_bad_text_is_refused_when_it_runs(cells, take, text, why):
@@ -436,8 +429,6 @@ async def test_no_cell_reads_empty_and_a_change_says_where_it_looked(cells, ids,
     assert await look(cells, cell, ids) == NOTHING
     for read in (cell, cell.id, cell / "team"):
         assert none(await cells.run(read)) is None
-    assert await cells.run(cell.select("*").to_list()) == []
-    assert await cells.run(cell.matches("*")) is False
     for one, other in ((cell, ROOT), (Cell.from_id(ROOT), cell), (cell, cell)):
         assert await cells.run(one.contains(other)) is False
         assert await cells.run(one.is_before(other)) is False
@@ -445,12 +436,6 @@ async def test_no_cell_reads_empty_and_a_change_says_where_it_looked(cells, ids,
         with pytest.raises(Missing) as missing:
             await cells.run(change)
         assert str(missing.value).startswith("no cell " + where.format(**ids))
-
-
-async def test_a_selector_that_reads_null_finds_nothing(cells, ids):
-    for text in (Cell.from_id(ids["loose"]).name, Cell.from_id("nope").path()):
-        assert await cells.run(Cell.from_id(ROOT).select(text).to_list()) == []
-        assert await cells.run(Cell.from_id(ROOT).matches(text)) is False
 
 
 async def test_a_fallback_stands_in_for_what_is_not_there(cells, ids):
@@ -506,8 +491,6 @@ async def test_a_tree_may_be_deeper_than_python_can_nest(cells):
     assert await cells.run(Cell.from_id(ROOT).contains(last))
     assert await cells.run((last / "../..").is_before(last))
     assert await cells.run(Cell.from_id(ROOT).descendants().count()) == depth
-    assert await cells.run(Cell.from_id(ROOT).select("d d > d").count()) == depth - 2
-    assert await cells.run(last.matches("d > d d"))
 
 
 # --- two cells ---
