@@ -15,6 +15,9 @@ name another gives up.
 Cells are given by id or as a :class:`~nucell.cell.Cell`, and where an op
 takes many, also as a stream or a list. Arguments are read once, before
 anything is written. One that reads NULL is refused.
+
+All but ``make`` and ``add`` are what the methods of a ``Cell`` call. What each
+does in full, and what it raises, is said there.
 """
 
 from .around import unwrap, wrap_all

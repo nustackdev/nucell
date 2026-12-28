@@ -15,7 +15,7 @@ from nucell.cell.walk import known, up
 from nucell.errors import Refused
 from nucell.store import ROOT, Store
 
-from .checks import Args, change_each, free_name, take_name, taken
+from .checks import Args, change_every, every, free_name, take_name, taken
 
 
 if TYPE_CHECKING:
@@ -136,14 +136,12 @@ def leave_all(parent: nu.Ref) -> nu.Nu:
     All leave before the first one enters, so a name that one gives up is free for another.
     """
     children = Store.entries[parent].children
-    return nu.ForEachDo(
-        Args.cells, lambda cell: nu.IfDo(children.contains(cell).not_(), leave(cell))
-    )
+    return every(lambda cell: nu.IfDo(children.contains(cell).not_(), leave(cell)))
 
 
 def seat_all(parent: nu.Ref, at: nu.Ref) -> nu.Nu:
     """Put ``Args.cells`` side by side right after the child ``at`` of ``parent``. Moves ``at`` along."""
-    return nu.ForEachDo(Args.cells, lambda cell: seat(cell, parent, at) >> at.set(cell))
+    return every(lambda cell: seat(cell, parent, at) >> at.set(cell))
 
 
 def _place(
@@ -159,7 +157,7 @@ def _place(
     """
 
     def placed(parent: nu.Ref, at: nu.Ref, line: nu.Ref) -> nu.Nu:
-        checks = nu.ForEachDo(Args.cells, lambda cell: checked(cell, parent, line))
+        checks = every(lambda cell: checked(cell, parent, line))
         moved = leave_all(parent) >> seat_all(parent, at)
         if out is UNSET:
             return checks >> moved
@@ -173,7 +171,7 @@ def _place(
     )
 
 
-def _into(
+def _place_into(
     parent: nu.StrArg, cells: tuple[CellsArg, ...], start: Callable[[nu.Ref], nu.Nu], **more: object
 ) -> nu.Nu:
     """Place ``cells`` under ``parent``."""
@@ -182,7 +180,7 @@ def _into(
     )
 
 
-def _beside(
+def _place_beside(
     cell: nu.StrArg, cells: tuple[CellsArg, ...], start: Callable[[nu.Ref], nu.Nu], **more: object
 ) -> nu.Nu:
     """Place ``cells`` under the parent of ``cell``."""
@@ -194,51 +192,28 @@ def _beside(
 
 
 def append(parent: nu.StrArg, *cells: CellsArg) -> Change:
-    """Put cells into ``parent`` as its last children, side by side, in the order given.
-
-    A cell that has a parent is moved, with all inside it. One given twice
-    counts where it was given last. When one is inside another, both end up
-    directly in ``parent``. All of this is the same wherever cells are placed.
-
-    A cell that only changes its place among its siblings keeps its entry, and
-    whoever watches it or its parent is told. One that is in its place already
-    is left alone.
-
-    Raises:
-        Missing: No such parent, or one of ``cells`` is none.
-        Exists: Two children of ``parent`` would have the same name.
-        Refused: One of them is root, has no name, or ``parent`` is inside it.
-    """
-    return _into(parent, cells, lambda children: children.last(default=""))
+    """Put cells into ``parent`` as its last children."""
+    return _place_into(parent, cells, lambda children: children.last(default=""))
 
 
 def prepend(parent: nu.StrArg, *cells: CellsArg) -> Change:
-    """Put cells into ``parent`` as its first children. Else as :func:`append`."""
-    return _into(parent, cells, lambda children: "")
+    """Put cells into ``parent`` as its first children."""
+    return _place_into(parent, cells, lambda children: "")
 
 
 def before(cell: nu.StrArg, *cells: CellsArg) -> Change:
-    """Put ``cells`` right before ``cell``, which may be one of them.
-
-    Raises:
-        Missing: One of them is no cell.
-        Exists: As :func:`append`.
-        Refused: As :func:`append`, or ``cell`` has no parent.
-    """
-    return _beside(cell, cells, lambda children: child_before(children, Args.cell))
+    """Put ``cells`` right before ``cell``."""
+    return _place_beside(cell, cells, lambda children: child_before(children, Args.cell))
 
 
 def after(cell: nu.StrArg, *cells: CellsArg) -> Change:
-    """Put ``cells`` right after ``cell``. Else as :func:`before`."""
-    return _beside(cell, cells, lambda children: Args.cell)
+    """Put ``cells`` right after ``cell``."""
+    return _place_beside(cell, cells, lambda children: Args.cell)
 
 
 def replace_with(cell: nu.StrArg, *cells: CellsArg) -> Change:
-    """Put ``cells`` where ``cell`` is and detach that one, unless it is one of them.
-
-    One of them can have its name. Raises as :func:`before`.
-    """
-    return _beside(
+    """Put ``cells`` where ``cell`` is and detach that one, unless it is one of them."""
+    return _place_beside(
         cell,
         cells,
         lambda children: child_before(children, Args.cell),
@@ -247,18 +222,11 @@ def replace_with(cell: nu.StrArg, *cells: CellsArg) -> Change:
 
 
 def replace_children(parent: nu.StrArg, *cells: CellsArg) -> Change:
-    """Make ``cells`` the children of ``parent``, and detach the ones it had. Raises as :func:`append`."""
+    """Make ``cells`` the children of ``parent``, and detach the ones it had."""
     children = Store.entries[Args.parent].children
-    return _into(parent, cells, lambda children: "", out=nu.list(children.keys()))
+    return _place_into(parent, cells, lambda children: "", out=nu.list(children.keys()))
 
 
 def detach(cell: CellsArg) -> Change:
-    """Take a cell, or each of many, out from under its parent. It keeps its name and its subtree.
-
-    A cell that has no parent is left as it is.
-
-    Raises:
-        Missing: No such cell.
-        Refused: It is root.
-    """
-    return change_each(cell, lambda cell: not_root(cell, "detached") >> take_out(cell))
+    """Take a cell, or each of many, out from under its parent."""
+    return change_every(cell, every(lambda cell: not_root(cell, "detached") >> take_out(cell)))

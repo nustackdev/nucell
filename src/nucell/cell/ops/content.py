@@ -38,22 +38,5 @@ def fill_given(cell: nu.Ref) -> nu.Nu:
 def set_content(
     cell: nu.StrArg, spec: nu.StrArg, version: nu.StrArg, args: nu.StrArg = ""
 ) -> Change:
-    """Give a cell its content: a Spec, a version of it and args. Replaces what it had.
-
-    Only written down. Whether there is such a Spec, and what the args say, is
-    not looked at, so its package doesn't have to be installed.
-
-    Args:
-        cell: The cell.
-        spec: The id of the Spec, ``<package>.<name>``.
-        version: The version of the Spec, a text.
-        args: Python source that sets ``args`` to a dict, by parameter of the
-            Spec: ``args = {"start": 3}``. Any Python may come before it,
-            imports too. ``""`` for no args.
-
-    Raises:
-        Missing: No such cell.
-        Refused: ``spec`` is not an id, ``version`` not a text or empty, or
-            ``args`` not a text.
-    """
+    """Give a cell its content: a Spec, a version of it and args."""
     return change(cell, fill_given(Args.cell), spec=spec, version=version, args=args)

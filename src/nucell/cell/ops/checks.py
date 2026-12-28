@@ -36,7 +36,8 @@ __all__ = [
     "SpecId",
     "SpecVersion",
     "change",
-    "change_each",
+    "change_every",
+    "every",
     "free_name",
     "given",
     "take_name",
@@ -121,10 +122,14 @@ def change(cell: nu.StrArg, body: nu.Nu, **args: object) -> nu.Nu:
     return kv.atomic(nu.let(Args, body, cell=known(cell), **given(**args)))
 
 
-def change_each(cells: CellsArg, body: Callable[[nu.Ref], nu.Nu], **args: object) -> nu.Nu:
-    """The same on every one of ``cells``: all or none."""
-    every = nu.ForEachDo(Args.cells, body)
-    return kv.atomic(nu.let(Args, every, cells=taken(cells), **given(**args)))
+def change_every(cells: CellsArg, body: nu.Nu, **args: object) -> nu.Nu:
+    """An op on ``Args.cells``, which :func:`every` goes over: as :func:`change`, all or none."""
+    return kv.atomic(nu.let(Args, body, cells=taken(cells), **given(**args)))
+
+
+def every(body: Callable[[nu.Ref], nu.Nu]) -> nu.Nu:
+    """The same on each of ``Args.cells``."""
+    return nu.ForEachDo(Args.cells, body)
 
 
 # --- what a value may be: each yields it, or refuses ---
@@ -209,10 +214,10 @@ def SpecArgs(args: object) -> str:  # noqa: N802
 def take_name(cell: nu.Ref, parent: nu.Ref) -> nu.Nu:
     """Give ``cell`` its name among the children of ``parent``. Refused when one has it."""
     name, names = Store.cells[cell].name, Store.indexes.by_name[parent].ids
-    taken = nu.Reject(
+    free = nu.Reject(
         names.contains(name), "the name ", name, " is taken in ", parent, exc_cls=Exists
     )
-    return taken >> names.set_item(name, cell)
+    return free >> names.set_item(name, cell)
 
 
 def free_name(cell: nu.Ref, parent: nu.Ref) -> nu.Nu:

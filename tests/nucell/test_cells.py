@@ -408,6 +408,21 @@ async def test_a_change_of_none_changes_nothing(cells, ids, change):
     assert await cells.run(stored) == was
 
 
+async def test_a_change_of_none_asks_for_no_parent_but_for_right_names(cells, ids):
+    none = ROOT_CELL.select("nope")
+    await cells.run(none.wrap_all("no such cell"))
+    for wrong in (
+        none.set_attribute("id", 1),
+        none.set_attribute("x", [1]),
+        none.remove_attribute("a.b"),
+        none.add_class("x", "a.b"),
+        none.remove_class("a.b"),
+        none.toggle_class("a.b"),
+    ):
+        with pytest.raises(Refused):
+            await cells.run(wrong)
+
+
 async def test_a_change_is_of_all_or_of_none(cells, ids, named):
     some = ROOT_CELL.children()
     with pytest.raises(Refused):

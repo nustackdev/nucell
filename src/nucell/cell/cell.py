@@ -257,7 +257,7 @@ class Cell(Surface, Form[str]):
 
     # --- changes ---
     # Each is one commit, all or nothing, and part of a bigger ``atomic`` around it.
-    # What they raise is said in :mod:`.ops`.
+    # Arguments are read once, before anything is written. One that reads NULL is Refused.
 
     def clone(
         self,
@@ -269,7 +269,13 @@ class Cell(Surface, Form[str]):
         """Make a copy, detached and with an id of its own, which ``into`` is set to.
 
         Its content is copied, its Runs and State are not. With ``subtree``
-        all cells inside it are copied too. ``name`` is for the copy.
+        all cells inside it are copied too. ``name`` is for the copy, which
+        else has the name of this cell.
+
+        Raises:
+            Missing: There is no cell.
+            Exists: No free id was found.
+            Refused: ``name`` is not a slug.
         """
         return ops.clone(self, subtree=subtree, name=name, into=into)
 
@@ -278,68 +284,137 @@ class Cell(Surface, Form[str]):
 
         Takes any number: a ``Cell``, an id, a stream or a list of ids. They
         go in side by side, in the order given. One that has a parent is
-        moved, with all inside it. So it is wherever cells are placed.
+        moved, with all inside it. One given twice counts where it was given
+        last. When one is inside another, both end up directly in here. So it
+        is wherever cells are placed.
+
+        A cell that only changes its place among its siblings keeps its entry,
+        and whoever watches it or its parent is told. One that is in its place
+        already is left alone.
+
+        Raises:
+            Missing: This cell is not there, or one of ``cells``.
+            Exists: Two siblings would have the same name.
+            Refused: One of ``cells`` is root, has no name, or this cell is
+                inside it.
         """
         return ops.append(self, *cells)
 
     def prepend(self, *cells: CellsArg) -> Change:
-        """Put cells into it as its first children."""
+        """Put cells into it as its first children. Else as :meth:`append`."""
         return ops.prepend(self, *cells)
 
     def before(self, *cells: CellsArg) -> Change:
-        """Put cells right before it. Refused when it has no parent."""
+        """Put cells right before it. It may be one of them.
+
+        Raises:
+            Missing: As :meth:`append`.
+            Exists: As :meth:`append`.
+            Refused: As :meth:`append`, or this cell has no parent.
+        """
         return ops.before(self, *cells)
 
     def after(self, *cells: CellsArg) -> Change:
-        """Put cells right after it. Refused when it has no parent."""
+        """Put cells right after it. Else as :meth:`before`."""
         return ops.after(self, *cells)
 
     def replace_with(self, *cells: CellsArg) -> Change:
-        """Put cells where it is and detach it, unless it is one of them."""
+        """Put cells where it is and detach it, unless it is one of them.
+
+        One of them may have its name. Raises as :meth:`before`.
+        """
         return ops.replace_with(self, *cells)
 
     def replace_children(self, *cells: CellsArg) -> Change:
-        """Make these its children, and detach the ones it had."""
+        """Make these its children, and detach the ones it had. Raises as :meth:`append`."""
         return ops.replace_children(self, *cells)
 
     def detach(self) -> Change:
-        """Take it out of its parent, with all inside it. It still exists."""
+        """Take it out of its parent, with all inside it. It still exists, and keeps its name.
+
+        One that has no parent is left as it is.
+
+        Raises:
+            Missing: There is no cell.
+            Refused: It is root.
+        """
         return ops.detach(self)
 
     def set_name(self, name: nu.StrArg | NoneArg) -> Change:
-        """Give it another name. ``None`` takes it away, only when it has no parent."""
+        """Give it another name. ``None`` takes it away, only when it has no parent.
+
+        Raises:
+            Missing: There is no cell.
+            Exists: A sibling has the name.
+            Refused: Not a slug, or ``None`` for a cell that has a parent.
+        """
         return ops.set_name(self, name)
 
     def set_attribute(self, name: nu.StrArg, value: AttributeArg) -> Change:
-        """Set one attribute and leave the others alone."""
+        """Set one attribute and leave the others alone.
+
+        Raises:
+            Missing: There is no cell.
+            Refused: ``name`` is not a slug, or is id, name or class, or
+                ``value`` is not a str, int, float or bool.
+        """
         return ops.set_attribute(self, name, value)
 
     def remove_attribute(self, name: nu.StrArg) -> Change:
-        """Remove one attribute. Nothing happens when it has none of that name."""
+        """Remove one attribute. Nothing happens when it has none of that name.
+
+        Raises:
+            Missing: There is no cell.
+            Refused: ``name`` is one that no attribute can have.
+        """
         return ops.remove_attribute(self, name)
 
     def set_attributes(self, attributes: nu.DictArg[str, AttributeArg]) -> Change:
-        """Replace all attributes."""
+        """Replace all attributes. Raises as :meth:`set_attribute`."""
         return ops.set_attributes(self, attributes)
 
     def add_class(self, *names: nu.StrArg) -> Change:
-        """Add names to its class. One that is there already stays as it is."""
+        """Add names to its class. One that is there already stays as it is.
+
+        Raises:
+            Missing: There is no cell.
+            Refused: A name is not a slug.
+        """
         return ops.add_class(self, *names)
 
     def remove_class(self, *names: nu.StrArg) -> Change:
-        """Take names out of its class. One that is not there is fine."""
+        """Take names out of its class. One that is not there is fine. Raises as :meth:`add_class`."""
         return ops.remove_class(self, *names)
 
     def toggle_class(self, name: nu.StrArg, on: nu.BoolArg | Unset = UNSET) -> Change:
-        """Add a name to its class, or take it out when it is there. ``on`` decides it instead."""
+        """Add a name to its class, or take it out when it is there. ``on`` decides it instead.
+
+        Raises as :meth:`add_class`.
+        """
         return ops.toggle_class(self, name, on)
 
     def set_class(self, names: nu.ListArg[str]) -> Change:
-        """Replace its whole class."""
+        """Replace its whole class. It is kept as it is given. Raises as :meth:`add_class`."""
         return ops.set_class(self, names)
 
     def set_content(self, spec: nu.StrArg, version: nu.StrArg, args: nu.StrArg = "") -> Change:
-        """Set which Spec it holds, in which version and with what args."""
+        """Set which Spec it holds, in which version and with what args. Replaces what it had.
+
+        Only written down. Whether there is such a Spec, and what the args say,
+        is not looked at, so its package doesn't have to be installed.
+
+        Args:
+            spec: The id of the Spec, ``<package>.<name>``.
+            version: The version of the Spec, a text.
+            args: Python source that sets ``args`` to a dict, by parameter of
+                the Spec: ``args = {"start": 3}``. Any Python may come before
+                it, imports too. ``""`` for no args.
+
+        Raises:
+            Missing: There is no cell.
+            Refused: ``spec`` is not an id, ``version`` not a text or empty, or
+                ``args`` not a text.
+        """
         return ops.set_content(self, spec, version, args)
 
     # --- selecting ---
@@ -657,7 +732,8 @@ class Cells(nu.Iterator):
         )
 
     # --- changes of every one of them ---
-    # All are changed, or none when one is refused. With none of them nothing happens.
+    # All are changed, or none when one is refused. With none of them nothing is written.
+    # They raise what the same one of a Cell does.
 
     def detach(self) -> Change:
         """Take each out of its parent, with all inside it."""
@@ -689,13 +765,24 @@ class Cells(nu.Iterator):
     def wrap_all(self, parent: CellArg) -> Change:
         """Put ``parent`` where the first of them is, and all of them into it.
 
-        Refused when the first has no parent, or ``parent`` is one of them.
+        They go in as its last children.
+
+        Raises:
+            Missing: One of them is not there, or ``parent``.
+            Exists: Two siblings would have the same name.
+            Refused: The first has no parent, ``parent`` is one of them or
+                inside one, or one of all these can't be placed.
         """
         return ops.wrap_all(self, parent)
 
     def unwrap(self) -> Change:
         """Detach the parent of each, and put all its children in its place.
 
-        One with no parent is left as it is. Refused when such a parent has none itself.
+        One with no parent is left as it is.
+
+        Raises:
+            Missing: One of them is not there.
+            Exists: Two siblings would have the same name.
+            Refused: Such a parent has no parent itself.
         """
         return ops.unwrap(self)

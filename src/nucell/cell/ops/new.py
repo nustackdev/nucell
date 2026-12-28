@@ -51,7 +51,7 @@ def _set_up(cell: nu.Ref, values: dict[str, nu.Nu]) -> nu.Nu:
     return made >> fill_given(cell) if "spec" in values else made
 
 
-def _place(
+def _where(
     first: nu.BoolArg | Unset, before: nu.StrArg | Unset, after: nu.StrArg | Unset
 ) -> dict[str, nu.Nu]:
     """Where a new cell goes, as values for a ``let``: the one that was given, or none.
@@ -104,9 +104,9 @@ def make(
         name: Its name. It needs one to be placed.
         cls: Its class, a list of slugs.
         attributes: Its attributes: a slug to a str, int, float or bool.
-        spec: As in :func:`~nucell.cell.ops.set_content`. Without it the cell has no content.
-        version: As in :func:`~nucell.cell.ops.set_content`. Needed with ``spec``.
-        args: As in :func:`~nucell.cell.ops.set_content`.
+        spec: As in :meth:`.Cell.set_content`. Without it the cell has no content.
+        version: As in :meth:`.Cell.set_content`. Needed with ``spec``.
+        args: As in :meth:`.Cell.set_content`.
         into: A ref set to the new id.
 
     Raises:
@@ -157,7 +157,7 @@ def add(
         TypeError: As :func:`make`, or more than one place is given.
     """
     values = given(name=name, classes=cls, attributes=attributes) | _content(spec, version, args)
-    where = _place(first, before, after)
+    where = _where(first, before, after)
     placed = nu.let(lambda at: seat(Args.cell, Args.parent, at), at=_spot(where))
     added = _side_fits(where) >> _set_up(Args.cell, values) >> placed
     if into is not UNSET:
@@ -193,21 +193,7 @@ def clone(
     name: nu.StrArg | Unset = UNSET,
     into: nu.Ref,
 ) -> Change:
-    """Make a copy of a cell, detached and with an id of its own. Its content is copied too.
-
-    What it did is not: the copy has no Runs, and no State.
-
-    Args:
-        cell: The cell.
-        subtree: Copy all cells inside it too, each with a new id.
-        name: The name of the copy. Without it, the name the cell has.
-        into: A ref set to the id of the copy.
-
-    Raises:
-        Missing: No such cell.
-        Exists: No free id was found.
-        Refused: ``name`` is not a slug.
-    """
+    """Make a copy of a cell, detached, and with ``subtree`` of all inside it."""
     parents, copies = Store.indexes.parents, _Copies.ids
 
     def copied(cell: nu.Ref, new: nu.Ref) -> nu.Nu:

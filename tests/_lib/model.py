@@ -195,10 +195,11 @@ class Model:
         self.children = rows
 
     def wrap_all(self, many, parent):
-        self._need(parent, *many)
+        self._need(*many)
         cells = _once(many)
         if not cells:
             return
+        self._need(parent)
         outer = self.parent(cells[0])
         if outer is None:
             raise No(Refused)
@@ -260,14 +261,14 @@ class Model:
 
     def set_attribute(self, many, name, value):
         self._need(*many)
-        if many and not (is_attribute_name(name) and _is_value(value)):
+        if not (is_attribute_name(name) and _is_value(value)):
             raise No(Refused)
         for cell in many:
             self.cells[cell]["attributes"][name] = value
 
     def remove_attribute(self, many, name):
         self._need(*many)
-        if many and not is_attribute_name(name):
+        if not is_attribute_name(name):
             raise No(Refused)
         for cell in many:
             self.cells[cell]["attributes"].pop(name, None)
@@ -275,7 +276,7 @@ class Model:
     def _reclass(self, many, names, change):
         """Set the class of each to ``change`` of the one it has."""
         self._need(*many)
-        if many and not all(map(is_slug, names)):
+        if not all(map(is_slug, names)):
             raise No(Refused)
         for cell in _once(many):
             self.cells[cell]["cls"] = change(self.cells[cell]["cls"])
