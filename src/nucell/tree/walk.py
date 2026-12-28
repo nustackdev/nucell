@@ -7,14 +7,19 @@ stream of ids that reads as it is pulled. None opens a snapshot of its own: put
 
 A walk is a term over the refs of the store. Only :class:`Below` is Python over
 the stored views.
+
+The ids that an index lists are read the same way as children: a row that was
+never written reads as empty, and can be watched already.
 """
 
 from __future__ import annotations
 
+from operator import itemgetter
 from typing import TYPE_CHECKING, NamedTuple
 
 import nu
 import nustd.itertools as it
+import nustd.kv as kv
 from nu.lang import Cardinality, Null, StreamQuery, cardinality_of, is_null
 from nucell.errors import Missing
 
@@ -31,18 +36,22 @@ __all__ = [
     "Walk",
     "ancestors",
     "below",
-    "children",
     "contains",
     "each_of",
     "first_child",
     "gather",
+    "given",
     "is_before",
     "is_top",
     "known",
     "last_child",
+    "last_listed",
+    "last_of",
+    "listed",
     "look_up",
     "next",
     "next_all",
+    "on_ids_change",
     "parent",
     "previous",
     "previous_all",
@@ -75,12 +84,19 @@ def _LookUp(id: str | Null, records: Mapping) -> str | Null:  # noqa: N802
     return id if is_null(id) or id in records else Null(str(id))
 
 
+def _given(value: str | Null, what: str) -> str:
+    if is_null(value):
+        msg = f"no {what} {value.hint or repr(value)}"
+        raise Missing(msg)
+    return value
+
+
+_Given = nu.host(_given, name="Given")
+
+
 @nu.host
 def _Known(id: str | Null, records: Mapping, what: str) -> str:  # noqa: N802
-    if is_null(id):
-        msg = f"no {what} {id.hint or repr(id)}"
-        raise Missing(msg)
-    if id not in records:
+    if _given(id, what) not in records:
         msg = f"no {what} {id}"
         raise Missing(msg)
     return id
@@ -100,12 +116,28 @@ def known(rows: Rows, id: nu.StrArg) -> nu.Nu:
     return _Known(id, rows.records, rows.what)
 
 
+def given(value: nu.StrArg, what: str) -> nu.Nu:
+    """``value``, for what needs one, whether anything has it or not. ``what`` it is, for the error.
+
+    Raises:
+        Missing: It is NULL.
+    """
+    return _Given(value, what)
+
+
 # --- up ---
 
 
+@nu.host
+def _Parent(id: str | Null, parents: Mapping) -> str | Null:  # noqa: N802
+    if is_null(id):
+        return id
+    return parents.get(id, Null(f"above {id}, which has no parent"))
+
+
 def parent(rows: Rows, id: nu.StrArg) -> nu.Nu:
-    """The one that ``id`` is directly inside."""
-    return rows.parent[nu.Fallback(id, "")]
+    """The one that ``id`` is directly inside, else a NULL that says why there is none."""
+    return _Parent(id, rows.parent)
 
 
 def up(rows: Rows, id: nu.StrArg) -> nu.Iterator:
@@ -129,7 +161,7 @@ def is_top(rows: Rows, id: nu.StrArg) -> nu.Bool:
     return rows.tops.contains(nu.Fallback(id, ""))
 
 
-# --- beside and directly inside ---
+# --- in a row of ids ---
 
 
 def _row(row_of: nu.DictRef, id: nu.StrArg, read: Callable[[nu.Ref], nu.Nu]) -> nu.Iterator:
@@ -141,9 +173,36 @@ def _row(row_of: nu.DictRef, id: nu.StrArg, read: Callable[[nu.Ref], nu.Nu]) -> 
     return nu.Iterator(nu.let(body, me=nu.Fallback(id, "")))
 
 
-def _inside(rows: Rows, id: nu.StrArg, read: Callable[[nu.DictRef], nu.Nu]) -> nu.Iterator:
-    """The ids that ``read`` finds among the children of ``id``."""
-    return _row(rows.children, id, lambda me: read(rows.children[me].ids))
+def _all(ids: nu.DictRef) -> nu.Nu:
+    return ids.keys()
+
+
+def listed(
+    by: nu.DictRef, word: nu.StrArg, read: Callable[[nu.DictRef], nu.Nu] = _all
+) -> nu.Iterator:
+    """The ``ids`` that ``by`` has under ``word``, or what ``read`` takes of them.
+
+    None when ``word`` is NULL, or was never used.
+    """
+    return _row(by, word, lambda word: read(by[word].ids))
+
+
+def last_listed(by: nu.DictRef, word: nu.StrArg) -> nu.Nu:
+    """The last that ``by`` has under ``word``. Reads no other."""
+    return listed(by, word, lambda ids: ids.reversed_keys(limit=1)).first(nu.NullForm())
+
+
+def last_of(ids: nu.DictRef) -> nu.Nu:
+    """The last of ``ids``. Reads no other."""
+    return nu.Iterator(nu.Iter(ids.reversed_keys(limit=1))).first(nu.NullForm())
+
+
+def on_ids_change(ids: nu.DictRef) -> nu.Nu[str]:
+    """Told of each that comes into ``ids``, goes out of it or gets another place in it."""
+    return kv.atomic(ids.on_children_change(emit=itemgetter(-1)))
+
+
+# --- beside and directly inside ---
 
 
 def _beside(rows: Rows, id: nu.StrArg, read: Callable[[nu.DictRef, nu.Ref], nu.Nu]) -> nu.Iterator:
@@ -151,19 +210,14 @@ def _beside(rows: Rows, id: nu.StrArg, read: Callable[[nu.DictRef, nu.Ref], nu.N
     return _row(rows.parent, id, lambda me: read(rows.children[rows.parent[me]].ids, me))
 
 
-def children(rows: Rows, id: nu.StrArg) -> nu.Iterator:
-    """The ones directly inside ``id``, in order."""
-    return _inside(rows, id, lambda row: row.keys())
-
-
 def first_child(rows: Rows, id: nu.StrArg) -> nu.Nu:
     """The first one directly inside ``id``."""
-    return _inside(rows, id, lambda row: row.keys(limit=1)).first(nu.NullForm())
+    return listed(rows.children, id, lambda ids: ids.keys(limit=1)).first(nu.NullForm())
 
 
 def last_child(rows: Rows, id: nu.StrArg) -> nu.Nu:
     """The last one directly inside ``id``."""
-    return _inside(rows, id, lambda row: row.reversed_keys(limit=1)).first(nu.NullForm())
+    return last_listed(rows.children, id)
 
 
 def siblings(rows: Rows, id: nu.StrArg) -> nu.Iterator:

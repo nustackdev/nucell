@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+from functools import partial
+
 import pytest
-from cell_model import Held, Meaning, grow, none, random_selector, seeded, spell
+from cell_model import TO_MANY, TO_ONE, Held, Meaning, grow, none, random_selector, seeded, spell
 
 import nu
 import nustd.kv as kv
@@ -14,9 +16,6 @@ from nucell.store import ROOT, Store
 
 BOTH = pytest.mark.parametrize("cells", ["memory", "sqlite"], indirect=True)
 WAYS = pytest.mark.parametrize("how", ["sync", "async"])
-
-TO_ONE = ("parent", "first_child", "last_child", "next", "previous", "top")
-TO_MANY = ("children", "descendants", "ancestors", "siblings", "next_all", "previous_all")
 
 ROOT_CELL = Cell.from_id(ROOT)
 
@@ -49,16 +48,6 @@ def ids(cells):
         ids[name] = cells.made(add, ids[parent], name, cls=cls)
     ids["loose"] = cells.made(make)
     return ids
-
-
-@pytest.fixture
-def read(cells, how):
-    """Runs a term in one of the two ways."""
-
-    async def read(term):
-        return cells.run_sync(term) if how == "sync" else await cells.run(term)
-
-    return read
 
 
 @pytest.fixture
@@ -124,6 +113,9 @@ async def test_a_test_is_a_selector_a_function_or_some_cells(cells, ids, named):
         (Cells.of(ids["c"], ROOT, a), "a c"),
         (Cell.from_path("/nope"), ""),
         (Cells.of(), ""),
+        ([ids["c"], "nope", ids["a"]], "a c"),
+        (Cells.of(ids["c"], ROOT).to_list(), "c"),
+        (partial(lambda name, c: c.name == name, "b"), "b"),
         # reads NULL for every one
         (lambda c: c.attributes.get_item("no", nu.NullForm()), ""),
         (Cell.from_id(ids["loose"]).name, ""),

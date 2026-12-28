@@ -174,7 +174,7 @@ async def test_a_cell_that_is_not_there_is_missing(system, ids, op):
         (Cell.from_id("nope"), "nope"),
         (Cell.from_path("/team/nope/deeper"), f"at /team/nope/deeper: no nope in {ids['team']}"),
         (Cell.from_id(ids["team"]) / "../nope", r"at \.\./nope: no nope in root"),
-        (Cell.from_id(ROOT).parent(), r"at \.\.: no \.\. in root"),
+        (Cell.from_id(ROOT).parent(), "above root, which has no parent"),
     ):
         await system.refused(CELL_ARGUMENTS[op](cell), Missing, f"^no cell {said}$")
 

@@ -2,6 +2,7 @@
 
 - ``system``: in memory. ``open_store`` opens one on any other store.
 - ``cells``: also tells which keys were read and what a watch heard.
+- ``read``: runs a term in ``cells``, by the ``how`` of the test.
 - ``runs``: makes cells with a Spec and runs them.
 - ``traced`` and ``small_and_large``: count what goes in and out of the store.
 """
@@ -146,6 +147,16 @@ def cells(request, tmp_path):
     """An empty system, in memory unless a test asks for another storage."""
     with open_cells(getattr(request, "param", "memory"), tmp_path) as cells:
         yield cells
+
+
+@pytest.fixture
+def read(cells, how):
+    """Runs a term in one of the two ways."""
+
+    async def read(term):
+        return cells.run_sync(term) if how == "sync" else await cells.run(term)
+
+    return read
 
 
 @pytest.fixture

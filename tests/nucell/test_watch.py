@@ -232,7 +232,7 @@ async def test_a_notice_comes_after_its_change_is_done(cells, ids):
     [
         (Cell.from_path("/nope"), "at /nope: no nope in root"),
         (Cell.from_path("/team") / "a/b", "at a/b: no a in "),
-        (Cell.from_id(ROOT).parent(), "at ..: no .. in root"),
+        (Cell.from_id(ROOT).parent(), "above root, which has no parent"),
         (Cell.from_id("nope"), "nope"),
         (Cell.from_id("nope"), "nope"),
         (Cell.from_path(Cell.from_path("/nope").name), "at the path <NULL "),

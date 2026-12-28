@@ -5,13 +5,14 @@ from __future__ import annotations
 import threading
 
 import pytest
-from cell_model import Held, grow, none, seeded
+from cell_model import TO_MANY, TO_ONE, Held, grow, none, seeded
 
 import nu
 import nustd.kv as kv
 from nucell.cell import Cell, add, make, ops
 from nucell.errors import Missing, NucellError, Refused
 from nucell.store import ROOT
+from nucell.tree import One
 
 
 BOTH = pytest.mark.parametrize("cells", ["memory", "sqlite"], indirect=True)
@@ -47,10 +48,6 @@ def ids(cells):
     }
     cells.run_sync(Cell.from_id(old).detach())
     return ids
-
-
-TO_ONE = ("parent", "first_child", "last_child", "next", "previous", "top")
-TO_MANY = ("children", "descendants", "ancestors", "siblings", "next_all", "previous_all")
 
 
 def looks(name, **what):
@@ -155,7 +152,7 @@ async def look(cells, cell, ids):
 
 def test_look_covers_every_public_read():
     """A new property or method on ``Cell`` needs a place in this file."""
-    public = {name for name in vars(Cell) if not name.startswith("_")}
+    public = {name for name in {**vars(One), **vars(Cell)} if not name.startswith("_")}
     others = {"from_path", "from_id", "id", "contains", "is_before"}
     others |= {"select", "select_one", "matches", "closest"}
     watches = {"on_change", "on_content_change", "on_entry_change", "on_children_change"}
@@ -413,8 +410,8 @@ NOWHERE = [
     (lambda ids: Cell.from_path("/nope"), "at /nope: no nope in root"),
     (lambda ids: Cell.from_path("/team/a/b"), "at /team/a/b: no a in {team}"),
     (lambda ids: Cell.from_path("/team/../.."), "at /team/../..: no .. in root"),
-    (lambda ids: Cell.from_id(ROOT).parent(), "at ..: no .. in root"),
-    (lambda ids: Cell.from_id(ids["old"]).parent(), "at ..: no .. in {old}"),
+    (lambda ids: Cell.from_id(ROOT).parent(), "above root, which has no parent"),
+    (lambda ids: Cell.from_id(ids["old"]).parent(), "above {old}, which has no parent"),
     (lambda ids: Cell.from_id(ids["old"]) / "draft/x", "at draft/x: no x in {draft}"),
     (lambda ids: Cell.from_path("/status") / "../zip", "at ../zip: no zip in root"),
     (lambda ids: Cell.from_id("nope"), "nope"),

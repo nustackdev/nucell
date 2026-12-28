@@ -41,6 +41,8 @@ if TYPE_CHECKING:
 
 __all__ = [
     "BLANK",
+    "TO_MANY",
+    "TO_ONE",
     "Cells",
     "Held",
     "Meaning",
@@ -57,6 +59,10 @@ __all__ = [
 
 #: Seconds a notice may take on a very busy machine. Reached only when something is broken.
 PATIENCE = 30
+
+#: The walks from one, by where they lead.
+TO_ONE = ("parent", "first_child", "last_child", "next", "previous", "top")
+TO_MANY = ("children", "descendants", "ancestors", "siblings", "next_all", "previous_all")
 
 
 class Held(nu.Shape):
