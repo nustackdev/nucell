@@ -9,6 +9,7 @@ Below is the changelog for **nucell** and **nucell-std** - the full commit strea
 
 ## Unreleased
 
+- Say which release of nu is needed, before nucell itself is released
 - Refuse a wrong name in a change also when there are no cells
 - Find cells in wide and deep trees fast, also when nothing fits
 - Change a cell from the cell itself, in one way everywhere
