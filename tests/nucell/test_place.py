@@ -27,11 +27,11 @@ async def test_a_detached_cell_goes_under_a_parent(system, ids):
         Cell.from_id(loose).set_name("loose") >> Cell.from_id(ids["team"]).append(loose)
     )
     stored["cells"][loose] = {"name": "loose", "cls": [], "attributes": {}}
-    stored["entries"][loose] = {"children": []}
-    stored["entries"][ids["team"]]["children"].append(loose)
-    stored["indexes"]["parents"][loose] = ids["team"]
-    stored["indexes"]["by_name"][loose] = {"ids": {}}
-    stored["indexes"]["by_name"][ids["team"]]["ids"]["loose"] = loose
+    stored["cell_children"][loose] = {"ids": []}
+    stored["cell_children"][ids["team"]]["ids"].append(loose)
+    stored["indexes"]["parent"][loose] = ids["team"]
+    stored["indexes"]["child"][loose] = {"ids": {}}
+    stored["indexes"]["child"][ids["team"]]["ids"]["loose"] = loose
     assert await system.stored() == stored
 
 
@@ -44,11 +44,11 @@ async def test_moving_a_cell_brings_its_subtree(system, ids):
 async def test_moving_a_cell_changes_its_entry_and_not_the_cell(system, ids):
     stored, ideas = await system.stored(), ids["ideas"]
     await system.run(Cell.from_id(ROOT).append(ideas))
-    stored["entries"][ids["team"]]["children"].remove(ideas)
-    del stored["indexes"]["by_name"][ids["team"]]["ids"]["ideas"]
-    stored["entries"][ROOT]["children"].append(ideas)
-    stored["indexes"]["by_name"][ROOT]["ids"]["ideas"] = ideas
-    stored["indexes"]["parents"][ideas] = ROOT
+    stored["cell_children"][ids["team"]]["ids"].remove(ideas)
+    del stored["indexes"]["child"][ids["team"]]["ids"]["ideas"]
+    stored["cell_children"][ROOT]["ids"].append(ideas)
+    stored["indexes"]["child"][ROOT]["ids"]["ideas"] = ideas
+    stored["indexes"]["parent"][ideas] = ROOT
     assert await system.stored() == stored
 
 
@@ -120,9 +120,9 @@ async def test_two_cells_can_be_swapped_many_times(system, abc):
 async def test_detach_takes_out_the_entry_and_leaves_the_cell(system, ids):
     stored, team = await system.stored(), ids["team"]
     await system.run(Cell.from_id(team).detach())
-    stored["entries"][ROOT]["children"].remove(team)
-    del stored["indexes"]["by_name"][ROOT]["ids"]["team"]
-    del stored["indexes"]["parents"][team]
+    stored["cell_children"][ROOT]["ids"].remove(team)
+    del stored["indexes"]["child"][ROOT]["ids"]["team"]
+    del stored["indexes"]["parent"][team]
     stored["indexes"]["detached"][team] = True
     assert await system.stored() == stored
     assert await system.tree() == {}
@@ -287,7 +287,7 @@ async def test_many_go_in_side_by_side_in_the_order_given(system, rows, op, at, 
 async def test_what_is_replaced_is_detached_with_all_inside_it(system, rows):
     await system.run(Cell.from_id(rows["x"]).replace_with(rows["loose"]))
     assert set((await system.stored())["indexes"]["detached"]) == {rows["x"]}
-    assert (await system.stored())["entries"][rows["x"]]["children"] == [rows["p"], rows["q"]]
+    assert (await system.stored())["cell_children"][rows["x"]]["ids"] == [rows["p"], rows["q"]]
 
 
 async def test_cells_come_as_cells_ids_streams_and_lists(system, rows):
@@ -307,7 +307,7 @@ async def test_a_stream_is_read_to_its_end_before_anything_moves(system, rows):
     root = Cell.from_id(ROOT)
     await system.run(kv.atomic(Cell.from_id(rows["loose"]).append(root.children())))
     assert await system.tree() == {}
-    assert len((await system.stored())["entries"][rows["loose"]]["children"]) == 5
+    assert len((await system.stored())["cell_children"][rows["loose"]]["ids"]) == 5
 
 
 async def test_names_are_checked_on_how_a_change_ends(system, rows):

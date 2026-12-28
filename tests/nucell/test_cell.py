@@ -582,7 +582,7 @@ async def test_a_step_reads_no_more_children_than_it_needs(cells, row, step, lea
     """One more may be looked at, to know where to stop."""
     term = step(row)
     assert (cells.run_sync(term) if how == "sync" else await cells.run(term)) == row[leads_to]
-    in_order = ("entries", ROOT, "children", "__order__")
+    in_order = ("cell_children", ROOT, "ids", "__order__")
     came_by = [key for key in cells.scanned if key[1:5] == in_order and len(key) > 5]
     assert 1 <= len(set(came_by)) <= most + 1
 
@@ -592,13 +592,13 @@ async def test_a_walk_down_opens_a_cell_only_when_it_gets_there(cells, row):
     assert await cells.run(third) == await cells.run(Cell.from_id(row[1]).first_child())
     cells.keys.clear()
     await cells.run(third)
-    assert [id for id in cells.read("entries") if id in row] == row[:2]
+    assert [id for id in cells.read("cell_children") if id in row] == row[:2]
 
 
 async def test_a_walk_up_reads_no_further_than_it_is_pulled(cells, ids):
     cells.keys.clear()
     assert await cells.run(Cell.from_id(ids["ideas"]).ancestors().first()) == ids["team"]
-    assert cells.read("indexes", "parents") == [ids["ideas"]]
+    assert cells.read("indexes", "cells", "parent") == [ids["ideas"]]
 
 
 # --- random trees ---

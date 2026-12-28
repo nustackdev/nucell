@@ -70,10 +70,10 @@ RECORDS = {
             "cells new",
             "cells new cls",
             "cells new attributes",
-            "entries new",
-            "entries new children",
-            "indexes by_name new",
-            "indexes detached new",
+            "cell_children new",
+            "cell_children new ids",
+            "indexes cells child new",
+            "indexes cells detached new",
         },
     ),
     "add": (
@@ -83,28 +83,28 @@ RECORDS = {
             "cells new name",
             "cells new cls",
             "cells new attributes",
-            "entries new",
-            "entries new children",
-            "entries team children",
-            "indexes by_name new",
-            "indexes by_name team",
-            "indexes parents new",
+            "cell_children new",
+            "cell_children new ids",
+            "cell_children team ids",
+            "indexes cells child new",
+            "indexes cells child team",
+            "indexes cells parent new",
         },
     ),
     "move": (
         Cell.from_id(ROOT).append(ideas),
         {
-            "entries team children",
-            "entries root children",
-            "indexes by_name team",
-            "indexes by_name root",
-            "indexes parents ideas",
+            "cell_children team ids",
+            "cell_children root ids",
+            "indexes cells child team",
+            "indexes cells child root",
+            "indexes cells parent ideas",
         },
     ),
-    "reorder": (team.append(ideas), {"entries team children", "indexes parents ideas"}),
+    "reorder": (team.append(ideas), {"cell_children team ids", "indexes cells parent ideas"}),
     "reorder two": (
         team.prepend(last, ideas),
-        {"entries team children", "indexes parents last"},
+        {"cell_children team ids", "indexes cells parent last"},
     ),
     "next to itself": (ideas.before(ideas), set()),
     "where it is": (team.append(last), set()),
@@ -113,22 +113,22 @@ RECORDS = {
     "replace_with": (
         ideas.replace_with(last),
         {
-            "entries team children",
-            "indexes by_name team",
-            "indexes parents ideas",
-            "indexes detached ideas",
+            "cell_children team ids",
+            "indexes cells child team",
+            "indexes cells parent ideas",
+            "indexes cells detached ideas",
         },
     ),
     "detach": (
         ideas.detach(),
         {
-            "entries team children",
-            "indexes by_name team",
-            "indexes parents ideas",
-            "indexes detached ideas",
+            "cell_children team ids",
+            "indexes cells child team",
+            "indexes cells parent ideas",
+            "indexes cells detached ideas",
         },
     ),
-    "rename": (ideas.set_name("x"), {"cells ideas name", "indexes by_name team"}),
+    "rename": (ideas.set_name("x"), {"cells ideas name", "indexes cells child team"}),
     "the same name": (ideas.set_name("ideas"), set()),
     "class": (ideas.set_class(["web"]), {"cells ideas cls"}),
     "attributes": (ideas.set_attributes({"size": 1}), {"cells ideas attributes"}),
@@ -137,11 +137,11 @@ RECORDS = {
     "first content": (
         ideas.set_content("x.spec", "1"),
         {
-            "content ideas",
-            "content ideas spec",
-            "content ideas version",
-            "content ideas args",
-            "indexes by_spec x.spec",
+            "cell_content ideas",
+            "cell_content ideas spec",
+            "cell_content ideas version",
+            "cell_content ideas args",
+            "indexes cells by_spec x.spec",
         },
     ),
 }
@@ -158,7 +158,8 @@ async def test_an_op_writes_these_records_and_no_other(traced, op):
     made = set((await traced.stored())["cells"]) - set(cells)
     names |= dict.fromkeys(made, "new")
     assert {
-        " ".join(names.get(part, part) for part in key[:3]) for key in traced.written
+        " ".join(names.get(part, part) for part in key[: 4 if key[0] == "indexes" else 3])
+        for key in traced.written
     } == records
 
 

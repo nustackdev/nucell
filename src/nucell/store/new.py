@@ -56,6 +56,6 @@ def new_cell(id: nu.StrArg) -> nu.Nu:
     return (
         cell.cls.set([])
         >> cell.attributes.set({})
-        >> Store.entries[id].children.set({})
-        >> Store.indexes.by_name[id].ids.set({})
+        >> Store.cell_children[id].ids.set({})
+        >> Store.indexes.cells.child[id].ids.set({})
     )

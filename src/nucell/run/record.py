@@ -140,7 +140,7 @@ class Run(Surface, Form[str]):
 
     def parent(self) -> Run:
         """The run whose program started it. None for a root run."""
-        return Run(kv.atomic(Store.run_indexes.parents[self._key]))
+        return Run(kv.atomic(Store.indexes.runs.parent[self._key]))
 
     def children(self) -> nu.Iterator:
         """The ids of the runs its program started, in order."""
@@ -160,4 +160,4 @@ class Run(Surface, Form[str]):
 
 def runs_of(cell: nu.StrArg) -> nu.Iterator:
     """The ids of all runs of ``cell``, in the order they began."""
-    return _ids(Store.run_indexes.by_cell, nu.Fallback(cell, ""))
+    return _ids(Store.indexes.runs.by_cell, nu.Fallback(cell, ""))

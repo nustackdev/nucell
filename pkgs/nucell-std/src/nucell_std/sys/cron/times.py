@@ -31,7 +31,7 @@ def times(cell: nu.StrArg) -> kv.ShapeRef:
 
 def opening() -> nu.Str:
     """Which opening of the system this is: the last run of ``ctl``. ``""`` before the first."""
-    return nu.Str(Store.run_indexes.by_cell[CTL].ids.last(default=""))
+    return nu.Str(Store.indexes.runs.by_cell[CTL].ids.last(default=""))
 
 
 def next_every(cell: nu.StrArg) -> nu.Float:

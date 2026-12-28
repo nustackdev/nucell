@@ -45,11 +45,11 @@ class Made(nu.Shape):
 
 def forget(cell: nu.StrArg) -> nu.Nu:
     """Remove a detached cell and all inside it from the store, as if it had never been there."""
-    indexes = Store.indexes
+    indexes = Store.indexes.cells
 
     def gone(id):
-        out = nu.IfDo(indexes.parents.contains(id), indexes.parents.del_item(id))
-        for rows in (Store.cells, Store.entries, indexes.by_name):
+        out = nu.IfDo(indexes.parent.contains(id), indexes.parent.del_item(id))
+        for rows in (Store.cells, Store.cell_children, indexes.child):
             out = out >> rows.del_item(id)
         return out
 

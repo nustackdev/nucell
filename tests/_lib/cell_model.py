@@ -98,7 +98,7 @@ class Cells:
         return self.held["id"]
 
     def read(self, *at: str) -> list[str]:
-        """The cells asked for under ``at``, eg ``"cells"`` or ``"indexes", "parents"``, each once."""
+        """The cells asked for under ``at``, eg ``"cells"`` or ``"indexes", "cells", "parent"``, each once."""
         rows = [key[1:] for key in self.keys if key[1 : len(at) + 1] == at]
         return list(dict.fromkeys(row[len(at)] for row in rows if len(row) > len(at)))
 
@@ -150,7 +150,7 @@ def open_cells(kind: str, tmp_path: Path) -> Iterator[Cells]:
 
 @dataclass
 class Tree:
-    """Cells and entries as plain data."""
+    """Cells and their children as plain data."""
 
     #: By id: its name or ``None``, its class, its attributes.
     cells: dict[str, tuple[str | None, list, dict]]

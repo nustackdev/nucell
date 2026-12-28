@@ -54,12 +54,12 @@ async def helper(system, ids):
 
 def shape(stored):
     """The cells, the order and the contents in ``stored``, by name: ids differ from system to system."""
-    cells, entries = stored["cells"], stored["entries"]
+    cells, children = stored["cells"], stored["cell_children"]
     called = {id: cell.get("name", id) for id, cell in cells.items()}
     return (
         {called[id]: cell for id, cell in cells.items()},
-        {called[id]: [called[c] for c in entry["children"]] for id, entry in entries.items()},
-        {called[id]: content for id, content in stored["content"].items()},
+        {called[id]: [called[c] for c in row["ids"]] for id, row in children.items()},
+        {called[id]: content for id, content in stored["cell_content"].items()},
     )
 
 

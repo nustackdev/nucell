@@ -57,7 +57,7 @@ def mark(cell: nu.Ref, what: Collection[str]) -> nu.Nu:
 
 def _rename(cell: nu.Ref, name: nu.Ref) -> nu.Nu:
     """Give ``cell`` another name, or none when ``name`` is ``None``. The same name writes nothing."""
-    held, parents = Store.cells[cell], Store.indexes.parents
+    held, parents = Store.cells[cell], Store.indexes.cells.parent
     placed, parent = parents.contains(cell), parents[cell]
     clear = (
         nu.Reject(placed, "cell ", cell, " has a parent and needs a name", exc_cls=Refused)

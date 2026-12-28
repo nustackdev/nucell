@@ -9,6 +9,7 @@ Below is the changelog for **nucell** and **nucell-std** - the full commit strea
 
 ## Unreleased
 
+- Cells and runs are laid out alike in the store, by names that match
 - A test of runs beside changes no longer gives up on a busy machine
 - Measure what reading and changing a tree costs, to see what to improve
 - Say which release of nu is needed, before nucell itself is released

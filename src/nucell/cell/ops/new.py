@@ -70,7 +70,7 @@ def _where(
 
 def _spot(where: Collection[str]) -> nu.Nu:
     """The child of ``Args.parent`` to go after, as ``where`` says: the last when it is empty."""
-    children = Store.entries[Args.parent].children
+    children = Store.cell_children[Args.parent].ids
     if "before" in where:
         return child_before(children, Args.before)
     if "after" in where:
@@ -83,7 +83,7 @@ def _side_fits(where: Collection[str]) -> nu.Nu:
     """Refuse a ``before`` or ``after`` that is no child of ``Args.parent``."""
     for name, side in (("before", Args.before), ("after", Args.after)):
         if name in where:
-            is_child = Store.entries[Args.parent].children.contains(side)
+            is_child = Store.cell_children[Args.parent].ids.contains(side)
             return nu.Ensure(is_child, side, " is not a child of ", Args.parent, exc_cls=Refused)
     return nu.Noop()
 
@@ -115,7 +115,7 @@ def make(
         TypeError: A spec without a version, or a version or args without a spec, at build.
     """
     values = given(name=name, classes=cls, attributes=attributes) | _content(spec, version, args)
-    made = _set_up(Args.cell, values) >> Store.indexes.detached.set_item(Args.cell, True)
+    made = _set_up(Args.cell, values) >> Store.indexes.cells.detached.set_item(Args.cell, True)
     if into is not UNSET:
         made = made >> into.set(Args.cell)
     return kv.atomic(nu.let(Args, made, cell=new_id(), **values))
@@ -174,14 +174,15 @@ class _Copies(nu.Shape):
 
 def _copy(cell: nu.Ref, new: nu.Ref) -> nu.Nu:
     """Write ``new`` with what ``cell`` has and holds. Not where it is, nor what is inside."""
-    held, copy, content = Store.cells[cell], Store.cells[new], Store.content[cell]
+    held, copy, content = Store.cells[cell], Store.cells[new], Store.cell_content[cell]
     return (
         new_cell(new)
         >> nu.IfDo(held.name.exists(), copy.name.set(held.name))
         >> copy.cls.set(held.cls)
         >> copy.attributes.set(held.attributes.extract())
         >> nu.IfDo(
-            Store.content.contains(cell), fill(new, content.spec, content.version, content.args)
+            Store.cell_content.contains(cell),
+            fill(new, content.spec, content.version, content.args),
         )
     )
 
@@ -194,17 +195,17 @@ def clone(
     into: nu.Ref,
 ) -> Change:
     """Make a copy of a cell, detached, and with ``subtree`` of all inside it."""
-    parents, copies = Store.indexes.parents, _Copies.ids
+    parents, copies = Store.indexes.cells.parent, _Copies.ids
 
     def copied(cell: nu.Ref, new: nu.Ref) -> nu.Nu:
         # A parent comes before what is inside it, so its copy is there.
         parent = copies[parents[cell]]
-        last = Store.entries[parent].children.last(default="")
+        last = Store.cell_children[parent].ids.last(default="")
         enter = nu.let(lambda parent, at: seat(new, parent, at), parent=parent, at=last)
         return (
             _copy(cell, new)
             >> copies.set_item(cell, new)
-            >> nu.IfDo(cell != Args.cell, enter, Store.indexes.detached.set_item(new, True))
+            >> nu.IfDo(cell != Args.cell, enter, Store.indexes.cells.detached.set_item(new, True))
         )
 
     top = nu.List.of(Args.cell)

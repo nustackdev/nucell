@@ -14,7 +14,7 @@ from nucell.store import ROOT, Store, init_store
 
 
 @nu.host
-def Drawn(cells: dict, entries: dict, detached: dict) -> str:  # noqa: N802
+def Drawn(cells: dict, children: dict, detached: dict) -> str:  # noqa: N802
     """The tree under root, then every detached one, as text."""
 
     def draw(id: str, depth: int) -> list[str]:
@@ -22,7 +22,7 @@ def Drawn(cells: dict, entries: dict, detached: dict) -> str:  # noqa: N802
         marks = "".join(f" .{c}" for c in cell["cls"])
         attributes = f" {dict(cell['attributes'])}" if cell["attributes"] else ""
         line = f"{'    ' * depth}{cell.get('name', '(no name)')}{marks}{attributes}"
-        return [line, *(d for kid in entries[id]["children"] for d in draw(kid, depth + 1))]
+        return [line, *(d for kid in children[id]["ids"] for d in draw(kid, depth + 1))]
 
     lines = draw(ROOT, 0)
     for id in detached:
@@ -32,7 +32,7 @@ def Drawn(cells: dict, entries: dict, detached: dict) -> str:  # noqa: N802
 
 def show(title: str) -> nu.Nu:
     """Print the whole tree, read as one."""
-    drawn = Drawn(Store.cells, Store.entries, Store.indexes.detached)
+    drawn = Drawn(Store.cells, Store.cell_children, Store.indexes.cells.detached)
     return nu.print(f"-- {title}") >> kv.atomic(nu.print(drawn))
 
 

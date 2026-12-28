@@ -402,7 +402,7 @@ CHANGES = {
 
 @pytest.mark.parametrize("change", CHANGES)
 async def test_a_change_of_none_changes_nothing(cells, ids, change):
-    stored = kv.atomic(nu.List.of(Store.cells.extract(), Store.entries.extract()))
+    stored = kv.atomic(nu.List.of(Store.cells.extract(), Store.cell_children.extract()))
     was = await cells.run(stored)
     await cells.run(CHANGES[change](ROOT_CELL.select("nope"), Cell.from_id(ids["b"])))
     assert await cells.run(stored) == was

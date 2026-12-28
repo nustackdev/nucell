@@ -74,7 +74,7 @@ def _attempt(cell: nu.Ref, turn: nu.Ref) -> nu.Nu:
     began = Run.from_id(_Try.run).exists()
     # The Run is in ``Store`` and this in ``State``, so it is a commit of its own.
     noted = kv.atomic(nu.IfDo(began, attempt.run.set(_Try.run), attempt.error.set(_Try.error)))
-    begins = kv.atomic(Store.run_indexes.by_cell[cell].on_change())
+    begins = kv.atomic(Store.indexes.runs.by_cell[cell].on_change())
     # Side by side, as the attempt points to its Run while that goes. Not by
     # ``ParallelAsync``, as that one runs only so many at once.
     both = {"run": run(cell, into=_Try.run), "note": nu.WaitUntil(begins, began) >> noted}

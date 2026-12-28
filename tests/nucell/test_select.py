@@ -398,7 +398,7 @@ def test_one_reader_for_many_selectors_and_cells(cells, seed):
             id: {"cls": cls, "attributes": attributes} | ({"name": name} if name else {})
             for id, (name, cls, attributes) in tree.cells.items()
         },
-        {id: {"children": kids} for id, kids in tree.kids.items()},
+        {id: {"ids": kids} for id, kids in tree.kids.items()},
         {kid: id for id, kids in tree.kids.items() for kid in kids},
     )
     for _ in range(300):
@@ -464,7 +464,7 @@ def reads(cells, tree):
     async def reads(term):
         cells.keys.clear()
         await cells.run(term)
-        return [[tree[id] for id in cells.read(what)] for what in ("cells", "entries")]
+        return [[tree[id] for id in cells.read(what)] for what in ("cells", "cell_children")]
 
     return reads
 
@@ -509,10 +509,10 @@ async def test_matches_reads_upwards_and_only_as_far_as_it_has_to(cells, tree, i
         cells.keys.clear()
         await cells.run(Cell.from_id(ids["inner/chart"]).matches(selector))
         assert [tree[id] for id in cells.read("cells")] == line[:looked_at], selector
-        assert [tree[id] for id in cells.read("indexes", "parents")] == line[:climbed_from], (
-            selector
-        )
-        assert cells.read("entries") == []
+        assert [tree[id] for id in cells.read("indexes", "cells", "parent")] == line[
+            :climbed_from
+        ], selector
+        assert cells.read("cell_children") == []
 
 
 @pytest.mark.parametrize("cells", ["sqlite"], indirect=True)

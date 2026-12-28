@@ -76,7 +76,7 @@ async def test_one_that_is_attached_starts_and_one_that_is_detached_ends(parents
 @pytest.mark.parametrize("what", ["spec", "version", "args"])
 async def test_new_content_ends_it_and_starts_it_again(parents, parent, what):
     a, b = parents.does("a", STAYS, parent), parents.does("b", STAYS, parent)
-    old = parents.cells.run_sync(kv.atomic(Store.content[a].extract()))
+    old = parents.cells.run_sync(kv.atomic(Store.cell_content[a].extract()))
     new = {"spec": "running.say", "version": "0.2.0", "args": old["args"] + "\n"}[what]
     with parents.meanwhile(run(parent)):
         await parents.went(a, None)
@@ -89,7 +89,7 @@ async def test_new_content_ends_it_and_starts_it_again(parents, parent, what):
 
 async def test_the_same_content_a_name_a_class_or_an_attribute_change_nothing(parents, parent):
     a, b = parents.does("a", STAYS, parent), parents.does("b", STAYS, parent)
-    same = parents.cells.run_sync(kv.atomic(Store.content[a].extract()))
+    same = parents.cells.run_sync(kv.atomic(Store.cell_content[a].extract()))
     with parents.meanwhile(run(parent)):
         await parents.went(a, None)
         await parents.went(b, None)
@@ -370,7 +370,7 @@ async def test_a_root_run_and_one_that_is_not_there_are_refused(parents, ask):
 
 async def test_an_edit_reads_the_one_that_is_edited_and_no_other(parents, parent):
     a, *others = kids = [parents.does(f"k{n}", STAYS, parent) for n in range(20)]
-    held = parents.cells.run_sync(kv.atomic(Store.content[a].extract()))
+    held = parents.cells.run_sync(kv.atomic(Store.cell_content[a].extract()))
     with parents.meanwhile(run(parent)):
         for kid in kids:
             await parents.went(kid, None)
@@ -379,7 +379,7 @@ async def test_an_edit_reads_the_one_that_is_edited_and_no_other(parents, parent
             parents.cells.keys.clear()
             await parents.cells.run(Cell.from_id(a).set_content(**held | {"version": str(times)}))
             await parents.went(a, *["cancelled"] * times, None)
-        assert not set(parents.cells.read("content")) & set(others)
+        assert not set(parents.cells.read("cell_content")) & set(others)
 
 
 async def test_a_rule_for_the_children_is_followed(parents, parent):

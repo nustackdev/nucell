@@ -30,9 +30,9 @@ def written(runs):
     """Reads all records, oldest first, once the children and the indexes are found to agree."""
 
     async def written():
-        every = nu.Dict.of(runs=Store.runs, children=Store.run_children, indexes=Store.run_indexes)
+        every = nu.Dict.of(runs=Store.runs, children=Store.run_children, indexes=Store.indexes.runs)
         stored = await runs.cells.run(kv.atomic(every))
-        records, parents = stored["runs"], stored["indexes"]["parents"]
+        records, parents = stored["runs"], stored["indexes"]["parent"]
         children = {id: list(row["ids"]) for id, row in stored["children"].items()}
         by_cell = {id: set(row["ids"]) for id, row in stored["indexes"]["by_cell"].items()}
         assert children.keys() == records.keys()
@@ -90,7 +90,7 @@ async def test_a_run_that_ends_well(runs, written, sync):
 async def test_a_run_that_fails(runs, written, sync, spec, error, text):
     failing = runs.does("a", log(nu.Div(1, 0)))
     if spec is None:
-        await runs.cells.run(kv.atomic(Store.content.del_item(failing)))
+        await runs.cells.run(kv.atomic(Store.cell_content.del_item(failing)))
     elif spec != "given":
         await runs.cells.run(Cell.from_id(failing).set_content(**content(spec)))
     with pytest.raises(error):
@@ -457,7 +457,7 @@ async def test_two_that_hold_one_store_run_side_by_side(open_store):
 
 async def test_an_older_store_gets_them_on_the_next_open(runs, written):
     cell = runs.cell("a", "say")
-    parts = (Store.runs, Store.run_children, Store.run_indexes)
+    parts = (Store.runs, Store.run_children, Store.indexes.runs)
     await runs.cells.run(kv.atomic(nu.Sequential(*(part.erase() for part in parts))))
     await runs.cells.run(init_store())
     assert await written() == []

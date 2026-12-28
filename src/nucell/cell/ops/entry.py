@@ -69,7 +69,7 @@ def not_root(cell: nu.Ref, change: str) -> nu.Nu:
 
 def has_parent(cell: nu.Ref) -> nu.Nu:
     """Refuse a place next to ``cell`` when it has no parent."""
-    placed = Store.indexes.parents.contains(cell)
+    placed = Store.indexes.cells.parent.contains(cell)
     return nu.Ensure(
         placed, "cell ", cell, " has no parent, so nothing is next to it", exc_cls=Refused
     )
@@ -90,17 +90,17 @@ def checked(cell: nu.Ref, parent: nu.Ref, line: nu.Ref) -> nu.Nu:
 
 def leave(cell: nu.Ref) -> nu.Nu:
     """Take ``cell`` from where it is: out of its parent, or off the list of the detached."""
-    parents = Store.indexes.parents
-    children = Store.entries[parents[cell]].children
+    parents = Store.indexes.cells.parent
+    children = Store.cell_children[parents[cell]].ids
     out = free_name(cell, parents[cell]) >> children.del_item(cell) >> parents.del_item(cell)
-    return nu.IfDo(parents.contains(cell), out, Store.indexes.detached.del_item(cell))
+    return nu.IfDo(parents.contains(cell), out, Store.indexes.cells.detached.del_item(cell))
 
 
 def take_out(cell: nu.Ref) -> nu.Nu:
     """Detach ``cell``. One with no parent is left as it is."""
-    indexes = Store.indexes
+    indexes = Store.indexes.cells
     out = leave(cell) >> indexes.detached.set_item(cell, True)
-    return nu.IfDo(indexes.parents.contains(cell), out)
+    return nu.IfDo(indexes.parent.contains(cell), out)
 
 
 def seat(cell: nu.Ref, parent: nu.Ref, at: nu.Ref) -> nu.Nu:
@@ -110,7 +110,7 @@ def seat(cell: nu.Ref, parent: nu.Ref, at: nu.Ref) -> nu.Nu:
     already is left alone. One that is not only gets another position. Its
     entry is written again as it was, for those who watch it.
     """
-    children = Store.entries[parent].children
+    children = Store.cell_children[parent].ids
 
     def put(there: nu.Ref) -> nu.Nu:
         move = nu.IfDo(
@@ -124,7 +124,7 @@ def seat(cell: nu.Ref, parent: nu.Ref, at: nu.Ref) -> nu.Nu:
             ),
         )
         entered = nu.IfDo(children.contains(cell), move, insert)
-        return nu.IfDo(there != cell, entered >> Store.indexes.parents.set_item(cell, parent))
+        return nu.IfDo(there != cell, entered >> Store.indexes.cells.parent.set_item(cell, parent))
 
     next_one = children.keys(after=at, limit=1).iter().first("")
     return nu.let(put, there=nu.If(at != "", next_one, children.first(default="")))
@@ -135,7 +135,7 @@ def leave_all(parent: nu.Ref) -> nu.Nu:
 
     All leave before the first one enters, so a name that one gives up is free for another.
     """
-    children = Store.entries[parent].children
+    children = Store.cell_children[parent].ids
     return every(lambda cell: nu.IfDo(children.contains(cell).not_(), leave(cell)))
 
 
@@ -165,7 +165,7 @@ def _place(
         detached = nu.ForEachDo(out, lambda id: nu.IfDo(stays(id).not_(), take_out(id)))
         return checks >> detached >> moved
 
-    children = Store.entries[parent].children
+    children = Store.cell_children[parent].ids
     return nu.let(
         placed, parent=parent, at=staying(children, start(children)), line=up(parent).to_list()
     )
@@ -184,7 +184,7 @@ def _place_beside(
     cell: nu.StrArg, cells: tuple[CellsArg, ...], start: Callable[[nu.Ref], nu.Nu], **more: object
 ) -> nu.Nu:
     """Place ``cells`` under the parent of ``cell``."""
-    placed = has_parent(Args.cell) >> _place(Store.indexes.parents[Args.cell], start, **more)
+    placed = has_parent(Args.cell) >> _place(Store.indexes.cells.parent[Args.cell], start, **more)
     return kv.atomic(nu.let(Args, placed, cell=known(cell), cells=taken(*cells)))
 
 
@@ -223,7 +223,7 @@ def replace_with(cell: nu.StrArg, *cells: CellsArg) -> Change:
 
 def replace_children(parent: nu.StrArg, *cells: CellsArg) -> Change:
     """Make ``cells`` the children of ``parent``, and detach the ones it had."""
-    children = Store.entries[Args.parent].children
+    children = Store.cell_children[Args.parent].ids
     return _place_into(parent, cells, lambda children: "", out=nu.list(children.keys()))
 
 

@@ -36,7 +36,10 @@ MADE = nu.compile(Made.id)
 STORED = nu.compile(
     kv.atomic(
         nu.Dict.of(
-            cells=Store.cells, entries=Store.entries, content=Store.content, indexes=Store.indexes
+            cells=Store.cells,
+            cell_children=Store.cell_children,
+            cell_content=Store.cell_content,
+            indexes=Store.indexes.cells,
         )
     )
 )
@@ -69,18 +72,18 @@ class OpenStore:
         return (await nu.aeval(program, self.ctx))[0]
 
     async def stored(self):
-        """Everything stored but ``info``, once it is found to agree. Children are lists, in order."""
+        """Everything stored of cells, once it is found to agree. Children are lists, in order."""
         stored = await self._read(STORED)
         check_store(stored)
-        entries = {id: {"children": list(e["children"])} for id, e in stored["entries"].items()}
-        return stored | {"entries": entries}
+        children = {id: {"ids": list(e["ids"])} for id, e in stored["cell_children"].items()}
+        return stored | {"cell_children": children}
 
     async def tree(self):
         """The names under root, nested, once everything stored is found to agree."""
         stored = await self.stored()
 
         def under(id):
-            children = stored["entries"][id]["children"]
+            children = stored["cell_children"][id]["ids"]
             return {stored["cells"][child]["name"]: under(child) for child in children}
 
         return under(ROOT)

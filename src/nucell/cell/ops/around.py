@@ -23,15 +23,15 @@ __all__ = ["unwrap", "wrap_all"]
 
 def wrap_all(cells: CellsArg, parent: nu.StrArg) -> Change:
     """Put ``parent`` where the first of ``cells`` is, and all of them into it."""
-    first, parents = nu.Str(Args.cells.keys().iter().first("")), Store.indexes.parents
-    children = Store.entries[parents[first]].children
+    first, parents = nu.Str(Args.cells.keys().iter().first("")), Store.indexes.cells.parent
+    children = Store.cell_children[parents[first]].ids
 
     def around(box: nu.Ref) -> nu.Nu:
         def wrapped(outer: nu.Ref, at: nu.Ref, last: nu.Ref, line: nu.Ref) -> nu.Nu:
             in_itself = nu.Reject(
                 Args.cells.contains(box), "cell ", box, " is one of them", exc_cls=Refused
             )
-            in_place = Store.entries[outer].children.contains(box)
+            in_place = Store.cell_children[outer].ids.contains(box)
             return (
                 in_itself
                 >> checked(box, outer, line)
@@ -42,7 +42,7 @@ def wrap_all(cells: CellsArg, parent: nu.StrArg) -> Change:
                 >> seat_all(box, last)
             )
 
-        within = Store.entries[box].children
+        within = Store.cell_children[box].ids
         return has_parent(first) >> nu.let(
             wrapped,
             outer=parents[first],
@@ -57,7 +57,7 @@ def wrap_all(cells: CellsArg, parent: nu.StrArg) -> Change:
 
 def unwrap(cells: CellsArg) -> Change:
     """Detach the parents of ``cells``, and put all children of each where it was."""
-    parents, entries = Store.indexes.parents, Store.entries
+    parents, rows = Store.indexes.cells.parent, Store.cell_children
 
     def lifted(box: nu.Ref) -> nu.Nu:
         """The children of ``box`` go after it, one after the other, and it is taken out.
@@ -65,10 +65,10 @@ def unwrap(cells: CellsArg) -> Change:
         Not by ``leave`` and ``seat``: those free and take names on the way, and
         here a cell may have the name of any parent that goes, also a later one.
         """
-        inside = entries[box].children
+        inside = rows[box].ids
 
         def out(outer: nu.Ref, at: nu.Ref) -> nu.Nu:
-            children = entries[outer].children
+            children = rows[outer].ids
             each = nu.ForEachDo(
                 nu.list(inside.keys()),
                 lambda cell: (
@@ -79,7 +79,7 @@ def unwrap(cells: CellsArg) -> Change:
                 ),
             )
             gone = children.del_item(box) >> parents.del_item(box)
-            return each >> gone >> Store.indexes.detached.set_item(box, True)
+            return each >> gone >> Store.indexes.cells.detached.set_item(box, True)
 
         return nu.let(out, outer=parents[box], at=box)
 
@@ -105,7 +105,7 @@ def unwrap(cells: CellsArg) -> Change:
         left = (
             nu.List(boxes)
             .iter()
-            .map(lambda box: nu.list(entries[box].children.keys()))
+            .map(lambda box: nu.list(rows[box].ids.keys()))
             .flatten()
             .filter(lambda cell: nu.List(boxes).contains(cell).not_())
             .to_list()

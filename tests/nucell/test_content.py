@@ -32,7 +32,7 @@ async def users(system, spec):
 async def test_set_content_writes_the_content_and_the_index_and_nothing_else(system, ids):
     stored, cell = await system.stored(), ids["ideas"]
     await system.run(Cell.from_id(cell).set_content(**CONTENT))
-    stored["content"][cell] = CONTENT
+    stored["cell_content"][cell] = CONTENT
     stored["indexes"]["by_spec"][CONTENT["spec"]] = {"ids": {cell: True}}
     assert await system.stored() == stored
     assert await content(system, cell) == tuple(CONTENT.values())
@@ -85,7 +85,7 @@ async def test_the_same_spec_again_replaces_version_and_args(system, ids):
 def test_the_same_spec_again_leaves_the_index_alone(traced):
     traced.trace(Cell.from_id(ROOT).set_content("x.a", "1"))
     traced.trace(Cell.from_id(ROOT).set_content("x.a", "2", "{}"))
-    assert {key[0] for key in traced.written} == {"content"}
+    assert {key[0] for key in traced.written} == {"cell_content"}
 
 
 async def test_root_and_a_detached_cell_can_have_content(system, ids):
@@ -155,7 +155,7 @@ async def test_add_with_a_spec_is_add_and_set_content_in_one(system, ids):
     await system.run(Cell.from_id(by_hand).set_content(**CONTENT))
     stored = await system.stored()
     assert stored["cells"][at_once] == stored["cells"][by_hand]
-    assert stored["content"] == {at_once: CONTENT, by_hand: CONTENT}
+    assert stored["cell_content"] == {at_once: CONTENT, by_hand: CONTENT}
 
 
 @pytest.mark.parametrize(

@@ -166,17 +166,17 @@ class Cell(Surface, Form[str]):
     @property
     def spec(self) -> nu.Str:
         """The id of the Spec it holds. NULL while it has no content, as the next two."""
-        return nu.Str(kv.atomic(Store.content[self._key].spec))
+        return nu.Str(kv.atomic(Store.cell_content[self._key].spec))
 
     @property
     def version(self) -> nu.Str:
         """The version of the Spec, as it was given."""
-        return nu.Str(kv.atomic(Store.content[self._key].version))
+        return nu.Str(kv.atomic(Store.cell_content[self._key].version))
 
     @property
     def args(self) -> nu.Str:
         """The args for the Spec: Python source that sets ``args``. ``""`` when there are none."""
-        return nu.Str(kv.atomic(Store.content[self._key].args))
+        return nu.Str(kv.atomic(Store.cell_content[self._key].args))
 
     def exists(self) -> nu.Bool:
         """Whether there is a cell."""
@@ -471,7 +471,7 @@ class Cell(Surface, Form[str]):
 
         What a child has, its name too, says nothing here.
         """
-        children = Store.entries[known(self)].children
+        children = Store.cell_children[known(self)].ids
         return kv.atomic(children.on_children_change(emit=itemgetter(-1)))
 
     def on_entry_change(self) -> nu.Nu[str]:
@@ -479,11 +479,11 @@ class Cell(Surface, Form[str]):
 
         What happens to its siblings or its ancestors says nothing here.
         """
-        return kv.atomic(Store.indexes.parents[known(self)].on_change(emit=itemgetter(-1)))
+        return kv.atomic(Store.indexes.cells.parent[known(self)].on_change(emit=itemgetter(-1)))
 
     def on_content_change(self) -> nu.Nu[str]:
         """Told when its content is set: a Spec, a version or args. Hands on its id."""
-        return kv.atomic(Store.content[known(self)].on_change(emit=itemgetter(2)))
+        return kv.atomic(Store.cell_content[known(self)].on_change(emit=itemgetter(2)))
 
 
 # --- many ---

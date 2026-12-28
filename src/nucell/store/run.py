@@ -43,6 +43,6 @@ class RunIndexes(nu.Shape):
     """What is found of runs without a scan. Written in the same commit as the fact."""
 
     #: By run id: the id of the run that started it. Absent for a root run.
-    parents = kv.DictRef.slot(str)
+    parent = kv.DictRef.slot(str)
     #: By cell id: its runs. Absent for a cell that never ran.
     by_cell = kv.DictRef.slot(RunIds)

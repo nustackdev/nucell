@@ -20,7 +20,7 @@ def init_store() -> nu.Nu:
     Raises:
         Refused: The store has another format.
     """
-    info, indexes, run_indexes = Store.info, Store.indexes, Store.run_indexes
+    info, cells, runs = Store.info, Store.indexes.cells, Store.indexes.runs
     return kv.atomic(
         nu.Reject(
             info.format.fallback(FORMAT) != FORMAT,
@@ -33,15 +33,15 @@ def init_store() -> nu.Nu:
         >> info.format.init(FORMAT)
         >> info.created_at.init(nustd.time.time())
         >> Store.cells.init({})
-        >> Store.entries.init({})
-        >> Store.content.init({})
-        >> indexes.parents.init({})
-        >> indexes.by_name.init({})
-        >> indexes.by_spec.init({})
-        >> indexes.detached.init({})
+        >> Store.cell_children.init({})
+        >> Store.cell_content.init({})
+        >> cells.parent.init({})
+        >> cells.child.init({})
+        >> cells.by_spec.init({})
+        >> cells.detached.init({})
         >> Store.runs.init({})
         >> Store.run_children.init({})
-        >> run_indexes.parents.init({})
-        >> run_indexes.by_cell.init({})
+        >> runs.parent.init({})
+        >> runs.by_cell.init({})
         >> nu.IfDo(Store.cells.contains(ROOT).not_(), new_cell(ROOT))
     )

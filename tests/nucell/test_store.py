@@ -18,9 +18,9 @@ from nucell.store import FORMAT, ROOT, Store, init_store, new_cell, new_id
 
 EMPTY = {
     "cells": {ROOT: {"cls": [], "attributes": {}}},
-    "entries": {ROOT: {"children": []}},
-    "content": {},
-    "indexes": {"parents": {}, "by_name": {ROOT: {"ids": {}}}, "by_spec": {}, "detached": {}},
+    "cell_children": {ROOT: {"ids": []}},
+    "cell_content": {},
+    "indexes": {"parent": {}, "child": {ROOT: {"ids": {}}}, "by_spec": {}, "detached": {}},
 }
 
 
@@ -57,7 +57,9 @@ async def test_init_again_changes_nothing(system, ids):
     assert await system.stored() == stored
 
 
-@pytest.mark.parametrize("part", [Store.content, Store.indexes.by_spec, Store.indexes.detached])
+@pytest.mark.parametrize(
+    "part", [Store.cell_content, Store.indexes.cells.by_spec, Store.indexes.cells.detached]
+)
 async def test_init_makes_what_is_missing_and_keeps_the_rest(system, ids, part):
     stored = await system.stored()
     await system.run(kv.atomic(part.erase()))
@@ -67,7 +69,9 @@ async def test_init_makes_what_is_missing_and_keeps_the_rest(system, ids, part):
 
 async def test_init_that_breaks_anywhere_makes_nothing(traced):
     """The store breaks at the first call, then at the second, and so on to the last."""
-    traced.trace(kv.atomic(Store.cells.erase() >> Store.content.erase() >> Store.entries.erase()))
+    traced.trace(
+        kv.atomic(Store.cells.erase() >> Store.cell_content.erase() >> Store.cell_children.erase())
+    )
     for call in range(1, 1000):
         try:
             traced.trace(init_store(), break_at=call)
@@ -111,14 +115,14 @@ async def test_a_program_that_is_not_given_the_system_can_not_reach_it():
 
 
 async def test_a_new_cell_is_empty_and_has_no_name(system):
-    await system.run(kv.atomic(new_cell("n1") >> Store.indexes.detached.set_item("n1", True)))
+    await system.run(kv.atomic(new_cell("n1") >> Store.indexes.cells.detached.set_item("n1", True)))
     assert await system.stored() == {
         "cells": {**EMPTY["cells"], "n1": {"cls": [], "attributes": {}}},
-        "entries": {**EMPTY["entries"], "n1": {"children": []}},
-        "content": {},
+        "cell_children": {**EMPTY["cell_children"], "n1": {"ids": []}},
+        "cell_content": {},
         "indexes": {
-            "parents": {},
-            "by_name": {ROOT: {"ids": {}}, "n1": {"ids": {}}},
+            "parent": {},
+            "child": {ROOT: {"ids": {}}, "n1": {"ids": {}}},
             "by_spec": {},
             "detached": {"n1": True},
         },
@@ -132,8 +136,8 @@ async def test_a_cell_can_be_read_before_it_has_children(system, op):
         assert await system.run(cell.cls) == []
         assert await system.run(cell.attributes) == {}
     for term in (
-        Store.entries[id].children.len(),
-        Store.indexes.by_name[id].ids.len(),
+        Store.cell_children[id].ids.len(),
+        Store.indexes.cells.child[id].ids.len(),
         Store.cells[id].attributes.len(),
         Store.cells[id].cls.len(),
     ):

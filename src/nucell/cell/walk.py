@@ -84,7 +84,7 @@ def _Known(cell: str | Null, cells: Mapping) -> str:  # noqa: N802
 
 @nu.host
 def _Follow(  # noqa: N802
-    path: str | Null, start: str | Null, parents: Mapping, by_name: Mapping
+    path: str | Null, start: str | Null, parents: Mapping, names: Mapping
 ) -> str | Null:
     if is_null(path):
         return Null(f"at the path {path!r}")
@@ -93,7 +93,7 @@ def _Follow(  # noqa: N802
     if is_null(at):
         return at
     for step in parsed.steps:
-        there = parents.get(at) if step == UP else by_name[at]["ids"].get(step)
+        there = parents.get(at) if step == UP else names[at]["ids"].get(step)
         if there is None:
             return Null(f"at {path}: no {step} in {at}")
         at = there
@@ -126,12 +126,12 @@ def known(cell: nu.StrArg) -> nu.Nu:
 
 def follow(path: nu.StrArg, start: nu.StrArg) -> nu.Nu:
     """The id ``path`` leads to from ``start``, else a NULL that says which step led nowhere."""
-    return _Follow(path, start, Store.indexes.parents, Store.indexes.by_name)
+    return _Follow(path, start, Store.indexes.cells.parent, Store.indexes.cells.child)
 
 
 def path_to(cell: nu.StrArg) -> nu.Nu:
     """The path that leads to ``cell`` from the root, NULL when it is detached."""
-    return _PathTo(cell, Store.cells, Store.indexes.parents)
+    return _PathTo(cell, Store.cells, Store.indexes.cells.parent)
 
 
 # --- up ---
@@ -139,7 +139,7 @@ def path_to(cell: nu.StrArg) -> nu.Nu:
 
 def up(cell: nu.StrArg) -> nu.Iterator:
     """``cell``, its parent, and so on. The top is the last."""
-    parents = Store.indexes.parents
+    parents = Store.indexes.cells.parent
     line = it.accumulate(it.repeat(cell), lambda at, _: parents[at])
     return it.takewhile(lambda at: at.is_null().not_(), line)
 
@@ -168,13 +168,13 @@ def _row(rows: nu.DictRef, cell: nu.StrArg, read: Callable[[nu.Ref], nu.Nu]) -> 
 
 def _inside(cell: nu.StrArg, read: Callable[[nu.DictRef], nu.Nu]) -> nu.Iterator:
     """The ids that ``read`` finds among the children of ``cell``."""
-    return _row(Store.entries, cell, lambda me: read(Store.entries[me].children))
+    return _row(Store.cell_children, cell, lambda me: read(Store.cell_children[me].ids))
 
 
 def _beside(cell: nu.StrArg, read: Callable[[nu.DictRef, nu.Ref], nu.Nu]) -> nu.Iterator:
     """The ids that ``read`` finds among the children of its parent, ``cell`` being one of them."""
-    parents = Store.indexes.parents
-    return _row(parents, cell, lambda me: read(Store.entries[parents[me]].children, me))
+    parents = Store.indexes.cells.parent
+    return _row(parents, cell, lambda me: read(Store.cell_children[parents[me]].ids, me))
 
 
 def children(cell: nu.StrArg) -> nu.Iterator:
@@ -224,15 +224,15 @@ def previous(cell: nu.StrArg) -> nu.Nu:
 # --- down ---
 
 
-def below(cell: str, entries: Mapping, depth: int | None = None) -> Iterator[str]:
+def below(cell: str, children: Mapping, depth: int | None = None) -> Iterator[str]:
     """The cells inside ``cell``, each before what is inside it. ``depth``: how many levels at most."""
     # One level each: the children still to visit.
-    levels = [iter(entries[cell]["children"])]
+    levels = [iter(children[cell]["ids"])]
     while levels:
         for child in levels[-1]:
             yield child
             if depth is None or len(levels) < depth:
-                levels.append(iter(entries[child]["children"]))
+                levels.append(iter(children[child]["ids"]))
                 break
         else:
             levels.pop()
@@ -269,11 +269,11 @@ class Below(Walk):
     """
 
     def __init__(self, cell: nu.StrArg) -> None:
-        super().__init__(cell, Store.entries)
+        super().__init__(cell, Store.cell_children)
 
     @staticmethod
-    def _open(cell: str | Null, entries: Mapping) -> Iterator[str]:
-        return iter(()) if is_null(cell) or cell not in entries else below(cell, entries)
+    def _open(cell: str | Null, children: Mapping) -> Iterator[str]:
+        return iter(()) if is_null(cell) or cell not in children else below(cell, children)
 
 
 # --- two cells ---

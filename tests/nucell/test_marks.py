@@ -117,7 +117,7 @@ async def test_a_rename_changes_the_name_and_no_entry(system, ids, cell):
     stored, team = await system.stored(), ids["team"]
     await system.run(Cell.from_id(cell).set_name("aide"))
     stored["cells"][cell]["name"] = "aide"
-    names = stored["indexes"]["by_name"][team]["ids"]
+    names = stored["indexes"]["child"][team]["ids"]
     names["aide"] = names.pop("helper")
     assert await system.stored() == stored
     assert await system.tree() == {"team": {"ideas": {}, "aide": {}}}

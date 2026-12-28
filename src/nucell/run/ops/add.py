@@ -42,8 +42,8 @@ def add(
     Raises:
         Missing: No such cell or parent.
     """
-    run, parents = _Args.run, Store.run_indexes.parents
-    record, held = Store.runs[run], Store.content[_Args.cell]
+    run, parents = _Args.run, Store.indexes.runs.parent
+    record, held = Store.runs[run], Store.cell_content[_Args.cell]
     content = (
         record.spec.set(held.spec) >> record.version.set(held.version) >> record.args.set(held.args)
     )
@@ -53,7 +53,7 @@ def add(
         >> nu.IfDo(held.spec.exists(), content)
         >> record.started_at.set(nustd.time.time())
         >> Store.run_children[run].ids.set({})
-        >> Store.run_indexes.by_cell[_Args.cell].ids.set_item(run, True)
+        >> Store.indexes.runs.by_cell[_Args.cell].ids.set_item(run, True)
         >> nu.IfDo(_Args.parent.is_(None).not_(), below >> parents.set_item(run, _Args.parent))
     )
     if into is not UNSET:

@@ -5,22 +5,22 @@
     Store
     ├── info                        format, created_at
     ├── cells[id]                   name, cls, attributes[name]
-    ├── entries[id]                 children[child id], in order
-    ├── content[id]                 spec, version, args
-    ├── indexes
-    │   ├── parents[id]             the id of its parent
-    │   ├── by_name[id]             ids[name of a child], the id of that child
-    │   ├── by_spec[spec]           ids[id]
-    │   └── detached[id]
-    │
-    ├── runs[run id]                cell, spec, version, args, started_at, ended_at, exit, error
-    ├── run_children[run id]        ids[run id], in order
-    └── run_indexes
-        ├── parents[run id]         the id of the run that started it
-        └── by_cell[id]             ids[run id], in order
+    ├── cell_children[id]           ids[id of a child], in order
+    ├── cell_content[id]            spec, version, args
+    ├── runs[id]                    cell, spec, version, args, started_at, ended_at, exit, error
+    ├── run_children[id]            ids[id of a child], in order
+    └── indexes
+        ├── cells
+        │   ├── parent[id]          the id of its parent
+        │   ├── child[parent]       ids[name of a child], the id of that child
+        │   ├── by_spec[spec]       ids[id]
+        │   └── detached[id]
+        └── runs
+            ├── parent[id]          the id of the run that started it
+            └── by_cell[cell]       ids[id], in order
 
-The id of a cell is the key of ``cells``, ``entries`` and ``content``, and the id
-of a run that of ``runs`` and ``run_children``. No record repeats it.
+Every record is by id, and none repeats it. Two cells or runs are only in
+relation to each other in ``cell_children``, ``run_children`` and ``parent``.
 """
 
 from __future__ import annotations
@@ -28,7 +28,7 @@ from __future__ import annotations
 import nu
 import nustd.kv as kv
 
-from .cell import CellShape, ChildIds, Content, Indexes
+from .cell import CellIndexes, CellShape, ChildIds, Content
 from .run import RunIds, RunIndexes, RunRecord
 
 
@@ -49,19 +49,25 @@ class Info(nu.Shape):
     created_at = kv.FloatRef.slot()
 
 
+class Indexes(nu.Shape):
+    """What is found without a scan."""
+
+    cells = kv.ShapeRef.slot(CellIndexes)
+    runs = kv.ShapeRef.slot(RunIndexes)
+
+
 class Store(nu.Shape):
     """The root shape, and the tag its store is bound under."""
 
     info = kv.ShapeRef.slot(Info)
     #: By cell id.
     cells = kv.DictRef.slot(CellShape)
-    #: By the id of the parent. Every cell has a row, also one with no children.
-    entries = kv.DictRef.slot(ChildIds)
+    #: By cell id. Every cell has a row, also one with no children.
+    cell_children = kv.DictRef.slot(ChildIds)
     #: By cell id. Only cells that have one.
-    content = kv.DictRef.slot(Content)
-    indexes = kv.ShapeRef.slot(Indexes)
+    cell_content = kv.DictRef.slot(Content)
     #: By run id.
     runs = kv.DictRef.slot(RunRecord)
     #: By run id: the runs it started. Every run has a row.
     run_children = kv.DictRef.slot(RunIds)
-    run_indexes = kv.ShapeRef.slot(RunIndexes)
+    indexes = kv.ShapeRef.slot(Indexes)

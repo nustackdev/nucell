@@ -213,7 +213,7 @@ def SpecArgs(args: object) -> str:  # noqa: N802
 
 def take_name(cell: nu.Ref, parent: nu.Ref) -> nu.Nu:
     """Give ``cell`` its name among the children of ``parent``. Refused when one has it."""
-    name, names = Store.cells[cell].name, Store.indexes.by_name[parent].ids
+    name, names = Store.cells[cell].name, Store.indexes.cells.child[parent].ids
     free = nu.Reject(
         names.contains(name), "the name ", name, " is taken in ", parent, exc_cls=Exists
     )
@@ -222,4 +222,4 @@ def take_name(cell: nu.Ref, parent: nu.Ref) -> nu.Nu:
 
 def free_name(cell: nu.Ref, parent: nu.Ref) -> nu.Nu:
     """Free the name ``cell`` has among the children of ``parent``."""
-    return Store.indexes.by_name[parent].ids.del_item(Store.cells[cell].name)
+    return Store.indexes.cells.child[parent].ids.del_item(Store.cells[cell].name)
