@@ -384,7 +384,8 @@ async def test_an_edit_reads_the_one_that_is_edited_and_no_other(parents, parent
 
 async def test_a_rule_for_the_children_is_followed(parents, parent):
     a = parents.does("a", log("a"), parent)
-    noted = {"parent > *": lambda program: log("before") >> program}
+    inside = lambda cell: cell.parent().name == "parent"  # noqa: E731
+    noted = [(inside, lambda program: log("before") >> program)]
     with parents.meanwhile(rules(noted, body=run(parent))):
         await parents.went(a, "ok")
     assert parents.said == ["before", "a"]

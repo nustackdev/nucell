@@ -473,7 +473,7 @@ async def test_one_that_fails_waits_or_is_slow_to_end_holds_up_no_other(slow):
 
 async def test_a_rule_around_ctl_says_how_a_cell_runs(system):
     a = system.parents.does("a", log("a"), cls=["noted"])
-    around = {".noted": lambda program: log("before") >> program}
+    around = [(lambda cell: cell.cls.contains("noted"), lambda program: log("before") >> program)]
     with system.parents.meanwhile(rules(around, body=run(CTL))):
         await system.do(start(a))
         await system.is_(a, "done")
@@ -491,7 +491,7 @@ async def test_a_worker_that_dies_is_a_failure_like_any_other(system, tmp_path):
     )
     a = system.parents.does("a", fails_first(0), cls=["far"])
     b = system.does("b", in_process(log(Dies())))
-    around = {".far": in_process}
+    around = [(lambda cell: cell.cls.contains("far"), in_process)]
     with system.parents.meanwhile(nu.With(shared, pool(shared), rules(around), body=run(CTL))):
         await system.do(start(a) >> start(b, again="never"))
         await system.is_(b, "done")

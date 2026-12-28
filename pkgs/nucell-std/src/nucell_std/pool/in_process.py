@@ -29,7 +29,7 @@ def in_process(program: nu.Nu, pool: mp.Pool = _POOL) -> nu.Nu:
     right parent and the same rules. Else it has what the worker holds. Being a
     term in and a term out, it fits a rule as it is::
 
-        rules({".mp-proc": in_process}, body=...)
+        rules([(lambda cell: cell.cls.contains("mp-proc"), in_process)], body=...)
 
     The Run stays on this side, so a worker that dies is a failed Run. A cancel
     is passed on to the worker and not waited for: the program may still be
@@ -42,7 +42,7 @@ def in_process(program: nu.Nu, pool: mp.Pool = _POOL) -> nu.Nu:
 
     def there(run: nu.Ref, cell: nu.Ref, path: nu.Ref, around: nu.Ref) -> nu.Nu:
         here = nu.let(Here, program, run=run, cell=cell, path=path)
-        return nu.Bind(Rules, kwargs={"given": {}, "around": around}, body=here)
+        return nu.Bind(Rules, kwargs={"given": [], "around": around}, body=here)
 
     around = nu.Fallback(RulesRef(), None)
     return pool.teleport(there, run=Here.run, cell=Here.cell, path=Here.path, around=around)
@@ -53,6 +53,6 @@ def in_pool(tag: Arg[object]) -> nu.Transform:
 
     ::
 
-        rules({".gpu": in_pool("gpu")}, body=...)
+        rules([(lambda cell: cell.cls.contains("gpu"), in_pool("gpu"))], body=...)
     """
     return partial(in_process, pool=mp.Pool(tag))

@@ -30,7 +30,7 @@ class _Run(nu.Shape):
     id = nu.StrRef.slot()
     #: Where the cell was when it began, ``None`` when not under root.
     path = nu.StrRef.slot()
-    #: What the :func:`~nucell.run.rules` it matched do to its program.
+    #: What the :func:`~nucell.run.rules` that are for it do to its program.
     transforms = nu.ListRef.slot(object)
     #: How it ended and why, for :func:`~nucell.run.end`.
     exit = nu.StrRef.slot()

@@ -9,6 +9,8 @@ Below is the changelog for **nucell** and **nucell-std** - the full commit strea
 
 ## Unreleased
 
+- Rewrite your rules: a function on the cell says which ones they are for
+- nucell-std: the ready rules are a list now, so join them with yours as lists
 - Runs mirror cells in names and content, and one begins, not is added
 - The measured costs are those with every index in place
 - Rules and the tree example no longer need to know how cells are stored

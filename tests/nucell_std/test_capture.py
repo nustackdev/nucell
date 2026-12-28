@@ -45,7 +45,9 @@ async def test_it_is_kept_by_run_while_that_goes_and_when_it_fails(runs):
 
 async def test_as_a_rule_it_keeps_what_matching_cells_print_and_yield(runs):
     a = runs.does("a", nu.let(lambda _: nu.Int(7), _=nu.print("hi")))
-    program = rules({"*": capture}, body=log(run(a, into=Held.id))) >> lines(Held.id)
+    program = rules([(lambda cell: True, capture)], body=log(run(a, into=Held.id))) >> lines(
+        Held.id
+    )
     seven, kept = await said(runs, program)
     assert (seven, [line[2] for line in kept]) == (7, ["hi"])
 

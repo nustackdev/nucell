@@ -11,7 +11,10 @@ verbs of ``nustd.pool.pools.mp``, in reach here as ``mp``::
 
 To have a whole cell run there, make it a rule::
 
-    rules({".mp-proc": in_process, ".gpu": in_pool("gpu")}, body=program)
+    rules([
+        (lambda cell: cell.cls.contains("mp-proc"), in_process),
+        (lambda cell: cell.cls.contains("gpu"), in_pool("gpu")),
+    ], body=program)
 
 - :mod:`.workers`: ``pool``, the provider.
 - :mod:`.in_process`: ``in_process`` and ``in_pool``, the transforms.

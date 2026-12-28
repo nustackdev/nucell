@@ -1,7 +1,7 @@
 """Running a cell: its program built from its content, and evaluated. Every run is written down.
 
 - :mod:`.execute`: ``run(cell)``, all of it in order.
-- :mod:`.rules`: ``rules``, what goes around the program of a cell, by selector.
+- :mod:`.rules`: ``rules``, what goes around the program of a cell, by what the cell is.
 - :mod:`.here`: ``Here``, what the program is told about its run.
 - :mod:`.reach`: from an id to a run.
 - :mod:`.run`: ``Run``, what is written down of a run, and ``Runs``, of many.

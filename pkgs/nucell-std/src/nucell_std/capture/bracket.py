@@ -19,7 +19,7 @@ def capture(program: nu.Nu, run: nu.StrArg = Here.run) -> nu.Nu:
     It yields what ``program`` yields, and saves also when that fails or is
     cancelled. Being a term in and a term out, it fits a rule as it is::
 
-        rules({".quiet": capture}, body=...)
+        rules([(lambda cell: cell.cls.contains("quiet"), capture)], body=...)
 
     It saves once, at the end. To save earlier too, put :func:`save` in the
     program.
