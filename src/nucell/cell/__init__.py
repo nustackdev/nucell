@@ -19,14 +19,17 @@ from .ops import (
     set_attribute,
     set_content,
 )
+from .ops.checks import AttributeArg, Change
 from .walk import known
 
 
 __all__ = [
+    "AttributeArg",
     "Cell",
     "CellArg",
     "Cells",
     "CellsArg",
+    "Change",
     "Test",
     "add",
     "attach",

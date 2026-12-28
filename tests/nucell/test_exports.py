@@ -30,10 +30,12 @@ LAYERS = {
 #: What is public, by area.
 AREAS = {
     "cell": {
+        "AttributeArg",
         "Cell",
         "CellArg",
         "Cells",
         "CellsArg",
+        "Change",
         "Test",
         "add",
         "attach",

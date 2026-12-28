@@ -5,9 +5,9 @@ is none. So a ``Cell`` goes wherever an id goes::
 
     ideas = Cell.from_path("/team/ideas")
     ideas.name.fallback("nothing there")
-    attach(ideas, Cell.from_id("h1").parent())
+    Cell.from_id("h1").parent().append(ideas)
 
-Every read and every walk has its own ``atomic``, so it sees one state of the
+Every read, walk and change has its own ``atomic``, so it sees one state of the
 store, and is part of a bigger ``atomic`` around it. A function given to
 ``map`` or ``filter`` reads on its own, for each cell.
 """
@@ -18,7 +18,7 @@ from collections.abc import Callable
 from contextvars import ContextVar
 from functools import cache
 from operator import itemgetter
-from typing import TYPE_CHECKING, Any, TypeAlias, Union
+from typing import TYPE_CHECKING, TypeAlias, Union
 
 import nu
 import nustd.itertools as it
@@ -30,14 +30,14 @@ from nucell.lang.selector import parse_selector
 from nucell.store import ROOT, Store
 
 from . import ops, walk
-from .find import Find, closest, matches
+from .find import Find, closest, matches, reader
 from .walk import follow, known, look_up, path_to
 
 
 if TYPE_CHECKING:
     from nu.lang import NoneArg
 
-    from .ops.checks import AttributeArg
+    from .ops.checks import AttributeArg, Change
 
 
 __all__ = ["Cell", "CellArg", "Cells", "CellsArg", "Test"]
@@ -75,7 +75,8 @@ class Cell(Surface, Form[str]):
     What a cell has is a property: ``id``, ``name``, ``cls``, ``attributes``,
     and of its content ``spec``, ``version``, ``args``.
     What has to be looked for is a method: ``path()``, ``parent()``,
-    ``children()``, ``select(...)``.
+    ``children()``, ``select(...)``. So is what changes it: ``append(...)``,
+    ``set_name(...)``, ``add_class(...)``.
 
     **When there is no cell**, ``exists()`` is false, a step leads to none and
     so does ``/``, unless its path starts with ``/``. Properties and
@@ -146,10 +147,6 @@ class Cell(Surface, Form[str]):
 
     # --- what it has ---
 
-    def exists(self) -> nu.Bool:
-        """Whether there is a cell."""
-        return self.is_null().not_()
-
     @property
     def id(self) -> nu.Str:
         """Its id."""
@@ -161,12 +158,12 @@ class Cell(Surface, Form[str]):
         return nu.Str(kv.atomic(Store.cells[self._key].name))
 
     @property
-    def cls(self) -> nu.List:
+    def cls(self) -> nu.List[str]:
         """Its class, a list."""
         return nu.List(kv.atomic(Store.cells[self._key].cls))
 
     @property
-    def attributes(self) -> nu.Dict:
+    def attributes(self) -> nu.Dict[str, object]:
         """Its attributes, a dict."""
         return nu.Dict(kv.atomic(Store.cells[self._key].attributes))
 
@@ -184,6 +181,10 @@ class Cell(Surface, Form[str]):
     def args(self) -> nu.Str:
         """The args for the Spec: Python source that sets ``args``. ``""`` when there are none."""
         return nu.Str(kv.atomic(Store.content[self._key].args))
+
+    def exists(self) -> nu.Bool:
+        """Whether there is a cell."""
+        return self.is_null().not_()
 
     def path(self) -> nu.Str:
         """The path that leads to it from the root. NULL when none does: the cell is detached."""
@@ -258,6 +259,93 @@ class Cell(Surface, Form[str]):
         """Whether it is in the tree of root. Root is."""
         return nu.Bool(kv.atomic(walk.contains(ROOT, self)))
 
+    # --- changes ---
+    # Each is one commit, all or nothing, and part of a bigger ``atomic`` around it.
+    # What they raise is said in :mod:`.ops`.
+
+    def clone(
+        self,
+        *,
+        subtree: nu.BoolArg = False,
+        name: nu.StrArg | Unset = UNSET,
+        into: nu.Ref,
+    ) -> Change:
+        """Make a copy, detached and with an id of its own, which ``into`` is set to.
+
+        Its content is copied, its Runs and State are not. With ``subtree``
+        all cells inside it are copied too. ``name`` is for the copy.
+        """
+        return ops.clone(self, subtree=subtree, name=name, into=into)
+
+    def append(self, *cells: CellsArg) -> Change:
+        """Put cells into it as its last children.
+
+        Takes any number: a ``Cell``, an id, a stream or a list of ids. They
+        go in side by side, in the order given. One that has a parent is
+        moved, with all inside it. So it is wherever cells are placed.
+        """
+        return ops.append(self, *cells)
+
+    def prepend(self, *cells: CellsArg) -> Change:
+        """Put cells into it as its first children."""
+        return ops.prepend(self, *cells)
+
+    def before(self, *cells: CellsArg) -> Change:
+        """Put cells right before it. Refused when it has no parent."""
+        return ops.before(self, *cells)
+
+    def after(self, *cells: CellsArg) -> Change:
+        """Put cells right after it. Refused when it has no parent."""
+        return ops.after(self, *cells)
+
+    def replace_with(self, *cells: CellsArg) -> Change:
+        """Put cells where it is and detach it, unless it is one of them."""
+        return ops.replace_with(self, *cells)
+
+    def replace_children(self, *cells: CellsArg) -> Change:
+        """Make these its children, and detach the ones it had."""
+        return ops.replace_children(self, *cells)
+
+    def detach(self) -> Change:
+        """Take it out of its parent, with all inside it. It still exists."""
+        return ops.detach(self)
+
+    def set_name(self, name: nu.StrArg | NoneArg) -> Change:
+        """Give it another name. ``None`` takes it away, only when it has no parent."""
+        return ops.set_name(self, name)
+
+    def set_attribute(self, name: nu.StrArg, value: AttributeArg) -> Change:
+        """Set one attribute and leave the others alone."""
+        return ops.set_attribute(self, name, value)
+
+    def remove_attribute(self, name: nu.StrArg) -> Change:
+        """Remove one attribute. Nothing happens when it has none of that name."""
+        return ops.remove_attribute(self, name)
+
+    def set_attributes(self, attributes: nu.DictArg[str, AttributeArg]) -> Change:
+        """Replace all attributes."""
+        return ops.set_attributes(self, attributes)
+
+    def add_class(self, *names: nu.StrArg) -> Change:
+        """Add names to its class. One that is there already stays as it is."""
+        return ops.add_class(self, *names)
+
+    def remove_class(self, *names: nu.StrArg) -> Change:
+        """Take names out of its class. One that is not there is fine."""
+        return ops.remove_class(self, *names)
+
+    def toggle_class(self, name: nu.StrArg, on: nu.BoolArg | Unset = UNSET) -> Change:
+        """Add a name to its class, or take it out when it is there. ``on`` decides it instead."""
+        return ops.toggle_class(self, name, on)
+
+    def set_class(self, names: nu.ListArg[str]) -> Change:
+        """Replace its whole class."""
+        return ops.set_class(self, names)
+
+    def set_content(self, spec: nu.StrArg, version: nu.StrArg, args: nu.StrArg = "") -> Change:
+        """Set which Spec it holds, in which version and with what args."""
+        return ops.set_content(self, spec, version, args)
+
     # --- selecting ---
     # A selector sees the whole tree this cell is in, what is above it too. This cell is
     # its ``:scope``. A NULL selector finds nothing. One that is wrong raises a ValueError.
@@ -300,118 +388,31 @@ class Cell(Surface, Form[str]):
         """
         return Cell(kv.atomic(closest(self, selector)))
 
-    # --- changes ---
-    # Each is one commit, all or nothing, and part of a bigger ``atomic`` around it.
-    # What they raise is said in :mod:`.ops`.
-
-    def clone(
-        self,
-        *,
-        into: nu.Ref,
-        subtree: nu.BoolArg = False,
-        name: nu.StrArg | Unset = UNSET,
-    ) -> nu.Nu:
-        """Make a copy, detached and with an id of its own, which ``into`` is set to.
-
-        Its content is copied, its Runs and State are not. With ``subtree``
-        all cells inside it are copied too. ``name`` is for the copy.
-        """
-        return ops.clone(self, into=into, subtree=subtree, name=name)
-
-    def append(self, *cells: CellsArg) -> nu.Nu:
-        """Put cells into it as its last children.
-
-        Takes any number: a ``Cell``, an id, a stream or a list of ids. They
-        go in side by side, in the order given. One that has a parent is
-        moved, with all inside it. So it is wherever cells are placed.
-        """
-        return ops.append(self, *cells)
-
-    def prepend(self, *cells: CellsArg) -> nu.Nu:
-        """Put cells into it as its first children."""
-        return ops.prepend(self, *cells)
-
-    def before(self, *cells: CellsArg) -> nu.Nu:
-        """Put cells right before it. Refused when it has no parent."""
-        return ops.before(self, *cells)
-
-    def after(self, *cells: CellsArg) -> nu.Nu:
-        """Put cells right after it. Refused when it has no parent."""
-        return ops.after(self, *cells)
-
-    def replace_with(self, *cells: CellsArg) -> nu.Nu:
-        """Put cells where it is and detach it, unless it is one of them."""
-        return ops.replace_with(self, *cells)
-
-    def replace_children(self, *cells: CellsArg) -> nu.Nu:
-        """Make these its children, and detach the ones it had."""
-        return ops.replace_children(self, *cells)
-
-    def detach(self) -> nu.Nu:
-        """Take it out of its parent, with all inside it. It still exists."""
-        return ops.detach(self)
-
-    def set_name(self, name: nu.StrArg | NoneArg) -> nu.Nu:
-        """Give it another name. ``None`` takes it away, only when it has no parent."""
-        return ops.set_name(self, name)
-
-    def set_attribute(self, name: nu.StrArg, value: AttributeArg) -> nu.Nu:
-        """Set one attribute and leave the others alone."""
-        return ops.set_attribute(self, name, value)
-
-    def remove_attribute(self, name: nu.StrArg) -> nu.Nu:
-        """Remove one attribute. Nothing happens when it has none of that name."""
-        return ops.remove_attribute(self, name)
-
-    def set_attributes(self, attributes: nu.DictArg[str, AttributeArg]) -> nu.Nu:
-        """Replace all attributes."""
-        return ops.set_attributes(self, attributes)
-
-    def add_class(self, *names: nu.StrArg) -> nu.Nu:
-        """Add names to its class. One that is there already stays as it is."""
-        return ops.add_class(self, *names)
-
-    def remove_class(self, *names: nu.StrArg) -> nu.Nu:
-        """Take names out of its class. One that is not there is fine."""
-        return ops.remove_class(self, *names)
-
-    def toggle_class(self, name: nu.StrArg, on: nu.BoolArg | Unset = UNSET) -> nu.Nu:
-        """Add a name to its class, or take it out when it is there. ``on`` decides it instead."""
-        return ops.toggle_class(self, name, on)
-
-    def set_class(self, names: nu.ListArg[str]) -> nu.Nu:
-        """Replace its whole class."""
-        return ops.set_class(self, names)
-
-    def set_content(self, spec: nu.StrArg, version: nu.StrArg, args: nu.StrArg = "") -> nu.Nu:
-        """Set which Spec it holds, in which version and with what args."""
-        return ops.set_content(self, spec, version, args)
-
     # --- watching ---
-    # A stored key is ("/", "cells", id, "cls"), or ("/", ..., id) for the other two.
+    # A stored key is ("/", "cells", id, "cls"), or ("/", ..., id) when it is about a place.
 
-    def on_change(self) -> nu.Nu[Any]:
+    def on_change(self) -> nu.Nu[str]:
         """Told when its name, class or attributes change. Hands on its id."""
         return kv.atomic(Store.cells[known(self)].on_change(emit=itemgetter(2)))
 
-    def on_content_change(self) -> nu.Nu[Any]:
-        """Told when its content is set: a Spec, a version or args. Hands on its id."""
-        return kv.atomic(Store.content[known(self)].on_change(emit=itemgetter(2)))
-
-    def on_entry_change(self) -> nu.Nu[Any]:
-        """Told when it is attached, moved, reordered or detached. Hands on its id.
-
-        What happens to its siblings or its ancestors says nothing here.
-        """
-        return kv.atomic(Store.indexes.parents[known(self)].on_change(emit=itemgetter(-1)))
-
-    def on_children_change(self) -> nu.Nu[Any]:
+    def on_children_change(self) -> nu.Nu[str]:
         """Told when a child is attached, moved, reordered or detached. Hands on the child's id.
 
         What a child has, its name too, says nothing here.
         """
         children = Store.entries[known(self)].children
         return kv.atomic(children.on_children_change(emit=itemgetter(-1)))
+
+    def on_entry_change(self) -> nu.Nu[str]:
+        """Told when it is attached, moved, reordered or detached. Hands on its id.
+
+        What happens to its siblings or its ancestors says nothing here.
+        """
+        return kv.atomic(Store.indexes.parents[known(self)].on_change(emit=itemgetter(-1)))
+
+    def on_content_change(self) -> nu.Nu[str]:
+        """Told when its content is set: a Spec, a version or args. Hands on its id."""
+        return kv.atomic(Store.content[known(self)].on_change(emit=itemgetter(2)))
 
 
 # --- many ---
@@ -457,6 +458,15 @@ def _Checked(selector: str | Null) -> str | Null:  # noqa: N802
     return selector
 
 
+def _with_selector(selector: nu.StrArg, find: Callable[[nu.Ref, nu.Ref], nu.Nu]) -> Cells:
+    """What ``find`` finds by ``selector``, read and checked once, and a reader for all of it."""
+    # In a list, as it may read NULL.
+    body = nu.let(
+        lambda held, by: find(held[0], by), held=nu.List.of(_Checked(selector)), by=reader()
+    )
+    return Cells(kv.atomic(body))
+
+
 class Cells(nu.Iterator):
     """Any number of cells, each once, in the order they are found.
 
@@ -478,18 +488,13 @@ class Cells(nu.Iterator):
         team.children().map(lambda a: a.children().map(lambda b: a.name + b.name).to_list())
 
     **What a Cell can do**, many can. A step or a walk goes from every one of
-    them, and gives what all found, each once.
+    them, and gives what all found, each once. A change is of all of them or of none.
 
     The rest of ``nu.Iterator`` is here too, like ``to_list()``, ``count()`` and
     ``reversed()``. It gives and takes plain ids.
     """
 
-    @classmethod
-    def of(cls, *cells: CellsArg) -> Cells:
-        """These cells, each once. The ones that are not there are left out."""
-        return cls(kv.atomic(walk.gather(*cells)))
-
-    # --- keeping some ---
+    # --- which ones ---
 
     def filter(self, test: Test) -> Cells:
         """The ones that fit ``test``: a selector, a function, or some cells to be one of.
@@ -518,15 +523,19 @@ class Cells(nu.Iterator):
 
             return Cells(kv.atomic(nu.let(one_of, these=Cells.of(test).to_set())))
 
-        # In a list, as a selector may read NULL.
-        def matching(text: nu.Ref) -> nu.Nu:
-            return keep(self, _on_cell(lambda cell: cell.matches(text[0])))
+        def matching(selector: nu.Ref, by: nu.Ref) -> nu.Nu:
+            return keep(self, lambda id: matches(id, selector, by))
 
-        return Cells(kv.atomic(nu.let(matching, text=nu.List.of(_Checked(test)))))
+        return _with_selector(test, matching)
 
     def union(self, *cells: CellsArg) -> Cells:
         """These and then ``cells``, each once."""
         return Cells.of(self, *cells)
+
+    @classmethod
+    def of(cls, *cells: CellsArg) -> Cells:
+        """These cells, each once. The ones that are not there are left out."""
+        return cls(kv.atomic(walk.gather(*cells)))
 
     # --- one of them, or a value ---
 
@@ -627,4 +636,68 @@ class Cells(nu.Iterator):
         Raises:
             ValueError: Not a selector.
         """
-        return self._walk(lambda cell: cell.select(selector))
+        return _with_selector(selector, lambda text, _: self._walk(lambda cell: cell.select(text)))
+
+    def select_one(self, selector: nu.StrArg) -> Cells:
+        """The first that ``selector`` finds inside each.
+
+        Raises:
+            ValueError: Not a selector.
+        """
+        return _with_selector(
+            selector, lambda text, _: self._step(lambda cell: cell.select_one(text))
+        )
+
+    def closest(self, selector: nu.StrArg) -> Cells:
+        """The nearest that matches, for each: itself, its parent, and so on up.
+
+        Raises:
+            ValueError: Not a selector.
+        """
+        return _with_selector(
+            selector, lambda text, by: self._step(lambda cell: Cell(closest(cell, text, by)))
+        )
+
+    # --- changes of every one of them ---
+    # All are changed, or none when one is refused. With none of them nothing happens.
+
+    def detach(self) -> Change:
+        """Take each out of its parent, with all inside it."""
+        return ops.detach(self)
+
+    def set_attribute(self, name: nu.StrArg, value: AttributeArg) -> Change:
+        """Set one attribute of each."""
+        return ops.set_attribute(self, name, value)
+
+    def remove_attribute(self, name: nu.StrArg) -> Change:
+        """Remove one attribute from each that has it."""
+        return ops.remove_attribute(self, name)
+
+    def add_class(self, *names: nu.StrArg) -> Change:
+        """Add names to the class of each."""
+        return ops.add_class(self, *names)
+
+    def remove_class(self, *names: nu.StrArg) -> Change:
+        """Take names out of the class of each."""
+        return ops.remove_class(self, *names)
+
+    def toggle_class(self, name: nu.StrArg, on: nu.BoolArg | Unset = UNSET) -> Change:
+        """Add a name to the class of each that doesn't have it, and take it from the others.
+
+        ``on`` decides it for all instead.
+        """
+        return ops.toggle_class(self, name, on)
+
+    def wrap_all(self, parent: CellArg) -> Change:
+        """Put ``parent`` where the first of them is, and all of them into it.
+
+        Refused when the first has no parent, or ``parent`` is one of them.
+        """
+        return ops.wrap_all(self, parent)
+
+    def unwrap(self) -> Change:
+        """Detach the parent of each, and put all its children in its place.
+
+        One with no parent is left as it is. Refused when such a parent has none itself.
+        """
+        return ops.unwrap(self)

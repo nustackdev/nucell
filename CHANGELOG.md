@@ -9,6 +9,7 @@ Below is the changelog for **nucell** and **nucell-std** - the full commit strea
 
 ## Unreleased
 
+- Select from many cells at once, and change all of them or none
 - Hold every change of the tree against a plain model, at random
 - Place, copy and wrap many cells at once, straight from a Cell
 - Set the name, class and attributes from the cell itself, one by one

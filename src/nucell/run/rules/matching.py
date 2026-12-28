@@ -27,12 +27,12 @@ def _TransformsFor(  # noqa: N802
     if is_null(rules):
         return []
     # One for all, so that what several rules look at is read once.
-    reader = Reader(cell, cells, entries, parents)
+    reader = Reader(cells, entries, parents)
     # The first rule is the outermost, so its transform comes last.
     return [
         transform
         for selector, transform in reversed(rules.pairs)
-        if reader.fits(cell, parse_selector(selector))
+        if reader.matches(cell, parse_selector(selector))
     ]
 
 

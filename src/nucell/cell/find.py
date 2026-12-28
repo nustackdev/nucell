@@ -18,8 +18,6 @@ from nu.lang import Null, StreamQuery, is_null
 from nucell.lang.selector import Group, Holds, Word, parse_selector
 from nucell.store import Store
 
-from .walk import climb
-
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
@@ -28,7 +26,7 @@ if TYPE_CHECKING:
     from nucell.lang.selector import Line, Part, Selector, Test
 
 
-__all__ = ["Find", "Reader", "closest", "matches"]
+__all__ = ["Find", "Reader", "closest", "matches", "reader"]
 
 
 #: How much of each kind a :class:`Reader` keeps at hand.
@@ -106,16 +104,16 @@ class Reader:
     """The tree as a selector looks at it.
 
     Args:
-        scope: The id of the cell that is ``:scope``.
         cells: The stored cells, by id.
         entries: By id: what is directly inside, in order.
         parents: By id: the parent.
 
-    What was read is kept at hand for a while, so use one for one read.
+    What was read is kept at hand for a while, so use one for one read. It can
+    be of many cells, one after the other: each says what ``:scope`` is.
     """
 
-    def __init__(self, scope: str, cells: Mapping, entries: Mapping, parents: Mapping) -> None:
-        self._scope, self._entries = scope, entries
+    def __init__(self, cells: Mapping, entries: Mapping, parents: Mapping) -> None:
+        self._scope, self._entries = None, entries
         keep = lru_cache(KEPT)
         self._texts = keep(lambda id: _Texts(id, cells))
         self._parent = keep(parents.get)
@@ -125,15 +123,39 @@ class Reader:
         self._back = {" ": self._above, ">": self._above, "+": self._before, "~": self._before}
         self._on = {" ": self._inside, ">": self._inside, "+": self._after, "~": self._after}
 
-    def fits(self, id: str, selector: Selector) -> bool:
-        """Whether the cell is what ``selector`` describes."""
-        return any(self._ends(id, line) for line in selector.lines)
+    def matches(self, id: str, selector: Selector) -> bool:
+        """Whether the cell is what ``selector`` describes. It is ``:scope`` itself."""
+        self._start(id)
+        return self._fits(id, selector)
 
-    def below(self, selector: Selector) -> Iterator[str]:
-        """The cells inside ``:scope`` that fit, in tree order."""
+    def closest(self, id: str, selector: Selector) -> str | None:
+        """The first that fits of the cell, which is ``:scope``, its parent, and so on up."""
+        self._start(id)
+        while not self._fits(id, selector):
+            above = self._above(id)
+            if not above:
+                return None
+            (id,) = above
+        return id
+
+    def below(self, id: str, selector: Selector) -> Iterator[str]:
+        """The cells inside the cell, which is ``:scope``, that fit, in tree order.
+
+        Nothing else can be asked for before all are taken.
+        """
+        self._start(id)
         depth = _depth(selector)
-        inside = () if depth == 0 else _walk([self._scope], self._inside, depth)
-        return (id for id in inside if self.fits(id, selector))
+        inside = () if depth == 0 else _walk([id], self._inside, depth)
+        return (id for id in inside if self._fits(id, selector))
+
+    def _start(self, scope: str) -> None:
+        """Make the cell ``:scope``. What was found out with another one is not kept."""
+        if scope != self._scope:
+            self._scope = scope
+            self._has.cache_clear()
+
+    def _fits(self, id: str, selector: Selector) -> bool:
+        return any(self._ends(id, line) for line in selector.lines)
 
     # --- one step ---
 
@@ -195,9 +217,9 @@ class Reader:
             case Holds():
                 return self._holds(id, test)
             case Group("is", selector):
-                return self.fits(id, selector)
+                return self._fits(id, selector)
             case Group("not", selector):
-                return not self.fits(id, selector)
+                return not self._fits(id, selector)
             case Group("has", selector):
                 return self._has(id, selector)
             case Word("scope"):
@@ -244,43 +266,51 @@ def _depth_of(line: Line) -> int | None:
 
 
 @nu.host
-def _Matches(  # noqa: N802
-    cell: str | Null, selector: str | Null, cells: Mapping, entries: Mapping, parents: Mapping
-) -> bool:
-    if is_null(selector):
-        return False
-    parsed = parse_selector(selector)
-    return not is_null(cell) and Reader(cell, cells, entries, parents).fits(cell, parsed)
+def _Reader(cells: Mapping, entries: Mapping, parents: Mapping) -> Reader:  # noqa: N802
+    return Reader(cells, entries, parents)
 
 
 @nu.host
-def _Closest(  # noqa: N802
-    cell: str | Null, selector: str | Null, cells: Mapping, entries: Mapping, parents: Mapping
-) -> str | Null:
+def _Matches(cell: str | Null, selector: str | Null, reader: Reader) -> bool:  # noqa: N802
+    if is_null(selector):
+        return False
+    parsed = parse_selector(selector)
+    return not is_null(cell) and reader.matches(cell, parsed)
+
+
+@nu.host
+def _Closest(cell: str | Null, selector: str | Null, reader: Reader) -> str | Null:  # noqa: N802
     if is_null(selector):
         return Null("for a selector that is NULL")
     parsed = parse_selector(selector)
     if is_null(cell):
         return cell
-    reader = Reader(cell, cells, entries, parents)
-    found = (id for id in climb(cell, parents) if reader.fits(id, parsed))
-    return next(found, None) or Null(f"that matches {selector!r} from {cell} up")
+    return reader.closest(cell, parsed) or Null(f"that matches {selector!r} from {cell} up")
 
 
-def matches(cell: nu.StrArg, selector: nu.StrArg) -> nu.Nu:
+def reader() -> nu.Nu:
+    """A :class:`Reader` of the store.
+
+    Hold one for many uses of the two below, in the same ``atomic``, and what
+    they all look at is read once.
+    """
+    return _Reader(Store.cells, Store.entries, Store.indexes.parents)
+
+
+def matches(cell: nu.StrArg, selector: nu.StrArg, by: nu.Nu | None = None) -> nu.Nu:
     """Whether ``cell`` matches ``selector``. It is ``:scope`` itself.
 
-    Nothing matches when either is NULL.
+    Nothing matches when either is NULL. ``by`` is the :func:`reader` to use, else a new one.
     """
-    return _Matches(cell, selector, Store.cells, Store.entries, Store.indexes.parents)
+    return _Matches(cell, selector, reader() if by is None else by)
 
 
-def closest(cell: nu.StrArg, selector: nu.StrArg) -> nu.Nu:
+def closest(cell: nu.StrArg, selector: nu.StrArg, by: nu.Nu | None = None) -> nu.Nu:
     """The first that matches of ``cell``, its parent, and so on up. ``cell`` is ``:scope``.
 
-    NULL when none does, and when either is NULL.
+    NULL when none does, and when either is NULL. ``by`` is as in :func:`matches`.
     """
-    return _Closest(cell, selector, Store.cells, Store.entries, Store.indexes.parents)
+    return _Closest(cell, selector, reader() if by is None else by)
 
 
 class Find(StreamQuery):
@@ -302,7 +332,7 @@ class Find(StreamQuery):
         if is_null(selector):
             return iter(())
         parsed = parse_selector(selector)
-        return iter(()) if is_null(cell) else Reader(cell, *stored).below(parsed)
+        return iter(()) if is_null(cell) else Reader(*stored).below(cell, parsed)
 
     def _compile(self, nid: int, children: tuple[Callable, ...]) -> Callable:
         def thunk(rt: Runtime) -> Iterator[str]:
