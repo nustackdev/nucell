@@ -8,7 +8,7 @@ import pytest
 from run_specs import log
 
 import nu
-from nucell.cell import Cell, add, attach, detach, set_content
+from nucell.cell import Cell, add
 from nucell.run import Here, run, runs_of
 from nucell.spec import find_spec
 from nucell.store import ROOT
@@ -80,7 +80,11 @@ async def test_what_happens_to_the_children_meanwhile_changes_nothing(parents):
     with parents.meanwhile(run(job)) as task:
         await parents.went(a, None)
         await parents.went(b, None)
-        change = attach(other, job) >> detach(a) >> set_content(b, "running.say", "0.1.0")
+        change = (
+            Cell.from_id(job).append(other)
+            >> Cell.from_id(a).detach()
+            >> Cell.from_id(b).set_content("running.say", "0.1.0")
+        )
         await parents.cells.run(change >> add(ROOT, "go"))
         await task
     assert parents.exits(a) == parents.exits(b) == ["ok"]

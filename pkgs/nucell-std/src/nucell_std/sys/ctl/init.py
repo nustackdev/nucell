@@ -35,7 +35,7 @@ def init_kept(name: nu.StrArg, spec: nu.StrArg) -> nu.Nu:
 
     One that has a ticket keeps it, so what was stopped stays so.
     """
-    cell, content = _SYS.at(name), {"spec": spec, "version": "0.1.0", "cls": ["mp-proc"]}
+    cell, content = _SYS / name, {"spec": spec, "version": "0.1.0", "cls": ["mp-proc"]}
     added = kv.atomic(nu.IfDo(cell.exists().not_(), add(_SYS, name, **content)))
     # Tickets are in ``State`` and cells in ``Store``, so it is a commit of its own.
     asked = kv.atomic(nu.IfDo(ticket(cell).exists().not_(), start(cell, again="always")))

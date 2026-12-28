@@ -10,7 +10,7 @@ from cell_model import Held
 from run_specs import log
 
 import nu
-from nucell.cell import Cell, add, set_attribute
+from nucell.cell import Cell, add
 from nucell.store import ROOT
 from nucell_std.orchestration import keep
 
@@ -103,7 +103,7 @@ async def test_a_wake_cuts_the_wait_short(runs):
     change = nu.ReactOnce(Cell.from_id(cell).on_change())
 
     def woken():
-        runs.cells.run_sync(set_attribute(cell, "n", 1))
+        runs.cells.run_sync(Cell.from_id(cell).set_attribute("n", 1))
         return len(runs.said) == 3
 
     with runs.meanwhile(keep(fails_on(1, 2), wake=change, shortest=60, longest=60)) as task:

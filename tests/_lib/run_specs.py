@@ -47,7 +47,7 @@ def given(key):
 
 def where(path="."):
     """Says to which cell ``path`` leads from the one that runs."""
-    return log(ME.at(path))
+    return log(ME / path)
 
 
 def needs(name, size=1):

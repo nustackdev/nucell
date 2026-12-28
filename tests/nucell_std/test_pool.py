@@ -42,7 +42,7 @@ async def test_a_worker_and_one_it_starts_read_and_write_the_same_stores(tmp_pat
         >> note
         >> mp.teleport(note >> add(a, "made") >> mp.teleport(note))
     )
-    found = nu.let(lambda _: nu.List.of(kv.atomic(seen), a.at("made").exists()), _=program)
+    found = nu.let(lambda _: nu.List.of(kv.atomic(seen), (a / "made").exists()), _=program)
     pids, made = (await nu.arun(nu.With(stores, pool(stores, spares=1), body=found)))[0]
     assert pids[0] == os.getpid()
     assert len(set(pids)) == 3

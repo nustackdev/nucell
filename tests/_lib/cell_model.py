@@ -29,7 +29,7 @@ from virtuals.tkv.transport import InMemoryTransport
 import nu
 from nu.core.reactive import ObserverProtocol
 from nu.lang import is_null
-from nucell.cell import add, attach, detach, make
+from nucell.cell import Cell, add, make
 from nucell.lang.selector import WORDS, Group, Holds, Part, Selector, Word
 from nucell.store import ROOT, Store, init_store
 
@@ -378,7 +378,7 @@ def grow(cells: Cells, rng: random.Random, size: int) -> Tree:
             continue
         if not away and (name not in free(parent, id) or id in (parent, *tree.ancestors(parent))):
             continue
-        cells.run_sync(detach(id) if away else attach(id, parent))
+        cells.run_sync(Cell.from_id(id).detach() if away else Cell.from_id(parent).append(id))
         for kids in tree.kids.values():
             if id in kids:
                 kids.remove(id)

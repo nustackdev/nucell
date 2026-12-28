@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import nu
 import nustd.kv as kv
-from nucell.cell import add, attach, detach, edit
+from nucell.cell import Cell, add
 from nucell.store import ROOT, Store, init_store
 
 
@@ -36,30 +36,31 @@ def show(title: str) -> nu.Nu:
     return nu.print(f"-- {title}") >> kv.atomic(nu.print(drawn))
 
 
-def steps(team: nu.Ref, ideas: nu.Ref, helper: nu.Ref) -> nu.Nu:
+def steps(team_id: nu.Ref, helper_id: nu.Ref) -> nu.Nu:
     """The program. Each ref is set to the id of the cell it is named after."""
+    root, team, helper = (Cell.from_id(id) for id in (ROOT, team_id, helper_id))
     return (
-        edit(ROOT, name="home")
-        >> add(ROOT, "team", into=team)
-        >> add(team, "ideas", into=ideas)
-        >> add(team, "helper", cls=["web", "service"], attributes={"icon": "bot"}, into=helper)
+        root.set_name("home")
+        >> add(root, "team", into=team_id)
+        >> add(team, "ideas")
+        >> add(team, "helper", cls=["web", "service"], attributes={"icon": "bot"}, into=helper_id)
         >> show("the tree of the spec")
-        >> attach(helper, team, first=True)
+        >> team.prepend(helper)
         >> show("helper first")
-        >> attach(helper, ROOT, before=team)
+        >> team.before(helper)
         >> show("helper moved to the root, before team")
-        >> detach(team)
+        >> team.detach()
         >> show("team detached, ideas with it")
         >> nu.TryCatch(
-            kv.atomic(add(ROOT, "notes") >> add(ROOT, "helper")),
+            kv.atomic(add(root, "notes") >> add(root, "helper")),
             catch=lambda err: nu.print("refused: ", err, "\n"),
         )
         >> show("two adds as one, the second refused: no notes")
-        >> attach(team, helper)
+        >> helper.append(team)
         >> show("team attached under helper")
     )
 
 
 if __name__ == "__main__":
-    program = init_store() >> nu.let(steps, team="", ideas="", helper="")
+    program = init_store() >> nu.let(steps, team_id="", helper_id="")
     nu.run(nu.With(kv.memory_navigator(tags=(Store,)), body=program))

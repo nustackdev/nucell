@@ -47,7 +47,7 @@ def greeter() -> nu.Nu:
 
 def everyone() -> nu.Nu:
     """Run the cells in this one, then again with a rule of its own."""
-    each = nu.ForEachDo(me.children().to_list(), run)
+    each = me.children().each(run)
     return (
         nu.print("run by home:")
         >> each

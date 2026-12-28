@@ -9,7 +9,7 @@ from run_specs import log
 
 import nu
 import nustd.kv as kv
-from nucell.cell import Cell, add, attach, detach, edit, set_attribute, set_content
+from nucell.cell import Cell, add
 from nucell.errors import Missing
 from nucell.run import Here, Run, rules, run, runs_of
 from nucell.spec import find_spec
@@ -64,11 +64,11 @@ async def test_one_that_is_attached_starts_and_one_that_is_detached_ends(parents
     a, b = parents.does("a", STAYS, parent), parents.does("b", STAYS)
     with parents.meanwhile(run(parent)):
         await parents.went(a, None)
-        await parents.cells.run(attach(b, parent))
+        await parents.cells.run(Cell.from_id(parent).append(b))
         await parents.went(b, None)
-        await parents.cells.run(detach(a))
+        await parents.cells.run(Cell.from_id(a).detach())
         await parents.went(a, "cancelled")
-        await parents.cells.run(attach(a, parent))
+        await parents.cells.run(Cell.from_id(parent).append(a))
         await parents.went(a, "cancelled", None)
         assert parents.exits(b) == [None]
 
@@ -81,7 +81,7 @@ async def test_new_content_ends_it_and_starts_it_again(parents, parent, what):
     with parents.meanwhile(run(parent)):
         await parents.went(a, None)
         await parents.went(b, None)
-        await parents.cells.run(set_content(a, **old | {what: new}))
+        await parents.cells.run(Cell.from_id(a).set_content(**old | {what: new}))
         await parents.until(lambda: len(parents.ids(a)) == 2)
         assert parents.exits(a)[0] == "cancelled"
         assert parents.exits(b) == [None]
@@ -93,9 +93,12 @@ async def test_the_same_content_a_name_a_class_or_an_attribute_change_nothing(pa
     with parents.meanwhile(run(parent)):
         await parents.went(a, None)
         await parents.went(b, None)
-        await parents.cells.run(set_content(a, **same))
-        await parents.cells.run(edit(a, name="c", cls=["web"]) >> set_attribute(a, "n", 1))
-        await parents.cells.run(attach(a, parent, after=b))
+        await parents.cells.run(Cell.from_id(a).set_content(**same))
+        cell = Cell.from_id(a)
+        await parents.cells.run(
+            cell.set_name("c") >> cell.add_class("web") >> cell.set_attribute("n", 1)
+        )
+        await parents.cells.run(Cell.from_id(b).after(a))
         # What came later is done, so these would have been too.
         await parents.went(parents.does("last", STAYS, parent), None)
         assert parents.exits(a) == parents.exits(b) == [None]
@@ -106,7 +109,7 @@ async def test_one_that_ends_well_stays_down_and_an_edit_brings_it_back(parents,
     with parents.meanwhile(run(parent)):
         await parents.went(a, "ok")
         await parents.went(b, None)
-        await parents.cells.run(set_content(a, "running.say", "0.1.0"))
+        await parents.cells.run(Cell.from_id(a).set_content("running.say", "0.1.0"))
         await parents.went(a, "ok", "ok")
 
 
@@ -115,7 +118,7 @@ async def test_one_with_no_content_starts_when_it_gets_some(parents, parent):
     with parents.meanwhile(run(parent)):
         await parents.went(b, None)
         assert not parents.ids(a)
-        await parents.cells.run(set_content(a, "running.say", "0.1.0"))
+        await parents.cells.run(Cell.from_id(a).set_content("running.say", "0.1.0"))
         await parents.went(a, "ok")
 
 
@@ -177,9 +180,9 @@ async def test_one_given_by_its_path_ends_when_it_is_detached_and_no_other_does(
     with parents.meanwhile(run(parent)):
         await parents.went(a, None)
         await parents.went(b, None)
-        await parents.cells.run(detach(a))
+        await parents.cells.run(Cell.from_id(a).detach())
         await parents.went(a, "cancelled")
-        await parents.cells.run(attach(a, parent))
+        await parents.cells.run(Cell.from_id(parent).append(a))
         await parents.went(a, "cancelled", None)
         assert parents.exits(b) == [None]
 
@@ -245,7 +248,7 @@ async def test_an_ask_goes_when_the_child_is_edited_or_the_parent_ends(parents, 
             await parents.went(kid, None)
             await parents.cells.run(ask(parents.ids(kid)[0]))
         await parents.until(lambda: None not in (parents.exits(a)[0], parents.exits(b)[0]))
-        await parents.cells.run(set_content(a, "running.say", "0.1.0"))
+        await parents.cells.run(Cell.from_id(a).set_content("running.say", "0.1.0"))
         await parents.until(lambda: len(asks(parents)) == 1)
         task.cancel()
         await asyncio.wait([task])
@@ -283,9 +286,9 @@ async def test_an_ask_about_one_that_was_detached_means_nothing_when_it_is_back(
     a = parents.does("a", STAYS, parent)
     with parents.meanwhile(run(parent)):
         await parents.went(a, None)
-        await parents.cells.run(detach(a))
+        await parents.cells.run(Cell.from_id(a).detach())
         await parents.went(a, "cancelled")
-        await parents.cells.run(stop(parents.ids(a)[0]) >> attach(a, parent))
+        await parents.cells.run(stop(parents.ids(a)[0]) >> Cell.from_id(parent).append(a))
         await parents.went(a, "cancelled", None)
 
 
@@ -334,7 +337,7 @@ async def test_an_edit_brings_back_one_that_is_stopped_and_so_does_a_new_run_of_
             await parents.went(kid, None)
             await parents.cells.run(stop(parents.ids(kid)[-1]))
             await parents.went(kid, "cancelled")
-        await parents.cells.run(set_content(a, "running.say", "0.1.0"))
+        await parents.cells.run(Cell.from_id(a).set_content("running.say", "0.1.0"))
         await parents.went(a, "cancelled", "ok")
         assert parents.exits(b) == ["cancelled"]
         task.cancel()
@@ -374,7 +377,7 @@ async def test_an_edit_reads_the_one_that_is_edited_and_no_other(parents, parent
         # Once to have all that began come to rest, once to see.
         for times in (1, 2):
             parents.cells.keys.clear()
-            await parents.cells.run(set_content(a, **held | {"version": str(times)}))
+            await parents.cells.run(Cell.from_id(a).set_content(**held | {"version": str(times)}))
             await parents.went(a, *["cancelled"] * times, None)
         assert not set(parents.cells.read("content")) & set(others)
 

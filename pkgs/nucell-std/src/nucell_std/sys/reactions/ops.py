@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import nu
-from nucell.cell import Cell, detach, known
+from nucell.cell import Cell, known
 from nucell.cell import add as add_cell
 
 
@@ -23,7 +23,7 @@ def add(name: nu.StrArg, *, change: nu.StrArg, wake: nu.StrArg) -> nu.Nu:
 
     Only written down, as any content: a mistake in ``change`` shows in the Run
     of the reaction. It is a cell like others, so a script that adds it on
-    every start asks first if ``REACTIONS.at(name)`` exists, and
+    every start asks first if ``REACTIONS / name`` exists, and its
     ``set_content`` changes it.
 
     Args:
@@ -50,4 +50,4 @@ def remove(name: nu.StrArg) -> nu.Nu:
     Raises:
         Missing: No reaction has the name.
     """
-    return detach(REACTIONS.at(name))
+    return (REACTIONS / name).detach()

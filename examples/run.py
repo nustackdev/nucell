@@ -18,7 +18,7 @@ import asyncio
 
 import nu
 import nustd.kv as kv
-from nucell.cell import Cell, add, detach, edit, set_attribute
+from nucell.cell import Cell, add
 from nucell.run import Here, run
 from nucell.spec import Spec
 from nucell.store import ROOT, Store, init_store
@@ -48,12 +48,12 @@ def follow() -> nu.Nu:
 def clock(every: nu.FloatArg = 0.5) -> nu.Nu:
     """Count up the attribute ``ticks`` of this cell."""
     ticks = nu.Int(me.attributes.get_item("ticks", 0))
-    return nu.ForeverDo(nu.Delay(every) >> set_attribute(me, "ticks", ticks + 1))
+    return nu.ForeverDo(nu.Delay(every) >> me.set_attribute("ticks", ticks + 1))
 
 
 def watcher(source: nu.StrArg) -> nu.Nu:
     """Print the ticks of the cell at ``source`` whenever that changes."""
-    seen = me.at(source)
+    seen = me / source
     said = nu.print("   ", me.name, "sees", seen.attributes.get_item("ticks", 0))
     # Taken out of its parent, this cell has no neighbours any more.
     return nu.ReactEvery(seen.on_change(), kv.atomic(nu.IfDo(seen.exists(), said)))
@@ -61,17 +61,17 @@ def watcher(source: nu.StrArg) -> nu.Nu:
 
 def maker(source: nu.StrArg, wait: nu.FloatArg = 1.0) -> nu.Nu:
     """Add a cell with the content of the one at ``source``, rename it, and take it out again."""
-    pause, like, parent = nu.Delay(wait), me.at(source), me.at("..")
+    pause, like, parent = nu.Delay(wait), me / source, me.parent()
     return (
         pause
         >> nu.print("maker: add second")
         >> add(parent, "second", spec=like.spec, version=like.version, args=like.args)
         >> pause
         >> nu.print("maker: call it renamed")
-        >> edit(parent.at("second"), name="renamed")
+        >> (parent / "second").set_name("renamed")
         >> pause
         >> nu.print("maker: detach it")
-        >> detach(parent.at("renamed"))
+        >> (parent / "renamed").detach()
     )
 
 
@@ -102,9 +102,7 @@ def main() -> None:
         >> cell("maker", "maker", 'args = {"source": "../watcher"}')
         >> cell("broken", "clock", BROKEN)
         >> nu.Timeout(4.2, run(home), on_timeout=nu.print("time is up"))
-        >> nu.print(
-            "left in /home:", home.children().map(lambda id: Cell.from_id(id).name).to_list()
-        )
+        >> nu.print("left in /home:", home.children().map(lambda cell: cell.name).to_list())
     )
     asyncio.run(nu.arun(nu.With(kv.memory_navigator(tags=(Store,)), body=program)))
 

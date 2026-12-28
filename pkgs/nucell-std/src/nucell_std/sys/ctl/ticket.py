@@ -36,7 +36,7 @@ def last_attempt(cell: nu.StrArg) -> kv.ShapeRef:
 def attempts(cell: nu.StrArg) -> nu.List:
     """The last attempts at ``cell`` as dicts, oldest first, with the fields of :class:`~.shapes.Attempt`.
 
-    How one went is in its Run: ``Run(attempt["run"]).exit``.
+    How one went is in its Run: ``Run.from_id(attempt["run"]).exit``.
     """
     held = ticket(cell).attempts
     return nu.List(kv.atomic(nu.If(held.exists(), nu.list(held.values()), nu.Literal([]))))

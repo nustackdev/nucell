@@ -8,7 +8,6 @@ from typing import TYPE_CHECKING
 
 import nu
 import nustd.kv as kv
-from nucell.cell import set_content
 from nucell.run import Here, run, runs_of
 from nucell_std.state import state
 from nucell_std.sys.ctl import CTL, attempts, start, status, ticket
@@ -50,7 +49,7 @@ class Sys:
         self.until = parents.until
         self.lasts = 0
         self.read(added)
-        self.read(set_content(CTL, "nucell_std.sys.ctl", "0.1.0", waits))
+        self.read(CTL.set_content("nucell_std.sys.ctl", "0.1.0", waits))
 
     def read(self, term: nu.Nu) -> object:
         return self.parents.cells.run_sync(term)

@@ -5,7 +5,7 @@ from __future__ import annotations
 import nu
 import nustd.kv as kv
 from nu.lang import UNSET, Unset
-from nucell.cell import Cell
+from nucell.cell import Cell, Cells
 from nucell.run import Here
 
 from .arm import arm
@@ -43,7 +43,7 @@ def supervise(
     One that is attached starts, one that is detached ends, and one that gets
     new content ends and starts again. Each is kept on its own, as by
     :func:`~.keep.keep`. One that fails for good or ends stays down, and the
-    others don't notice: its Run says why. An edit or a
+    others don't notice: its Run says why. New content or a
     :func:`~.asks.restart` brings it back. One with no content starts when it
     gets some.
 
@@ -67,10 +67,6 @@ def supervise(
         held = arm(child, kept={"again": again, **kept}, failed=nu.Noop(), over=nu.Noop())
         return nu.ReconcileLatest(_content(child), Cell.from_id(child).on_content_change(), held)
 
-    listed = (
-        here.children()
-        if cells is UNSET
-        else nu.Filter(cells, lambda id: Cell.from_id(id).exists())
-    )
+    listed = here.children() if cells is UNSET else Cells.of(cells)
     moved = here.on_children_change() if change is UNSET else change
     return ensure_again(again) >> nu.ReconcileLatestEach(listed, moved, one)

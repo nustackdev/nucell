@@ -16,7 +16,7 @@ from virtuals.storages.sqlite import SQLiteStorage
 from virtuals.tkv.transport import InMemoryTransport
 
 from nu.core.reactive import ObserverProtocol
-from nucell.cell import edit
+from nucell.cell import Cell
 from nucell.run import Run, runs_of
 from nucell.store import ROOT
 from nucell_std.state import State
@@ -41,7 +41,7 @@ class Parents(Runs):
 
     def does(self, name, term, parent=ROOT, cls=()):
         cell = super().does(name, term, parent)
-        self.cells.run_sync(edit(cell, cls=list(cls)))
+        self.cells.run_sync(Cell.from_id(cell).set_class(list(cls)))
         return cell
 
     def ids(self, cell):

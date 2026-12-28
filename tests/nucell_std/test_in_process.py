@@ -10,7 +10,7 @@ from run_specs import log
 
 import nu
 import nustd.kv as kv
-from nucell.cell import Cell, add, detach
+from nucell.cell import Cell, add
 from nucell.run import Here, Run, rules, run
 from nucell.store import ROOT, Store
 from nucell_std.capture import Printed, printed
@@ -71,7 +71,7 @@ def echo(parents, name, parent, *cls):
 
 
 async def test_a_program_runs_there_as_it_would_here(parents, shared, seen):
-    inner = Cell.from_id(Here.cell).at("inner")
+    inner = Cell.from_id(Here.cell) / "inner"
     a = parents.does("a", note() >> run(inner), cls=["far"])
     b = echo(parents, "inner", a, "noted")
     c = parents.does("c", nu.Int(7), cls=["far"])
@@ -89,7 +89,7 @@ async def test_a_program_runs_there_as_it_would_here(parents, shared, seen):
 
 
 async def test_from_there_a_cell_goes_on_to_another_process(parents, shared, seen):
-    inner = Cell.from_id(Here.cell).at("inner")
+    inner = Cell.from_id(Here.cell) / "inner"
     a = parents.does("a", note() >> run(inner), cls=["far"])
     b = echo(parents, "inner", a, "far", "noted")
     program = rules({".far": in_process, ".noted": noted}, body=run(a))
@@ -133,7 +133,7 @@ async def test_a_cancel_reaches_the_program_there(parents, shared, seen):
     a = parents.does("a", in_process(program), parent)
     with parents.meanwhile(pool(shared, body=run(parent))):
         await parents.until(lambda: len(seen()) == 1)
-        await parents.cells.run(detach(a))
+        await parents.cells.run(Cell.from_id(a).detach())
         await parents.went(a, "cancelled")
         await parents.until(lambda: [row[0] for row in seen()] == ["began", "ended"])
 

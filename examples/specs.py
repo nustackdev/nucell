@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import nu
 import nustd.kv as kv
-from nucell.cell import Cell, add, set_content
+from nucell.cell import Cell, add
 from nucell.errors import Missing
 from nucell.spec import Spec, find_spec
 from nucell.store import Store, init_store
@@ -44,14 +44,14 @@ def changes(spec: str, version: str) -> nu.Nu:
         >> show(rocket)
         >> show(plain)
         >> nu.print("- give plain what rocket has, with other args")
-        >> set_content(plain, rocket.spec, rocket.version, 'args = {"start": 5}')
+        >> plain.set_content(rocket.spec, rocket.version, 'args = {"start": 5}')
         >> show(plain)
         >> nu.print("- a Spec that is not installed can be written down too")
-        >> set_content(plain, "elsewhere.agentic.simple", "2.0")
+        >> plain.set_content("elsewhere.agentic.simple", "2.0")
         >> show(plain)
         >> nu.print("- what is not an id can't")
         >> nu.TryCatch(
-            set_content(plain, "countdown", "0.1.0"),
+            plain.set_content("countdown", "0.1.0"),
             catch=lambda error: nu.print("refused:", error),
         )
         >> show(plain)
