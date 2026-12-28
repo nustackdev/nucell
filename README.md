@@ -36,7 +36,7 @@ Two cells that run at the same time, and one hears the other:
 ```python
 import nu
 import nustd.kv as kv
-from nucell.cell import Cell, add, set_attribute
+from nucell.cell import Cell, add
 from nucell.run import Here, run
 from nucell.spec import Spec
 from nucell.store import ROOT, Store, init_store
@@ -48,11 +48,11 @@ me = Cell.from_id(Here.cell)
 
 
 def speaker(text):
-    return nu.Delay(0.5) >> set_attribute(me, "says", text)
+    return nu.Delay(0.5) >> me.set_attribute("says", text)
 
 
 def listener(to):
-    other = me.at(to)
+    other = me / to
     heard = nu.WaitUntil(other.on_change(), other.matches("[says]"))
     return heard >> nu.print(me.name, "hears", other.name, "say:", other.attributes["says"])
 
