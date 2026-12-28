@@ -9,6 +9,7 @@ Below is the changelog for **nucell** and **nucell-std** - the full commit strea
 
 ## Unreleased
 
+- nucell-std: say cell in what cells keep too; what was kept is not read
 - Say cell for a cell in the stored data; an older store is refused
 - Say parent instead of plane, a word of the old nuspace
 - Rewrite the readme around the one primitive, the Cell

@@ -17,7 +17,7 @@ from typing import TYPE_CHECKING
 import nustd.kv as kv
 from nucell.cell import known
 from nucell.run import Here
-from nucell_std.state.refs import nodes
+from nucell_std.state.refs import cells_of
 
 from .base import kind_name
 
@@ -33,7 +33,7 @@ __all__ = ["collection", "item", "items_at"]
 
 def items_at(kind: type[Entity], id: nu.StrArg) -> kv.OrderedDictRef:
     """As :func:`collection`, for an id that the store just gave out. It is not looked up."""
-    return nodes(kind_name(kind))[id].to(kv.OrderedDictRef.slot(kind))
+    return cells_of(kind_name(kind))[id].to(kv.OrderedDictRef.slot(kind))
 
 
 def collection(kind: type[Entity], cell: nu.StrArg = Here.cell) -> kv.OrderedDictRef:

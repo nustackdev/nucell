@@ -82,7 +82,7 @@ async def test_a_cell_that_is_not_there_is_missing_and_nothing_is_written(runs, 
     missing = nu.TryCatch(
         kv.atomic_steps(use(state(Counter, cell).value)), errors=Missing, catch=log("missing")
     )
-    kept = log(kv.atomic(State.nodes.exists()))
+    kept = log(kv.atomic(State.cells.exists()))
     assert await said(runs, missing >> kept) == ["missing", False]
 
 

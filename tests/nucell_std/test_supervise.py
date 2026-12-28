@@ -216,7 +216,7 @@ async def test_cells_follow_a_change_that_is_given(parents):
 
 def asks(parents):
     """All that is asked of anybody."""
-    kept = parents.cells.run_sync(kv.atomic(nu.If(State.nodes.exists(), State.nodes.extract(), {})))
+    kept = parents.cells.run_sync(kv.atomic(nu.If(State.cells.exists(), State.cells.extract(), {})))
     rows = [row for held in kept.values() for row in held.get("run_asks", {}).values()]
     return [ask[0] for row in rows for ask in row.get("by_run", {}).values()]
 

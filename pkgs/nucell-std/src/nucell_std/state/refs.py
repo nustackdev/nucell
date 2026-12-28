@@ -10,7 +10,7 @@ from nucell.run import Here
 from .shapes import State
 
 
-__all__ = ["keys_of", "nodes", "state"]
+__all__ = ["cells_of", "keys_of", "state"]
 
 
 def state(shape: type[nu.Shape], cell: nu.StrArg = Here.cell) -> kv.ShapeRef:
@@ -38,10 +38,10 @@ def state(shape: type[nu.Shape], cell: nu.StrArg = Here.cell) -> kv.ShapeRef:
     Raises:
         Missing: No such cell, when it is read, written or watched.
     """
-    return State.nodes[known(cell)].to(kv.ShapeRef.slot(shape))
+    return State.cells[known(cell)].to(kv.ShapeRef.slot(shape))
 
 
-def nodes(kind: nu.StrArg) -> kv.LogDictRef:
+def cells_of(kind: nu.StrArg) -> kv.LogDictRef:
     """The level of one kind, ``State.entities[kind]``: its cells, by id, in the order they first held one."""
     return State.entities[kind].to(kv.LogDictRef.slot(object))
 
