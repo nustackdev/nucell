@@ -49,7 +49,7 @@ class Facts(ui.Grid):
     parent = Fact.slot(gap=0)
 
 
-_TABLE = {"row_key": "id", "density": "compact", "variant": "default"}
+_TABLE = {"clickable_rows": True, "row_key": "id", "density": "compact", "variant": "default"}
 
 
 class Attributes(Listing):
@@ -78,7 +78,7 @@ class RunsOf(Listing):
 
     head = RunsHead.slot(gap=3)
     table = ui.DataTableRef.slot(
-        columns=[column for column in RUN_COLUMNS if column["key"] != "cell"],
+        columns=[column for column in RUN_COLUMNS if column["key"] not in ("cell", "spec")],
         label="Runs",
         **_TABLE,
     )
@@ -100,9 +100,9 @@ class Detail(ui.Column):
     alone = ui.AlertRef.slot(variant="info", title="Not under root")
     facts = Facts.slot(gap=3, min_cell_width=170)
     attributes = Attributes.slot(gap=2)
-    args = Long.slot(gap=2)
     runs = RunsOf.slot(gap=2)
     inside = Inside.slot(gap=2)
+    args = Long.slot(gap=2)
 
 
 @nu.host
@@ -166,7 +166,7 @@ def _draw(at: Detail, known: nu.Ref) -> nu.Nu:
     )
 
 
-def cell_view(at: Detail, cell: Cell) -> nu.Nu:
+def cell_view(at: Detail, cell: Cell, history: ui.HistoryRef) -> nu.Nu:
     """Keep ``at`` showing ``cell``, one that is there. Never ends."""
 
     def facts(held: nu.Ref) -> nu.Nu:
@@ -193,6 +193,13 @@ def cell_view(at: Detail, cell: Cell) -> nu.Nu:
         return kv.atomic(nu.let(page, found=pages.first(Store.cell_children, cell, limit)))
 
     args, ran = cell.args.fallback(""), Runs.on_by_state_change("going")
+
+    def one_run(id: nu.Str) -> nu.Nu:
+        return history.push(nu.Str("/runs/one?id=") + id)
+
+    def one_cell(id: nu.Str) -> nu.Nu:
+        return history.push(nu.Str("/cells?id=") + id)
+
     titles = (
         at.attributes.head.title.set("Attributes")
         >> at.args.head.title.set("Args")
@@ -204,6 +211,6 @@ def cell_view(at: Detail, cell: Cell) -> nu.Nu:
         nu.let(facts, held=None),
         few(at.attributes, attributes, cell.on_change(), size=10),
         long(at.args, args, cell.on_content_change(), every=Hearing.every),
-        newest(at.runs, nu.Dict.of(cell=cell.id), size=10),
-        few(at.inside, inside, nu.OnAny(cell.on_children_change(), ran), size=10),
+        newest(at.runs, nu.Dict.of(cell=cell.id), one_run, size=5),
+        few(at.inside, inside, nu.OnAny(cell.on_children_change(), ran), size=10, pick=one_cell),
     )

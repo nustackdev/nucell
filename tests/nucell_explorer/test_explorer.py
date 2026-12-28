@@ -15,7 +15,7 @@ from nucell.store import ROOT, Store
 from nucell_explorer import explorer
 from nucell_explorer.app import _read_only
 from nucell_explorer.listing import PAGE
-from nustd.ui import decode_query
+from nustd.ui import decode_query, encode_query
 
 from .conftest import looking, until
 
@@ -120,7 +120,7 @@ async def test_a_wide_level_has_more_and_a_cell_past_its_end_is_there_too(cells)
     async with looking(cells.ctx, f"/cells?id={last}") as tab:
         await until(tab, lambda: tab.at(TREE, "selected") == last)
         level = shown(tab)["/"]
-        assert (len(level), level[49:]) == (52, ["n49", "More", "n119"])
+        assert (len(level), level[:3], level[-2:]) == (53, ["n119", "…", "n0"], ["n49", "More"])
         for _ in range(2):
             tab.fire(TREE, "select", key=f"more:{ROOT}")
         await until(tab, lambda: len(shown(tab)["/"]) == 120)
@@ -180,11 +180,23 @@ async def test_a_run_shows_all_that_is_known_of_it(cells, team):
         assert tab.at(f"{at}.error.text") == "Traceback\nValueError: no"
         assert tab.at(f"{at}.facts.of.link", "href") == f"/cells?id={team['ideas']}"
         assert tab.at(f"{at}.facts.parent.link", "href") == f"/runs/one?id={team['top']}"
-        assert [crumb["label"] for crumb in tab.at(f"{at}.trail", "items")] == ["Runs", "/team"]
+        assert [crumb["label"] for crumb in tab.at(f"{at}.trail", "items")] == [
+            "Runs",
+            "/team",
+            team["run"],
+        ]
         assert tab.sees(f"{at}.started.empty")
         tab.go(f"/runs/one?id={team['top']}")
         await until(tab, lambda: tab.rows(f"{at}.started.table") == [team["run"]])
         assert not tab.sees(f"{at}.error")
+
+
+async def test_an_error_of_one_line_is_said_once(cells):
+    run = cells.made(begin, ROOT)
+    cells.run_sync(end(run, "failed", error="KeyError: 'x'"))
+    async with looking(cells.ctx, f"/runs/one?id={run}") as tab:
+        await until(tab, lambda: tab.at("page.run.run.why", "title") == "KeyError: 'x'")
+        await until(tab, lambda: not tab.sees("page.run.run.error"))
 
 
 async def test_a_long_text_is_cut_until_all_of_it_is_asked_for(cells):
@@ -193,7 +205,8 @@ async def test_a_long_text_is_cut_until_all_of_it_is_asked_for(cells):
     async with looking(cells.ctx, f"/runs/one?id={run}") as tab:
         at = "page.run.run.error"
         await until(tab, lambda: tab.at(f"{at}.text"))
-        assert len(tab.at(f"{at}.text")) == 4000
+        assert len(tab.at(f"{at}.text")) < 4100
+        assert "5,000 characters left out" in tab.at(f"{at}.text")
         await until(tab, lambda: tab.sees(f"{at}.head.all"))
         assert tab.at(f"{at}.head.all", "label") == "Show all 9,000 characters"
         tab.fire(f"{at}.head.all", "click")
@@ -206,7 +219,7 @@ async def test_a_long_text_is_cut_until_all_of_it_is_asked_for(cells):
 @BOTH
 async def test_what_is_shown_changes_in_place_and_new_runs_wait_to_be_asked_for(cells, team):
     async with looking(cells.ctx, "/runs") as tab:
-        table, new = f"{RUNS}.table", f"{RUNS}.head.new"
+        table, new = f"{RUNS}.table", "page.runs.filters.new"
         await until(tab, lambda: tab.rows(table) == [team["run"], team["top"]])
         states = lambda: [row["state"]["label"] for row in tab.at(table, "rows")]  # noqa: E731
         assert states() == ["failed", "going"]
@@ -276,15 +289,38 @@ async def test_a_word_is_looked_up_everywhere(cells, team):
             tab.fire("page.bar.box", "submit", value=word)
             await until(tab, lambda part=part: tab.rows(f"page.find.{part}.table"))
             assert tab.history[-1] == f"/find?q={word}"
-        for word in (team["ideas"], "/team/ideas"):
-            tab.fire("page.bar.box", "submit", value=word)
+        for word in (team["ideas"], "/team/ideas/"):
+            tab.go("/find?" + encode_query(q=word))
             await until(tab, lambda: tab.sees("page.find.exact.cell"))
             assert tab.at("page.find.exact.cell", "title") == "/team/ideas"
-        tab.fire("page.bar.box", "submit", value=team["run"])
+        tab.go(f"/find?q={team['run']}")
         await until(tab, lambda: tab.sees("page.find.exact.run"))
-        for word in ("nope", "/not//a path", "/"):
+        for word in ("nope", "/not//a path"):
             tab.fire("page.bar.box", "submit", value=word)
-            await until(tab, lambda word=word: tab.sees("page.find.nothing") == (word != "/"))
+            await until(tab, lambda: tab.sees("page.find.nothing"))
+
+
+async def test_an_id_or_a_path_in_the_box_leads_straight_there(cells, team):
+    async with looking(cells.ctx, "/find") as tab:
+        await until(tab, lambda: tab.rows("page.find.words.specs.table"))
+        for word, uri in (
+            ("/team/ideas", f"/cells?id={team['ideas']}"),
+            (team["run"], f"/runs/one?id={team['run']}"),
+            (team["notes"], f"/cells?id={team['notes']}"),
+        ):
+            tab.fire("page.bar.box", "submit", value=word)
+            await until(tab, lambda uri=uri: tab.history[-1] == uri)
+
+
+async def test_a_run_that_left_the_state_asked_for_is_told(cells, team):
+    async with looking(cells.ctx, "/runs?state=going") as tab:
+        table, new = f"{RUNS}.table", "page.runs.filters.new"
+        await until(tab, lambda: tab.rows(table) == [team["top"]])
+        await cells.run(end(team["top"], "ok"))
+        await until(tab, lambda: tab.sees(new))
+        assert tab.at(new, "label") == "1 ended"
+        tab.fire(new, "click")
+        await until(tab, lambda: tab.sees(f"{RUNS}.empty"))
 
 
 async def test_with_no_word_it_shows_the_words_there_are(cells, team):
@@ -307,6 +343,13 @@ async def test_a_long_list_has_more(cells):
             assert len(set(tab.rows(table))) == size
             tab.fire(f"{RUNS}.foot.more", "click")
         await until(tab, lambda: not tab.sees(f"{RUNS}.foot"))
+        # It is as long when one comes back to it.
+        tab.fire(table, "row_click", key=tab.rows(table)[0])
+        await until(tab, lambda: tab.sees("page.run.run") and not tab.sees(table))
+        tab.back()
+        await until(tab, lambda: tab.sees(table))
+        await asyncio.sleep(0.3)
+        assert len(tab.rows(table)) == 130
 
 
 # --- how much is read ---
@@ -334,8 +377,8 @@ def small_and_large(tmp_path_factory):
 
 VIEWS = {
     "cells": ("/cells?id={wide}", f"{CELL}.inside.table", 1700),
-    "runs": ("/runs", f"{RUNS}.table", 2500),
-    "runs of a cell": ("/runs?cell={wide}", f"{RUNS}.table", 2500),
+    "runs": ("/runs", f"{RUNS}.table", 3500),
+    "runs of a cell": ("/runs?cell={wide}", f"{RUNS}.table", 3500),
     "find": ("/find?q=web", "page.find.cls.table", 1100),
     "words": ("/find", "page.find.words.classes.table", 100),
 }

@@ -30,6 +30,7 @@ class Found(Listing):
     table = ui.DataTableRef.slot(
         columns=[{**CELL_COLUMNS[0], "label": "Cell"}, *CELL_COLUMNS[1:]],
         label="Cells",
+        clickable_rows=True,
         row_key="id",
         density="compact",
         variant="default",
@@ -37,7 +38,7 @@ class Found(Listing):
 
 
 def _word(label: str) -> list[dict]:
-    return columns({"key": "word", "label": label, "cell": ui.LinkRef, "wrap": "truncate"})
+    return columns({"key": "word", "label": label, "cell": ui.LinkRef})
 
 
 class Words(Listing):
@@ -122,7 +123,7 @@ def _words(by: nu.DictRef) -> Callable[[nu.Ref], nu.Nu]:
     return read
 
 
-def _look_up(at: FindPage, word: nu.Str) -> nu.Nu:
+def _look_up(at: FindPage, word: nu.Str, history: ui.HistoryRef) -> nu.Nu:
     """Show all that the word finds. Never ends."""
     by = Store.indexes.cells
     cell = called(word)
@@ -160,7 +161,14 @@ def _look_up(at: FindPage, word: nu.Str) -> nu.Nu:
         )
 
     lists = [
-        few(getattr(at, part), _found(getattr(by, index), word), on(word), size=20, whole=True)
+        few(
+            getattr(at, part),
+            _found(getattr(by, index), word),
+            on(word),
+            size=20,
+            whole=True,
+            pick=lambda id: history.push(nu.Str("/cells?id=") + id),
+        )
         for part, _, index, _, on in _BY
     ]
     return (
@@ -202,7 +210,7 @@ def find_view(at: FindPage, history: ui.HistoryRef, box: ui.InputRef, again: nu.
     def looked(query: nu.Dict) -> nu.Nu:
         def look(word: nu.Ref) -> nu.Nu:
             word = nu.Str(word)
-            return box.set(word) >> nu.IfDo(word == "", _all_words(at), _look_up(at, word))
+            return box.set(word) >> nu.IfDo(word == "", _all_words(at), _look_up(at, word, history))
 
         return nu.let(look, word=nu.Str(query.get_item("q", "")).strip())
 

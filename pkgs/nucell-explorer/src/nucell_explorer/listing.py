@@ -97,6 +97,18 @@ def _foot(at: Listing, more: nu.BoolArg, shown: nu.IntArg) -> nu.Nu:
     )
 
 
+@nu.host
+def _News(came: int, left: int) -> str:  # noqa: N802
+    said = [f"{came}{'+' if came == pages.NEWER else ''} new"] if came else []
+    return ", ".join([*said, f"{left} ended"] if left else said)
+
+
+def _picks(at: Listing, pick: Callable[[nu.Nu], nu.Nu] | None) -> nu.Nu:
+    if pick is None:
+        return nu.Noop()
+    return nu.ReactEvery(at.table.on_row_click(), lambda ev: pick(nu.Str(ev["key"])))
+
+
 def few(
     at: Listing,
     read: Callable[[nu.Ref], nu.Nu],
@@ -104,6 +116,7 @@ def few(
     *,
     size: int = PAGE,
     whole: bool = False,
+    pick: Callable[[nu.Nu], nu.Nu] | None = None,
 ) -> nu.Nu:
     """Keep ``at`` showing the first of something. Never ends.
 
@@ -113,6 +126,7 @@ def few(
         change: The watch that says it may be others now.
         size: How many at first.
         whole: Take the whole list off the screen while it has none.
+        pick: What a click on a row does, or Enter, given its key.
     """
     look = nu.let(
         lambda page: show(at, page["rows"], whole=whole) >> _foot(at, page["more"], Held.limit),
@@ -120,12 +134,20 @@ def few(
     )
     more = Held.limit.set(nu.If(Held.limit < PAGE, PAGE, Held.limit + PAGE)) >> look
     body = at.head.new.hide() >> nu.ParallelAsync(
-        keep_right(change, look), nu.ReactEvery(at.foot.more.on_click(), more)
+        keep_right(change, look), nu.ReactEvery(at.foot.more.on_click(), more), _picks(at, pick)
     )
     return nu.let(Held, body, limit=size, rows=None)
 
 
-def newest(at: Listing, asked: nu.DictArg[str, str], *, size: int = PAGE) -> nu.Nu:
+def newest(
+    at: Listing,
+    asked: nu.Dict,
+    pick: Callable[[nu.Nu], nu.Nu],
+    *,
+    size: nu.IntArg = PAGE,
+    new: ui.ButtonRef | None = None,
+    grown: Callable[[nu.Int], nu.Nu] = lambda _: nu.Noop(),
+) -> nu.Nu:
     """Keep ``at`` showing runs, the newest first. Never ends.
 
     The runs that are shown stay where they are. What changes of them is drawn in place.
@@ -133,8 +155,12 @@ def newest(at: Listing, asked: nu.DictArg[str, str], *, size: int = PAGE) -> nu.
     Args:
         at: Where.
         asked: Which, as :func:`~nucell_explorer.pages.runs` takes it.
+        pick: What a click on a row does, or Enter, given the id of the run.
         size: How many at first.
+        new: The button that says how many came. Of the list itself unless it is given.
+        grown: Told how many it shows, when it shows more.
     """
+    new = at.head.new if new is None else new
 
     def rows(ids: nu.Ref) -> nu.Nu:
         return kv.atomic(Runs.of(nu.List(ids)).map(run_row).to_list())
@@ -146,7 +172,7 @@ def newest(at: Listing, asked: nu.DictArg[str, str], *, size: int = PAGE) -> nu.
         note = nu.If(few, f"Looked through {pages.LOOK:,} runs", "")
         return at.foot.note.set(note) >> _foot(at, page["more"], nu.List(Held.ids).len())
 
-    def page(limit: int, after: nu.Nu, shown: nu.Nu) -> nu.Nu:
+    def page(limit: nu.IntArg, after: nu.Nu, shown: nu.Nu) -> nu.Nu:
         return kv.atomic(pages.runs(asked, limit, after=after, shown=shown))
 
     def begin(page: nu.Ref) -> nu.Nu:
@@ -156,17 +182,19 @@ def newest(at: Listing, asked: nu.DictArg[str, str], *, size: int = PAGE) -> nu.
     def go_on(page: nu.Ref) -> nu.Nu:
         ids = nu.List(Held.ids) + nu.List(page["ids"])
         held = Held.ids.set(ids) >> Held.after.set(page["after"])
-        return held >> show(at, rows(Held.ids)) >> foot(page)
+        return held >> show(at, rows(Held.ids)) >> foot(page) >> grown(ids.len())
 
-    start = at.head.new.hide() >> nu.let(begin, page=page(size, {}, []))
+    start = new.hide() >> nu.let(begin, page=page(size, {}, []))
     more = nu.let(go_on, page=page(PAGE, Held.after, Held.ids))
 
     def news(count: nu.Ref) -> nu.Nu:
-        label = nu.If(count == pages.NEWER, f"{pages.NEWER}+ new", nu.str(count) + " new")
-        told = at.head.new.set_label(label) >> at.head.new.display()
-        return nu.IfDo(
-            count == 0, at.head.new.hide(), nu.IfDo(nu.List(Held.ids).len() == 0, start, told)
-        )
+        # Those that are not in the state any more that was asked for. They stay until then.
+        state = asked.get_item("state", "")
+        left = nu.List(Held.rows).iter().filter(lambda row: row["state"]["label"] != state).count()
+        told = new.set_label(_News(count, nu.If(state == "", 0, left))) >> new.display()
+        none = nu.IfDo(nu.Or(state == "", left == 0), new.hide(), told)
+        some = nu.IfDo(nu.List(Held.ids).len() == 0, start, told)
+        return nu.IfDo(count == 0, none, some)
 
     count = kv.atomic(pages.newer(asked, Held.after, Held.ids))
     look = show(at, rows(Held.ids)) >> nu.let(news, count=count)
@@ -175,6 +203,7 @@ def newest(at: Listing, asked: nu.DictArg[str, str], *, size: int = PAGE) -> nu.
     body = start >> nu.ParallelAsync(
         keep_right(change, look),
         nu.ReactEvery(at.foot.more.on_click(), more),
-        nu.ReactEvery(at.head.new.on_click(), start),
+        nu.ReactEvery(new.on_click(), start),
+        _picks(at, pick),
     )
     return nu.let(Held, body, rows=None, ids=[], after={})

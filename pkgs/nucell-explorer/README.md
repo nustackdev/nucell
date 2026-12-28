@@ -27,7 +27,7 @@ Changes show as they happen, as far as the store tells:
 
 - **Beside your system, in one process**, it hears what that process changes.
 - **Over a store with Redis** it hears every process: `python -m nucell_explorer system.db --redis redis://localhost:6379`. Whoever writes has to use the `kv.sqlite_navigator_redis` of the same Redis.
-- **Else it hears nothing**, and reads what is shown again every 5 seconds. "Look again" does it at once.
+- **Else it hears nothing**, and reads what is shown again every 5 seconds. "Refresh" does it at once.
 
 New runs never push others down: a button says how many came.
 

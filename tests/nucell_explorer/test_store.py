@@ -15,11 +15,14 @@ import nu
 import nustd.kv as kv
 from nucell.cell import add
 from nucell.store import FORMAT, ROOT, Store, init_store
+from nucell_explorer import explorer
 from nucell_explorer.pages import format_of
 from nucell_explorer.serving import open_store, trouble
+from nustd import ui
 from nustd.kv import presets
+from nustd.redis.server import server, url_for
 
-from .conftest import looking, until
+from .conftest import Tab, looking, until
 
 
 pytestmark = pytest.mark.timeout(120)
@@ -89,7 +92,7 @@ async def test_looking_leaves_the_file_as_it_is(store):
             for uri in ("/runs", "/find", "/find?q=team"):
                 tab.go(uri)
                 await asyncio.sleep(0.2)
-            assert tab.at("page.bar.heard", "label") == "Looks every 5 s"
+            assert tab.at("page.bar.heard", "label") == "Refreshes every 5 s"
     assert hashlib.sha256(store.read_bytes()).hexdigest() == before
 
 
@@ -123,3 +126,40 @@ async def test_a_tab_says_what_is_wrong_and_goes_on_once_it_is_right(tmp_path, f
             tab.fire("page.bar.again", "click")
             await until(tab, lambda: tab.sees("page.cells.right.cell"))
             assert not tab.sees("page.wrong")
+
+
+WRITER = """
+import sys
+import nu
+import nustd.kv as kv
+from nucell.run import begin
+from nucell.store import ROOT, Store, init_store
+
+path, url = sys.argv[1:]
+store = kv.sqlite_navigator_redis(path, redis_url=url, tags=(Store,))
+nu.run_in_loop(nu.With(store, body=init_store() >> begin(ROOT)))
+"""
+
+
+async def test_over_redis_it_hears_other_processes(tmp_path):
+    folder, path = str(tmp_path / "redis"), tmp_path / "store.db"
+    url, _ = nu.run(url_for(folder))
+
+    async def write():
+        command = [sys.executable, "-c", WRITER, str(path), url]
+        await asyncio.to_thread(subprocess.run, command, check=True)
+
+    async def body():
+        await write()
+        tab = Tab("/runs")
+        program = nu.With(open_store(path, url), body=explorer())
+        tab.task = asyncio.create_task(nu.arun(program, nu.Context().bind(ui.Session, tab)))
+        await until(tab, lambda: tab.rows("page.runs.runs.table"))
+        assert tab.at("page.bar.heard", "label") == "Live"
+        await write()
+        await until(tab, lambda: tab.sees("page.runs.filters.new"))
+        tab.task.cancel()
+        await asyncio.wait([tab.task])
+
+    served = nu.With(server(folder), body=nu.host(body)())
+    await nu.arun(served)

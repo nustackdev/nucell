@@ -104,14 +104,16 @@ def _Nodes(levels: dict, line: list, rows: list, others: bool) -> list:  # noqa:
                 nodes.append({"key": f"wait:{parent}", "parent": parent, "label": "…"})
             return
         ids = levels[parent]["ids"]
+        # One that is past the end comes first, where it is seen, with a gap after it.
+        for above, id in zip([OTHERS, *line], line, strict=False):
+            if above == parent and id not in ids and id != ROOT:
+                cell(id, parent)
+                nodes.append({"key": f"wait:{parent}", "parent": parent, "label": "…"})
         for id in ids:
             cell(id, parent)
         if levels[parent]["more"]:
             icon = "chevrons-down"
             nodes.append({"key": f"more:{parent}", "parent": parent, "label": "More", "icon": icon})
-        for above, id in zip([OTHERS, *line], line, strict=False):
-            if above == parent and id not in ids and id != ROOT:
-                cell(id, parent)
 
     cell(ROOT, "")
     if others:

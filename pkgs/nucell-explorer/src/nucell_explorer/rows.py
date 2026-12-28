@@ -26,6 +26,7 @@ __all__ = [
     "STATES",
     "Attribute",
     "Cut",
+    "LastLine",
     "Moment",
     "Took",
     "called",
@@ -49,12 +50,15 @@ STATES = {"going": "info", "ok": "ok", "failed": "danger", "cancelled": "warn"}
 
 @nu.host
 def Cut(text: str, limit: int) -> str:  # noqa: N802
-    """``text``, no longer than ``limit``."""
-    return text if len(text) <= limit else text[: limit - 1] + "…"
+    """``text`` with about ``limit`` of it, its start and its end, and what is left out said."""
+    if len(text) <= limit:
+        return text
+    half = limit // 2
+    return f"{text[:half]}\n… {len(text) - 2 * half:,} characters left out …\n{text[-half:]}"
 
 
 @nu.host
-def _LastLine(text: str | None) -> str:  # noqa: N802
+def LastLine(text: str | None) -> str:  # noqa: N802
     """The line of an error that says what it is: the last one that has something."""
     lines = (text or "").strip().rsplit("\n", 1)
     return lines[-1].strip()[:200]
@@ -129,7 +133,8 @@ def called(word: nu.StrArg) -> Cell:
 
     None when there is none, and when it is no path at all.
     """
-    word = nu.Str(word)
+    word = nu.Str(word).strip()
+    word = nu.Str(nu.If(word == "/", word, word.rstrip("/")))
     by_path = nu.TryCatch(Cell.from_path(word), errors=ValueError, catch=nu.NullForm())
     return Cell(nu.If(word.startswith("/"), by_path, Cell.from_id(word)))
 
@@ -155,14 +160,16 @@ def columns(*given: dict) -> list[dict]:
     return [{"sortable": False, **column} for column in given]
 
 
+#: Where there is no room for the link to the run, a click on its row leads there as well.
 RUN_COLUMNS = columns(
     {"key": "state", "label": "State", "cell": ui.StatusPillRef, "width": 110},
-    {"key": "run", "label": "Run", "cell": ui.LinkRef, "wrap": "nowrap", "width": 210},
-    {"key": "cell", "label": "Cell", "cell": ui.LinkRef, "wrap": "truncate", "min_width": 160},
-    {"key": "spec", "label": "Spec", "cell": _MONO, "wrap": "truncate", "hide_below": 720},
+    {"key": "run", "label": "Run", "cell": ui.LinkRef, "wrap": "nowrap", "hide_below": 560},
+    {"key": "cell", "label": "Cell", "cell": ui.LinkRef, "min_width": 130},
+    {"key": "spec", "label": "Spec", "cell": _MONO, "wrap": "truncate", "hide_below": 1000},
     {"key": "began", "label": "Began", "cell": ui.RelativeTimeRef, "wrap": "nowrap"},
-    {"key": "took", "label": "Took", "wrap": "nowrap", "align": "end"},
-    {"key": "error", "label": "Error", "cell": _SMALL, "wrap": "truncate", "hide_below": 1000},
+    {"key": "ended", "label": "Ended", "cell": ui.RelativeTimeRef, "hide_below": 1100},
+    {"key": "took", "label": "Took", "wrap": "nowrap", "align": "end", "hide_below": 560},
+    {"key": "error", "label": "Error", "cell": _SMALL, "wrap": "truncate", "hide_below": 640},
 )
 
 
@@ -175,13 +182,14 @@ def run_row(run: Run) -> nu.Dict:
         cell=link("/cells", "id", run.cell.fallback(""), title(run.cell)),
         spec=run.spec.fallback(""),
         began=run.started_at * 1000,
+        ended=nu.If(run.ended_at.is_null(), None, run.ended_at.fallback(0.0) * 1000),
         took=Took(run.started_at, run.ended_at.fallback(None)),
-        error=_LastLine(run.error.fallback("")),
+        error=LastLine(run.error.fallback("")),
     )
 
 
 CELL_COLUMNS = columns(
-    {"key": "cell", "label": "Name", "cell": ui.LinkRef, "wrap": "truncate", "min_width": 160},
+    {"key": "cell", "label": "Name", "cell": ui.LinkRef, "min_width": 160},
     {"key": "class", "label": "Class", "cell": _SMALL, "wrap": "truncate", "hide_below": 480},
     {"key": "spec", "label": "Spec", "cell": _MONO, "wrap": "truncate", "hide_below": 600},
     {"key": "last", "label": "Last run", "cell": ui.StatusPillRef, "width": 120},

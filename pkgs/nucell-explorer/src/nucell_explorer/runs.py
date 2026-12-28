@@ -11,12 +11,12 @@ from nustd import ui
 
 from . import pages
 from .hearing import Hearing
-from .listing import Listing, keep_right, newest
+from .listing import PAGE, Listing, keep_right, newest
 from .parts import Fact, Long, fact, fact_link, follow, long
-from .rows import RUN_COLUMNS, Moment, Took, called, link, title, tone
+from .rows import RUN_COLUMNS, LastLine, Moment, Took, called, link, title, tone
 
 
-__all__ = ["OneRun", "RunsPage", "run_view", "runs_view"]
+__all__ = ["Kept", "OneRun", "RunsPage", "run_view", "runs_view"]
 
 
 #: How many Specs the filter knows to suggest.
@@ -41,6 +41,7 @@ class Filters(ui.Row):
     )
     cell = ui.InputRef.slot(placeholder="Cell, a path or an id", type="search", size="sm")
     spec = ui.AutocompleteRef.slot(placeholder="Spec, as demo.fetch", size="sm")
+    new = ui.ButtonRef.slot(size="sm", variant="secondary", icon="arrow-up")
     drop = ui.ButtonRef.slot(label="Clear all", variant="ghost", size="sm", icon="x")
 
 
@@ -48,7 +49,12 @@ class AllRuns(Listing):
     """The runs that fit."""
 
     table = ui.DataTableRef.slot(
-        columns=RUN_COLUMNS, label="Runs", row_key="id", density="compact", variant="default"
+        columns=RUN_COLUMNS,
+        clickable_rows=True,
+        label="Runs",
+        row_key="id",
+        density="compact",
+        variant="default",
     )
     empty = ui.EmptyStateRef.slot(
         label="No runs", description="None fits what is asked for above.", icon="circle-play"
@@ -59,7 +65,16 @@ class RunsPage(ui.Column):
     """The filters and the list."""
 
     filters = Filters.slot(gap=3, wrap=True, grow={"cell": 1, "spec": 1})
-    runs = AllRuns.slot(gap=2)
+    runs = AllRuns.slot(gap=2, scroll="y")
+
+
+class Kept(nu.Shape):
+    """What the list was when the page was left, so that it is as long when one comes back."""
+
+    #: The filters.
+    query = nu.ObjectRef.slot()
+    #: How many runs were shown.
+    size = nu.IntRef.slot()
 
 
 #: What the order goes by when the index of a state is read.
@@ -68,13 +83,23 @@ _ORDERS = {"": "by when they ended, or began if they are going", GOING: "by when
 
 def _asked(query: nu.Dict) -> nu.Dict:
     """The filters of an address, with the id of the cell in place of its path."""
-    given = nu.Str(query.get_item("cell", ""))
+    given = nu.Str(query.get_item("cell", "")).strip()
     return nu.Dict.of(
         state=query.get_item("state", ""),
         spec=query.get_item("spec", ""),
         # What is no cell has no runs, and neither has "?".
         cell=nu.If(given == "", "", nu.Fallback(called(given), "?")),
     )
+
+
+_NONE = "None fits. A cell has its own runs here, without those of the cells inside it."
+
+
+@nu.host
+def _With(query: dict, what: str, value: str) -> str:  # noqa: N802
+    """The address with one filter changed."""
+    asked = {key: word for key, word in {**query, what: value}.items() if word}
+    return "/runs?" + ui.encode_query(**asked) if asked else "/runs"
 
 
 def runs_view(at: RunsPage, history: ui.HistoryRef, again: nu.Nu) -> nu.Nu:
@@ -91,18 +116,38 @@ def runs_view(at: RunsPage, history: ui.HistoryRef, again: nu.Nu) -> nu.Nu:
             >> filters.spec.set(query.get_item("spec", ""))
             >> at.runs.head.title.set_subtitle(nu.Str("Newest first, ") + note)
         )
-        runs = nu.let(lambda asked: newest(at.runs, nu.Dict(asked)), asked=kv.atomic(_asked(query)))
-        return shown >> runs
+
+        def runs(asked: nu.Ref) -> nu.Nu:
+            asked = nu.Dict(asked)
+            said = nu.IfDo(
+                asked["cell"] == "?",
+                at.runs.empty.set(
+                    "No such cell", "Give its whole path, as /team/ideas, or its id."
+                ),
+                at.runs.empty.set("No runs", _NONE),
+            )
+            return said >> newest(
+                at.runs,
+                asked,
+                lambda id: history.push(nu.Str("/runs/one?id=") + id),
+                size=Kept.size,
+                new=filters.new,
+                grown=Kept.size.set,
+            )
+
+        kept = nu.IfDo(Kept.query != query, Kept.query.set(query) >> Kept.size.set(PAGE))
+        return shown >> kept >> nu.let(runs, asked=kv.atomic(_asked(query)))
 
     def asks(what: str, input: ui.InputRef) -> nu.Nu:
         def ask(ev: nu.Ref) -> nu.Nu:
-            return history.set_query(**{what: nu.If(ev["value"] == "", None, ev["value"])})
+            return history.push(_With(history.query(), what, ev["value"]))
 
         return nu.ReactEvery(input.on_change(), ask)
 
     specs = nu.Dict(kv.atomic(pages.words(Store.indexes.runs.by_spec, SUGGESTED)))
     return (
         at.runs.head.title.set("Runs")
+        >> at.runs.head.new.hide()
         >> filters.spec.set_options(specs["ids"])
         >> nu.ParallelAsync(
             follow(history, "/runs", again, listed),
@@ -130,6 +175,13 @@ class RunHeading(ui.Row):
     name = ui.HeadingRef.slot(level=1, size="xl")
 
 
+class Going(ui.Column):
+    """How long it goes on already. The page counts by itself."""
+
+    label = ui.TextRef.slot(value="Going for", size="xs", tone="muted")
+    since = ui.RelativeTimeRef.slot(mode="duration")
+
+
 class RunFacts(ui.Grid):
     """What it is, at a glance."""
 
@@ -139,6 +191,7 @@ class RunFacts(ui.Grid):
     began = Fact.slot(gap=0)
     ended = Fact.slot(gap=0)
     took = Fact.slot(gap=0)
+    going = Going.slot(gap=0)
     parent = Fact.slot(gap=0)
     id = Fact.slot(gap=0)
 
@@ -147,7 +200,12 @@ class Started(Listing):
     """The runs it started."""
 
     table = ui.DataTableRef.slot(
-        columns=RUN_COLUMNS, label="Runs", row_key="id", density="compact", variant="default"
+        columns=RUN_COLUMNS,
+        clickable_rows=True,
+        label="Runs",
+        row_key="id",
+        density="compact",
+        variant="default",
     )
     empty = ui.TextRef.slot(value="It started no other run", size="sm", tone="muted")
 
@@ -158,19 +216,21 @@ class OneRun(ui.Column):
     trail = ui.BreadcrumbRef.slot()
     heading = RunHeading.slot(gap=3)
     facts = RunFacts.slot(gap=3, min_cell_width=170)
+    why = ui.AlertRef.slot(variant="danger")
     error = Long.slot(gap=2)
     args = Long.slot(gap=2)
     started = Started.slot(gap=2)
 
 
 @nu.host
-def _Trail(line: list) -> list:  # noqa: N802
+def _Trail(line: list, id: str) -> list:  # noqa: N802
     """The runs above one as links, from the ``[id, title]`` of each, the nearest first."""
     crumbs = [{"label": label, "href": f"/runs/one?id={id}"} for id, label in line[:ABOVE]]
     return [
         {"label": "Runs", "href": "/runs"},
         *([{"label": "…"}] if len(line) > ABOVE else []),
         *reversed(crumbs),
+        {"label": id},
     ]
 
 
@@ -190,6 +250,8 @@ def _known(run: Run) -> nu.Nu:
             version=run.version.fallback(""),
             began=Moment(run.started_at),
             ended=Moment(ended),
+            since=run.started_at * 1000,
+            error=LastLine(run.error.fallback("")),
             took=Took(run.started_at, ended),
             parent=link("/runs/one", "id", parent.fallback("")),
         )
@@ -197,9 +259,10 @@ def _known(run: Run) -> nu.Nu:
 
 
 def _draw(at: OneRun, known: nu.Ref) -> nu.Nu:
-    facts = at.facts
+    facts, why = at.facts, known["error"]
+    going = facts.going.since.set(known["since"]) >> facts.going.display()
     return (
-        at.trail.set(_Trail(known["trail"]))
+        at.trail.set(_Trail(known["trail"], known["id"]))
         >> at.heading.name.set(known["title"])
         >> at.heading.state.set(known["state"], tone=tone(known["state"]))
         >> fact_link(facts.of, "Cell", known["cell"])
@@ -208,12 +271,14 @@ def _draw(at: OneRun, known: nu.Ref) -> nu.Nu:
         >> fact(facts.began, "Began", known["began"])
         >> fact(facts.ended, "Ended", known["ended"])
         >> fact(facts.took, "Took", known["took"])
+        >> nu.IfDo(known["state"] == GOING, going, facts.going.hide())
+        >> nu.IfDo(why == "", at.why.hide(), at.why.set(why) >> at.why.display())
         >> fact_link(facts.parent, "Started by", known["parent"])
         >> fact(facts.id, "Id", known["id"])
     )
 
 
-def run_view(at: OneRun, run: Run) -> nu.Nu:
+def run_view(at: OneRun, run: Run, history: ui.HistoryRef) -> nu.Nu:
     """Keep ``at`` showing ``run``, one that is there. Never ends."""
 
     def facts(held: nu.Ref) -> nu.Nu:
@@ -227,10 +292,16 @@ def run_view(at: OneRun, run: Run) -> nu.Nu:
         >> at.args.head.title.set("Args")
         >> at.started.head.title.set("Runs it started")
     )
-    error, args = run.error.fallback(""), run.args.fallback("")
+    whole, args = run.error.fallback(""), run.args.fallback("")
+    # One line is said above already.
+    error = nu.If(nu.Str(LastLine(whole)) == whole, "", whole)
     return titles >> nu.ParallelAsync(
         nu.let(facts, held=None),
         long(at.error, error, run.on_change(), every=Hearing.every),
         long(at.args, args, run.on_change(), every=None),
-        newest(at.started, nu.Dict.of(parent=run.id)),
+        newest(
+            at.started,
+            nu.Dict.of(parent=run.id),
+            lambda id: history.push(nu.Str("/runs/one?id=") + id),
+        ),
     )
