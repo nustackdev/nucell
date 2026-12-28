@@ -19,7 +19,7 @@ from nucell.errors import Exists, Missing, Refused
 
 #: How many seeds each store gets, in sync and in async.
 RUNS = int(os.environ.get("NUCELL_MODEL_RUNS", "1"))
-STEPS = 150
+STEPS = 400
 WAYS = [(store, how) for store in STORES for how in ("sync", "async")]
 
 
@@ -55,14 +55,30 @@ def test_the_runs_reach_every_change_and_every_refusal():
     seeds = [f"{store}-{how}-0" for store, how in WAYS]
     seen = set().union(*(outcomes(steps_of(seed)) for seed in seeds))
     reasons = {
-        "make": (),
+        "make": (Refused,),
         "add": (Missing, Exists, Refused),
+        "append": (Missing, Exists, Refused),
+        "prepend": (Missing, Exists, Refused),
+        "before": (Missing, Exists, Refused),
+        "after": (Missing, Exists, Refused),
+        "replace_with": (Missing, Exists, Refused),
+        "replace_children": (Missing, Exists, Refused),
+        "wrap_all": (Missing, Exists, Refused),
+        "unwrap": (Missing, Exists, Refused),
+        "set_name": (Missing, Exists, Refused),
         "attach": (Missing, Exists, Refused),
-        "detach": (Missing, Refused),
         "edit": (Missing, Exists, Refused),
+        "clone": (Missing, Refused),
+        "detach": (Missing, Refused),
         "set_attribute": (Missing, Refused),
-        "del_attribute": (Missing, Refused),
+        "remove_attribute": (Missing, Refused),
+        "set_attributes": (Missing, Refused),
+        "add_class": (Missing, Refused),
+        "remove_class": (Missing, Refused),
+        "toggle_class": (Missing, Refused),
+        "set_class": (Missing, Refused),
         "set_content": (Missing, Refused),
+        "del_attribute": (Missing, Refused),
     }
     expected = {(op, reason) for op, refused in reasons.items() for reason in (None, *refused)}
     assert seen - {("init_store", None)} == expected
@@ -70,7 +86,7 @@ def test_the_runs_reach_every_change_and_every_refusal():
 
 async def test_a_failing_run_is_cut_down_to_what_it_needs():
     steps = steps_of("any")
-    first, last = Change("make", {"new": "x"}), Change("detach", {"cell": "x"})
+    first, last = Change("make", {"new": "x"}), Change("detach", {"many": ["x"]})
     steps.insert(20, [first])
     steps.insert(50, [steps[0][0], last])
 
