@@ -21,8 +21,8 @@ class Text(str):
     """A str, but not the type."""
 
 
-async def node(system, cell):
-    return await system.run(kv.atomic(Store.nodes[cell]))
+async def held(system, cell):
+    return await system.run(kv.atomic(Store.cells[cell]))
 
 
 @pytest.fixture
@@ -49,13 +49,13 @@ async def cell(system, ids):
 async def test_edit_sets_what_is_given_and_leaves_the_rest(system, cell, slots):
     stored = await system.stored()
     await system.run(edit(cell, **slots))
-    stored["nodes"][cell] |= slots
+    stored["cells"][cell] |= slots
     assert await system.stored() == stored
 
 
 async def test_a_class_is_kept_as_it_is_given(system, cell):
     await system.run(edit(cell, cls=("web", "a", "web")))
-    assert (await node(system, cell))["cls"] == ["web", "a", "web"]
+    assert (await held(system, cell))["cls"] == ["web", "a", "web"]
 
 
 async def test_a_list_changed_after_the_edit_does_not_change_the_cell(system, cell):
@@ -63,7 +63,7 @@ async def test_a_list_changed_after_the_edit_does_not_change_the_cell(system, ce
     await system.run(edit(cell, cls=cls, attributes=attributes))
     cls.append("not a slug")
     attributes["class"] = None
-    assert await node(system, cell) == {
+    assert await held(system, cell) == {
         "name": "helper",
         "cls": ["web"],
         "attributes": {"icon": "bot"},
@@ -113,7 +113,7 @@ async def test_a_refused_part_of_an_edit_takes_the_others_with_it(system, cell):
 async def test_a_rename_changes_the_name_and_no_entry(system, ids, cell):
     stored, team = await system.stored(), ids["team"]
     await system.run(edit(cell, name="aide"))
-    stored["nodes"][cell]["name"] = "aide"
+    stored["cells"][cell]["name"] = "aide"
     names = stored["indexes"]["by_name"][team]["ids"]
     names["aide"] = names.pop("helper")
     assert await system.stored() == stored
@@ -139,8 +139,8 @@ async def test_a_cell_may_be_given_the_name_it_has(system, cell):
 async def test_detached_cells_can_share_a_name(system, ids):
     one, two = await system.made(make), await system.made(make)
     await system.run(edit(one, name="team") >> edit(two, name="team"))
-    nodes = (await system.stored())["nodes"]
-    assert nodes[one]["name"] == nodes[two]["name"] == nodes[ids["team"]]["name"] == "team"
+    cells = (await system.stored())["cells"]
+    assert cells[one]["name"] == cells[two]["name"] == cells[ids["team"]]["name"] == "team"
 
 
 async def test_a_cell_with_a_parent_can_not_lose_its_name(system, ids):
@@ -156,9 +156,9 @@ async def test_root_and_a_detached_cell_can_lose_their_names(system, ids):
     await system.run(edit(ROOT, name="home") >> detach(ids["team"]))
     for id in (ROOT, ids["team"]):
         await system.run(edit(id, name=None))
-        assert await node(system, id) == {"cls": [], "attributes": {}}
+        assert await held(system, id) == {"cls": [], "attributes": {}}
         await system.run(edit(id, name=None) >> edit(id, name="back"))
-        assert (await node(system, id))["name"] == "back"
+        assert (await held(system, id))["name"] == "back"
 
 
 # --- attributes ---
@@ -199,14 +199,14 @@ async def test_an_attribute_of_another_type_is_refused(system, cell, value):
 async def test_set_attribute_adds_or_replaces_one(system, cell):
     stored = await system.stored()
     await system.run(set_attribute(cell, "size", "big") >> set_attribute(cell, "done", True))
-    stored["nodes"][cell]["attributes"] = {"icon": "bot", "size": "big", "done": True}
+    stored["cells"][cell]["attributes"] = {"icon": "bot", "size": "big", "done": True}
     assert await system.stored() == stored
 
 
 async def test_del_attribute_removes_one(system, cell):
     stored = await system.stored()
     await system.run(del_attribute(cell, "icon"))
-    stored["nodes"][cell]["attributes"] = {"size": 1}
+    stored["cells"][cell]["attributes"] = {"size": 1}
     assert await system.stored() == stored
 
 
@@ -226,4 +226,4 @@ async def test_a_name_no_attribute_can_have_is_refused(system, cell, name):
 async def test_root_is_edited_like_any_other(system):
     await system.run(edit(ROOT, name="home", cls=["web"]) >> set_attribute(ROOT, "icon", "bot"))
     root = {"name": "home", "cls": ["web"], "attributes": {"icon": "bot"}}
-    assert await node(system, ROOT) == root
+    assert await held(system, ROOT) == root

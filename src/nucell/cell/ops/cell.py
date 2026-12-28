@@ -9,7 +9,7 @@ import nustd.kv as kv
 from nu.lang import UNSET, Unset
 from nucell.cell.walk import known
 from nucell.errors import Refused
-from nucell.store import Store, new_id, new_node
+from nucell.store import Store, new_cell, new_id
 
 from .checks import (
     Args,
@@ -35,28 +35,28 @@ __all__ = ["del_attribute", "edit", "make", "mark", "set_attribute"]
 
 def mark(cell: nu.Ref, what: Collection[str]) -> nu.Nu:
     """Set the class and attributes of ``cell``, those of the two that are in ``what``."""
-    node, writes = Store.nodes[cell], nu.Noop()
+    held, writes = Store.cells[cell], nu.Noop()
     if "classes" in what:
-        writes = writes >> node.cls.set(Slugs(Args.classes))
+        writes = writes >> held.cls.set(Slugs(Args.classes))
     if "attributes" in what:
-        writes = writes >> node.attributes.set(Attributes(Args.attributes))
+        writes = writes >> held.attributes.set(Attributes(Args.attributes))
     return writes
 
 
 def _rename(cell: nu.Ref, name: nu.Ref) -> nu.Nu:
     """Give ``cell`` another name, or none when ``name`` is ``None``. The same name writes nothing."""
-    node, parents = Store.nodes[cell], Store.indexes.parents
+    held, parents = Store.cells[cell], Store.indexes.parents
     placed, parent = parents.contains(cell), parents[cell]
     clear = (
         nu.Reject(placed, "cell ", cell, " has a parent and needs a name", exc_cls=Refused)
-        >> node.name.erase()
+        >> held.name.erase()
     )
     change = (
         nu.IfDo(placed, free_name(cell, parent))
-        >> node.name.set(Slug(name))
+        >> held.name.set(Slug(name))
         >> nu.IfDo(placed, take_name(cell, parent))
     )
-    return nu.IfDo(name != node.name.fallback(None), nu.IfDo(name.is_(None), clear, change))
+    return nu.IfDo(name != held.name.fallback(None), nu.IfDo(name.is_(None), clear, change))
 
 
 def make(*, into: nu.Ref | Unset = UNSET) -> nu.Nu:
@@ -68,7 +68,7 @@ def make(*, into: nu.Ref | Unset = UNSET) -> nu.Nu:
     Raises:
         Exists: No free id was found.
     """
-    made = new_node(Args.cell) >> Store.indexes.detached.set_item(Args.cell, True)
+    made = new_cell(Args.cell) >> Store.indexes.detached.set_item(Args.cell, True)
     if into is not UNSET:
         made = made >> into.set(Args.cell)
     return kv.atomic(nu.let(Args, made, cell=new_id()))
@@ -117,7 +117,7 @@ def set_attribute(
         Refused: ``name`` is not a slug, or is id, name or class, or ``value``
             is of another kind.
     """
-    attributes = Store.nodes[Args.cell].attributes
+    attributes = Store.cells[Args.cell].attributes
     changed = attributes.set_item(AttributeName(Args.name), AttributeValue(Args.value, Args.name))
     return kv.atomic(nu.let(Args, changed, cell=known(cell), **given(name=name, value=value)))
 
@@ -133,6 +133,6 @@ def del_attribute(cell: nu.StrArg, name: nu.StrArg) -> nu.Nu:
         Missing: No such cell.
         Refused: ``name`` is not a slug, or is id, name or class.
     """
-    attributes = Store.nodes[Args.cell].attributes
+    attributes = Store.cells[Args.cell].attributes
     changed = attributes.del_item(AttributeName(Args.name), missing_ok=True)
     return kv.atomic(nu.let(Args, changed, cell=known(cell), **given(name=name)))

@@ -67,9 +67,9 @@ RECORDS = {
     "make": (
         make(),
         {
-            "nodes new",
-            "nodes new cls",
-            "nodes new attributes",
+            "cells new",
+            "cells new cls",
+            "cells new attributes",
             "entries new",
             "entries new children",
             "indexes by_name new",
@@ -79,10 +79,10 @@ RECORDS = {
     "add": (
         add(team, "x"),
         {
-            "nodes new",
-            "nodes new name",
-            "nodes new cls",
-            "nodes new attributes",
+            "cells new",
+            "cells new name",
+            "cells new cls",
+            "cells new attributes",
             "entries new",
             "entries new children",
             "entries team children",
@@ -114,11 +114,11 @@ RECORDS = {
             "indexes detached ideas",
         },
     ),
-    "rename": (edit(ideas, name="x"), {"nodes ideas name", "indexes by_name team"}),
+    "rename": (edit(ideas, name="x"), {"cells ideas name", "indexes by_name team"}),
     "the same name": (edit(ideas, name="ideas"), set()),
-    "class": (edit(ideas, cls=["web"]), {"nodes ideas cls"}),
-    "attributes": (edit(ideas, attributes={"size": 1}), {"nodes ideas attributes"}),
-    "set_attribute": (set_attribute(ideas, "size", 1), {"nodes ideas attributes"}),
+    "class": (edit(ideas, cls=["web"]), {"cells ideas cls"}),
+    "attributes": (edit(ideas, attributes={"size": 1}), {"cells ideas attributes"}),
+    "set_attribute": (set_attribute(ideas, "size", 1), {"cells ideas attributes"}),
     "del_attribute": (del_attribute(ideas, "size"), set()),
     "nothing": (edit(ideas), set()),
     "first content": (
@@ -139,10 +139,10 @@ async def test_an_op_writes_these_records_and_no_other(traced, op):
     """``ideas`` has a cell in it, and that one is never written."""
     op, records = RECORDS[op]
     traced.trace(add(ROOT, "team") >> add(team, "ideas") >> add(ideas, "deep"))
-    nodes = (await traced.stored())["nodes"]
-    names = {ROOT: ROOT} | {id: node["name"] for id, node in nodes.items() if id != ROOT}
+    cells = (await traced.stored())["cells"]
+    names = {ROOT: ROOT} | {id: cell["name"] for id, cell in cells.items() if id != ROOT}
     traced.trace(op)
-    made = set((await traced.stored())["nodes"]) - set(nodes)
+    made = set((await traced.stored())["cells"]) - set(cells)
     names |= dict.fromkeys(made, "new")
     assert {
         " ".join(names.get(part, part) for part in key[:3]) for key in traced.written

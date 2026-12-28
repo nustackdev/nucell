@@ -44,23 +44,23 @@ class _Texts(dict):
     Each is read when it is first asked for, and once.
     """
 
-    def __init__(self, id: str, nodes: Mapping) -> None:
+    def __init__(self, id: str, cells: Mapping) -> None:
         super().__init__(id=(id,))
-        self._id, self._nodes = id, nodes
+        self._id, self._cells = id, cells
 
     @cached_property
-    def _node(self) -> Mapping:
-        return self._nodes[self._id]
+    def _cell(self) -> Mapping:
+        return self._cells[self._id]
 
     @cached_property
     def _attributes(self) -> Mapping:
-        return self._node["attributes"]
+        return self._cell["attributes"]
 
     def __missing__(self, name: str) -> Sequence[str | None]:
         if name == "class":
-            texts = self._node["cls"]
+            texts = self._cell["cls"]
         else:
-            value = self._node.get("name") if name == "name" else self._attributes.get(name)
+            value = self._cell.get("name") if name == "name" else self._attributes.get(name)
             texts = () if value is None else (_as_text(value),)
         self[name] = texts
         return texts
@@ -78,7 +78,7 @@ def _met(due: set[int], parts: tuple[Part, ...], texts: _Texts) -> set[int]:
     return {n for n in due if is_part(parts[n])}
 
 
-def _find(cell: str, selector: Selector, nodes: Mapping, entries: Mapping) -> Iterator[str]:
+def _find(cell: str, selector: Selector, cells: Mapping, entries: Mapping) -> Iterator[str]:
     """The cells below ``cell`` that ``selector`` finds, in tree order.
 
     Goes below a cell only while a part is due there.
@@ -93,7 +93,7 @@ def _find(cell: str, selector: Selector, nodes: Mapping, entries: Mapping) -> It
         if child is None:
             levels.pop()
             continue
-        met = _met(due, parts, _Texts(child, nodes))
+        met = _met(due, parts, _Texts(child, cells))
         if last in met:
             yield child
         below = {n for n in due if not parts[n].direct} | {n + 1 for n in met if n < last}
@@ -101,9 +101,9 @@ def _find(cell: str, selector: Selector, nodes: Mapping, entries: Mapping) -> It
             levels.append((iter(entries[child]["children"]), below))
 
 
-def line_of(cell: str | Null, nodes: Mapping, parents: Mapping) -> Iterator[_Texts]:
+def line_of(cell: str | Null, cells: Mapping, parents: Mapping) -> Iterator[_Texts]:
     """What ``cell`` has, then its parent, and so on up. Each is read when it is asked for."""
-    return (_Texts(at, nodes) for at in climb(cell, parents))
+    return (_Texts(at, cells) for at in climb(cell, parents))
 
 
 def fits(selector: Selector, line: Iterable[_Texts]) -> bool:
@@ -126,9 +126,9 @@ def fits(selector: Selector, line: Iterable[_Texts]) -> bool:
 
 @nu.host
 def _Matches(  # noqa: N802
-    cell: str | Null, selector: str | Null, nodes: Mapping, parents: Mapping
+    cell: str | Null, selector: str | Null, cells: Mapping, parents: Mapping
 ) -> bool:
-    return not is_null(selector) and fits(parse_selector(selector), line_of(cell, nodes, parents))
+    return not is_null(selector) and fits(parse_selector(selector), line_of(cell, cells, parents))
 
 
 def matches(cell: nu.StrArg, selector: nu.StrArg) -> nu.Nu:
@@ -136,7 +136,7 @@ def matches(cell: nu.StrArg, selector: nu.StrArg) -> nu.Nu:
 
     Nothing matches when either is NULL.
     """
-    return _Matches(cell, selector, Store.nodes, Store.indexes.parents)
+    return _Matches(cell, selector, Store.cells, Store.indexes.parents)
 
 
 class Find(StreamQuery):
@@ -151,16 +151,16 @@ class Find(StreamQuery):
     """
 
     def __init__(self, cell: nu.StrArg, selector: nu.StrArg) -> None:
-        super().__init__(cell, selector, Store.nodes, Store.entries)
+        super().__init__(cell, selector, Store.cells, Store.entries)
 
     @staticmethod
     def _open(
-        cell: str | Null, selector: str | Null, nodes: Mapping, entries: Mapping
+        cell: str | Null, selector: str | Null, cells: Mapping, entries: Mapping
     ) -> Iterator[str]:
         if is_null(selector):
             return iter(())
         parsed = parse_selector(selector)
-        return iter(()) if is_null(cell) else _find(cell, parsed, nodes, entries)
+        return iter(()) if is_null(cell) else _find(cell, parsed, cells, entries)
 
     def _compile(self, nid: int, children: tuple[Callable, ...]) -> Callable:
         def thunk(rt: Runtime) -> Iterator[str]:

@@ -59,7 +59,7 @@ def enter(cell: nu.Ref, parent: nu.Ref, where: Collection[str]) -> nu.Nu:
 
 
 def _leave(cell: nu.Ref) -> nu.Nu:
-    """Take ``cell`` out from under its parent. The name stays on its node."""
+    """Take ``cell`` out from under its parent. It keeps its name."""
     parents = Store.indexes.parents
     children = Store.entries[parents[cell]].children
     return free_name(cell, parents[cell]) >> children.del_item(cell) >> parents.del_item(cell)
@@ -102,7 +102,7 @@ def attach(
     inside = upwards(p).contains(c)
     moved = (
         _not_root(c, "attached")
-        >> nu.Ensure(Store.nodes[c].name.exists(), "cell ", c, " has no name", exc_cls=Refused)
+        >> nu.Ensure(Store.cells[c].name.exists(), "cell ", c, " has no name", exc_cls=Refused)
         >> nu.Reject(inside, "cell ", p, " is inside ", c, exc_cls=Refused)
         >> nu.IfDo(indexes.parents.contains(c), _leave(c), indexes.detached.del_item(c))
         >> enter(c, p, where)

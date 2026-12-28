@@ -95,7 +95,7 @@ class Cells:
         return self.held["id"]
 
     def read(self, *at: str) -> list[str]:
-        """The cells asked for under ``at``, eg ``"nodes"`` or ``"indexes", "parents"``, each once."""
+        """The cells asked for under ``at``, eg ``"cells"`` or ``"indexes", "parents"``, each once."""
         rows = [key[1:] for key in self.keys if key[1 : len(at) + 1] == at]
         return list(dict.fromkeys(row[len(at)] for row in rows if len(row) > len(at)))
 
@@ -147,10 +147,10 @@ def open_cells(kind: str, tmp_path: Path) -> Iterator[Cells]:
 
 @dataclass
 class Tree:
-    """Nodes and entries as plain data."""
+    """Cells and entries as plain data."""
 
     #: By id: its name or ``None``, its class, its attributes.
-    nodes: dict[str, tuple[str | None, list, dict]]
+    cells: dict[str, tuple[str | None, list, dict]]
     #: By id: the ids of its children, in order.
     kids: dict[str, list[str]]
 
@@ -170,7 +170,7 @@ class Tree:
 
     def path(self, id: str) -> str | None:
         *line, top = [id, *self.ancestors(id)]
-        return "/" + "/".join(self.nodes[at][0] for at in line[::-1]) if top == ROOT else None
+        return "/" + "/".join(self.cells[at][0] for at in line[::-1]) if top == ROOT else None
 
     def follow(self, start: str, path: str) -> str | None:
         """Where a valid ``path`` leads to from ``start``."""
@@ -179,11 +179,11 @@ class Tree:
             if at is not None and step == "..":
                 at = self.parent(at)
             elif at is not None and step not in (".", ""):
-                at = next((kid for kid in self.kids[at] if self.nodes[kid][0] == step), None)
+                at = next((kid for kid in self.kids[at] if self.cells[kid][0] == step), None)
         return at
 
     def _has(self, id: str, test: Has) -> bool:
-        name, cls, attributes = self.nodes[id]
+        name, cls, attributes = self.cells[id]
         what = {k: [_text(v)] for k, v in attributes.items()}
         what |= {"id": [id], "class": cls, "name": [] if name is None else [name]}
         texts = what.get(test.name, [])
@@ -208,16 +208,16 @@ class Tree:
 
     def matches(self, id: str, parts: tuple[Part, ...]) -> bool:
         """Whether ``id`` alone is what the selector describes."""
-        every = set(self.nodes)
+        every = set(self.cells)
         return not parts[0].direct and id in self._last(parts, every, every)
 
     def __str__(self) -> str:
         def line(id: str, depth: int) -> list[str]:
-            name, cls, attributes = self.nodes[id]
+            name, cls, attributes = self.cells[id]
             own = f"{'  ' * depth}{name or '(no name)'} #{id} {cls or ''} {attributes or ''}"
             return [own, *(row for kid in self.kids[id] for row in line(kid, depth + 1))]
 
-        tops = [id for id in self.nodes if self.parent(id) is None]
+        tops = [id for id in self.cells if self.parent(id) is None]
         return "\n".join(row for top in tops for row in line(top, 0))
 
 
@@ -249,24 +249,24 @@ def grow(cells: Cells, rng: random.Random, size: int) -> Tree:
     tree = Tree({ROOT: (None, [], {})}, {ROOT: []})
 
     def free(parent: str, id: str | None = None) -> list[str]:
-        taken = {tree.nodes[kid][0] for kid in tree.kids[parent] if kid != id}
+        taken = {tree.cells[kid][0] for kid in tree.kids[parent] if kid != id}
         return [name for name in NAMES if name not in taken]
 
     for _ in range(size):
-        parent, first = rng.choice(list(tree.nodes)), rng.random() < 0.3
+        parent, first = rng.choice(list(tree.cells)), rng.random() < 0.3
         if rng.random() < 0.05 or not free(parent):
-            id, node = cells.made(make), (None, [], {})
+            id, cell = cells.made(make), (None, [], {})
         else:
             name = rng.choice(free(parent))
             cls = [c for c in CLASSES if rng.random() < 0.4]
             attributes = {a: rng.choice(VALUES) for a in ATTRIBUTES if rng.random() < 0.4}
-            node = (name, cls, attributes)
+            cell = (name, cls, attributes)
             id = cells.made(add, parent, name, cls=cls, attributes=attributes, first=first)
             tree.kids[parent].insert(0 if first else len(tree.kids[parent]), id)
-        tree.nodes[id], tree.kids[id] = node, []
+        tree.cells[id], tree.kids[id] = cell, []
     for _ in range(size // 3):
-        id, parent = rng.choice(list(tree.nodes)), rng.choice(list(tree.nodes))
-        name, away = tree.nodes[id][0], rng.random() < 0.3
+        id, parent = rng.choice(list(tree.cells)), rng.choice(list(tree.cells))
+        name, away = tree.cells[id][0], rng.random() < 0.3
         if id == ROOT or name is None:
             continue
         if not away and (name not in free(parent, id) or id in (parent, *tree.ancestors(parent))):

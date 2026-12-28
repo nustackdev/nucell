@@ -456,9 +456,9 @@ def test_every_walk_on_a_random_tree_goes_where_the_spec_says(cells, seed):
     rng = seeded(seed)
     tree = grow(cells, rng, size=2 + 2 * seed)
     read = cells.run_sync
-    for id in tree.nodes:
+    for id in tree.cells:
         cell, said = Cell.from_id(id), f"seed {seed}, #{id} in\n{tree}"
-        name, cls, attributes = tree.nodes[id]
+        name, cls, attributes = tree.cells[id]
         assert (none(read(cell.name)), read(cell.cls), read(cell.attributes)) == (
             name,
             cls,

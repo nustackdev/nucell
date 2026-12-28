@@ -45,11 +45,11 @@ async def helper(system, ids):
 
 
 def shape(stored):
-    """The nodes, the order and the contents in ``stored``, by name: ids differ from system to system."""
-    nodes, entries = stored["nodes"], stored["entries"]
-    called = {id: node.get("name", id) for id, node in nodes.items()}
+    """The cells, the order and the contents in ``stored``, by name: ids differ from system to system."""
+    cells, entries = stored["cells"], stored["entries"]
+    called = {id: cell.get("name", id) for id, cell in cells.items()}
     return (
-        {called[id]: node for id, node in nodes.items()},
+        {called[id]: cell for id, cell in cells.items()},
         {called[id]: [called[c] for c in entry["children"]] for id, entry in entries.items()},
         {called[id]: content for id, content in stored["content"].items()},
     )
@@ -92,7 +92,7 @@ async def test_a_cell_can_take_over_what_another_has(system, ids, helper):
     other = Cell.from_id(helper)
     await system.run(edit(helper, cls=["web"]))
     await system.run(edit(ids["team"], cls=other.cls, attributes=other.attributes))
-    team = await system.run(kv.atomic(Store.nodes[ids["team"]]))
+    team = await system.run(kv.atomic(Store.cells[ids["team"]]))
     assert team == {"name": "team", "cls": ["web"], "attributes": {"icon": "bot"}}
 
 
@@ -100,7 +100,7 @@ async def test_class_and_attributes_can_be_refs_into_a_store(system, ids, helper
     class Marks(nu.Shape):
         cls = kv.ListRef.slot(str)
 
-    change = edit(ids["team"], cls=Marks.cls, attributes=Store.nodes[helper].attributes)
+    change = edit(ids["team"], cls=Marks.cls, attributes=Store.cells[helper].attributes)
     marked = kv.atomic(Marks.cls.set(["web", "a"])) >> change
     await system.run(nu.With(kv.memory_navigator(tags=(Marks,)), body=marked))
     assert await system.run(Cell.from_id(ids["team"]).cls) == ["web", "a"]
@@ -214,7 +214,7 @@ async def test_an_argument_is_read_once(system, ids):
 
 
 async def test_add_reads_the_system_as_it_was(system):
-    count = nu.str(Store.nodes.len())
+    count = nu.str(Store.cells.len())
     await system.run(add(ROOT, nu.Str("after-") + count, attributes=nu.Dict.of(cells=count)))
     assert await system.tree() == {"after-1": {}}
     assert await system.run(Cell.from_path("/after-1").attributes) == {"cells": "1"}
@@ -224,7 +224,7 @@ async def test_edit_reads_the_system_as_it_was(system, ids):
     team = Cell.from_path("/team")
     was = nu.Dict.of(was=team.name, path=team.path())
     await system.run(edit(team, name=team.name + "-2", cls=nu.List.of(team.name), attributes=was))
-    assert await system.run(kv.atomic(Store.nodes[ids["team"]])) == {
+    assert await system.run(kv.atomic(Store.cells[ids["team"]])) == {
         "name": "team-2",
         "cls": ["team"],
         "attributes": {"was": "team", "path": "/team"},
@@ -240,7 +240,7 @@ async def test_attach_reads_the_system_as_it_was(system, ids):
 
 
 async def test_a_term_can_be_run_many_times(system):
-    op = add(ROOT, nu.Str("n") + nu.str(Store.nodes.len()))
+    op = add(ROOT, nu.Str("n") + nu.str(Store.cells.len()))
     for _ in range(3):
         await system.run(op)
     assert await system.tree() == {"n1": {}, "n2": {}, "n3": {}}

@@ -91,7 +91,7 @@ async def test_ops_on_their_own_land_one_by_one(system):
 
 
 async def test_an_op_sees_what_was_written_before_it_in_the_same_atomic(system):
-    count = nu.Str("n") + nu.str(Store.nodes.len())
+    count = nu.Str("n") + nu.str(Store.cells.len())
     await system.run(kv.atomic(add(ROOT, count) >> add(ROOT, count) >> edit(TEAM, name="old")))
     assert list(await system.tree()) == ["old", "n4", "n5"]
 
@@ -137,7 +137,7 @@ async def test_init_store_can_be_part_of_an_atomic(open_store):
     with open_store("memory") as system:
         with pytest.raises(Missing):
             await system.run(kv.atomic(init_store() >> add(ROOT, "a") >> detach("nope")))
-        assert not await system.run(kv.atomic(Store.nodes.exists()))
+        assert not await system.run(kv.atomic(Store.cells.exists()))
         await system.run(kv.atomic(init_store() >> add(ROOT, "a")))
         assert await system.tree() == {"a": {}}
 

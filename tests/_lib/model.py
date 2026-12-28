@@ -47,14 +47,14 @@ class No(Exception):  # noqa: N818
 
 
 class Model:
-    """Nodes, and the ids under each one in order. A change checks everything, then writes."""
+    """Cells, and the ids under each one in order. A change checks everything, then writes."""
 
     def __init__(self):
-        self.nodes, self.children, self.content = {}, {}, {}
+        self.cells, self.children, self.content = {}, {}, {}
         self._new(ROOT)
 
     def _new(self, id):
-        self.nodes[id] = {"cls": [], "attributes": {}}
+        self.cells[id] = {"cls": [], "attributes": {}}
         self.children[id] = []
 
     def parent(self, cell):
@@ -67,17 +67,17 @@ class Model:
     def path(self, cell):
         """The path to ``cell``, ``None`` when it is detached."""
         *line, top = self.upwards(cell)
-        names = [self.nodes[id]["name"] for id in reversed(line)]
+        names = [self.cells[id]["name"] for id in reversed(line)]
         return "/" + "/".join(names) if top == ROOT else None
 
     def _need(self, *cells):
-        if any(cell not in self.nodes for cell in cells):
+        if any(cell not in self.cells for cell in cells):
             raise No(Missing)
 
     def _taken(self, cell, name, parent):
         """Whether another child of ``parent`` has ``name``."""
-        others = (self.nodes[id] for id in self.children[parent] if id != cell)
-        return any(node["name"] == name for node in others)
+        others = (self.cells[id] for id in self.children[parent] if id != cell)
+        return any(other["name"] == name for other in others)
 
     def init_store(self):
         """Nothing: the system is there."""
@@ -103,7 +103,7 @@ class Model:
     def attach(self, cell, parent, first=False, **place):
         sibling = _sibling(place)
         self._need(cell, parent, *sibling)
-        name, others = self.nodes[cell].get("name"), [c for c in self.children[parent] if c != cell]
+        name, others = self.cells[cell].get("name"), [c for c in self.children[parent] if c != cell]
         reasons = set()
         if cell == ROOT or name is None or cell in self.upwards(parent):
             reasons.add(Refused)
@@ -145,21 +145,21 @@ class Model:
             reasons.add(Refused)
         if reasons:
             raise No(*reasons)
-        self.nodes[cell] |= copy.deepcopy(slots)
+        self.cells[cell] |= copy.deepcopy(slots)
         if slots.get("name", "") is None:
-            del self.nodes[cell]["name"]
+            del self.cells[cell]["name"]
 
     def set_attribute(self, cell, name, value):
         self._need(cell)
         if not (is_attribute_name(name) and _is_value(value)):
             raise No(Refused)
-        self.nodes[cell]["attributes"][name] = value
+        self.cells[cell]["attributes"][name] = value
 
     def del_attribute(self, cell, name):
         self._need(cell)
         if not is_attribute_name(name):
             raise No(Refused)
-        self.nodes[cell]["attributes"].pop(name, None)
+        self.cells[cell]["attributes"].pop(name, None)
 
     def set_content(self, cell, spec, version, args):
         self._need(cell)
@@ -180,36 +180,36 @@ def _is_value(value):
 
 
 def check_store(stored):
-    """That nodes, entries and indexes agree and form one tree, detached ones beside it."""
-    nodes, indexes = stored["nodes"], stored["indexes"]
+    """That cells, entries and indexes agree and form one tree, detached ones beside it."""
+    cells, indexes = stored["cells"], stored["indexes"]
     children = {id: list(entry["children"]) for id, entry in stored["entries"].items()}
     placed = [(child, parent) for parent, below in children.items() for child in below]
     parents = dict(placed)
-    assert ROOT in nodes
-    assert set(children) == set(nodes), "a row of children for each cell, and no other"
+    assert ROOT in cells
+    assert set(children) == set(cells), "a row of children for each cell, and no other"
     assert all(
         is_in is True for e in stored["entries"].values() for is_in in e["children"].values()
     )
     assert len(parents) == len(placed), "a cell has one entry at most"
-    assert set(parents) <= set(nodes), "an entry is for a cell that is there"
+    assert set(parents) <= set(cells), "an entry is for a cell that is there"
     assert ROOT not in parents, "root has no entry"
     assert indexes["parents"] == parents
-    assert set(indexes["detached"]) == set(nodes) - set(parents) - {ROOT}
-    names = {id: [nodes[child]["name"] for child in below] for id, below in children.items()}
+    assert set(indexes["detached"]) == set(cells) - set(parents) - {ROOT}
+    names = {id: [cells[child]["name"] for child in below] for id, below in children.items()}
     for below in names.values():
         assert len(set(below)) == len(below), "siblings never share a name"
     assert indexes["by_name"] == {
-        id: {"ids": dict(zip(names[id], children[id], strict=True))} for id in nodes
+        id: {"ids": dict(zip(names[id], children[id], strict=True))} for id in cells
     }
     contents = stored["content"]
-    assert set(contents) <= set(nodes), "a content is for a cell that is there"
+    assert set(contents) <= set(cells), "a content is for a cell that is there"
     listed = {(spec, id) for spec, row in indexes["by_spec"].items() for id in row["ids"]}
     assert listed == {(content["spec"], id) for id, content in contents.items()}
     reached, tops = set(), [ROOT, *indexes["detached"]]
     while tops:
         reached.add(id := tops.pop())
         tops += children[id]
-    assert reached == set(nodes), "no cell is its own ancestor"
+    assert reached == set(cells), "no cell is its own ancestor"
 
 
 # --- changes as data ---
@@ -254,10 +254,10 @@ class Labels(nu.Shape):
 def _given(cell, way, model, ids):
     """The cell with the label ``cell``: as a plain id, a ``Cell`` or a term that reads the id."""
     known = Labels.ids[cell]
-    if way == "path" and cell in model.nodes and (path := model.path(cell)):
+    if way == "path" and cell in model.cells and (path := model.path(cell)):
         return Cell.from_path(path)
     if way == "step" and (parent := model.parent(cell)):
-        return Cell.from_id(Labels.ids[parent]).at(model.nodes[cell]["name"])
+        return Cell.from_id(Labels.ids[parent]).at(model.cells[cell]["name"])
     if way == "cell":
         return Cell.from_id(known)
     return ids.get(cell, known) if way == "id" else known
@@ -311,7 +311,7 @@ class _Dice:
 
     def change(self, model):
         """One change of a system that is like ``model``."""
-        cells = list(model.nodes)
+        cells = list(model.cells)
         cell, parent = self._one(cells, ["nowhere"]), self._one(cells, ["nowhere"])
         place = self._place(model.children.get(parent), cells)
         op = self.random.choices(
@@ -421,20 +421,20 @@ async def play(steps, system):
 
 
 def _compare(model, stored, ids, step):
-    nodes = {ids[label]: node for label, node in model.nodes.items()}
+    cells = {ids[label]: cell for label, cell in model.cells.items()}
     children = {ids[label]: [ids[c] for c in below] for label, below in model.children.items()}
     # Written out, 3, 3.0 and True differ.
     differ = {
-        id for id in nodes | stored["nodes"] if _text(id, nodes) != _text(id, stored["nodes"])
+        id for id in cells | stored["cells"] if _text(id, cells) != _text(id, stored["cells"])
     }
-    assert not differ, f"after {step}: the nodes {differ} differ"
+    assert not differ, f"after {step}: the cells {differ} differ"
     assert {id: entry["children"] for id, entry in stored["entries"].items()} == children, step
     assert stored["content"] == {ids[label]: c for label, c in model.content.items()}, step
 
 
-def _text(id, nodes):
-    node = nodes.get(id)
-    return node and repr([node.get("name"), node["cls"], sorted(node["attributes"].items())])
+def _text(id, cells):
+    cell = cells.get(id)
+    return cell and repr([cell.get("name"), cell["cls"], sorted(cell["attributes"].items())])
 
 
 async def shortest(steps, fails):

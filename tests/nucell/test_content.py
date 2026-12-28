@@ -144,7 +144,7 @@ async def test_add_with_a_spec_is_add_and_set_content_in_one(system, ids):
     by_hand = await system.made(add, ids["helper"], "x", cls=["web"], first=True)
     await system.run(set_content(by_hand, **CONTENT))
     stored = await system.stored()
-    assert stored["nodes"][at_once] == stored["nodes"][by_hand]
+    assert stored["cells"][at_once] == stored["cells"][by_hand]
     assert stored["content"] == {at_once: CONTENT, by_hand: CONTENT}
 
 

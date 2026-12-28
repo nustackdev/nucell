@@ -4,7 +4,7 @@
 
     Store
     ├── info                        format, created_at
-    ├── nodes[id]                   name, cls, attributes[name]
+    ├── cells[id]                   name, cls, attributes[name]
     ├── entries[id]                 children[child id], in order
     ├── content[id]                 spec, version, args
     ├── indexes
@@ -19,7 +19,7 @@
         ├── parents[run id]         the id of the run that started it
         └── by_cell[id]             ids[run id], in order
 
-The id of a cell is the key of ``nodes``, ``entries`` and ``content``, and the id
+The id of a cell is the key of ``cells``, ``entries`` and ``content``, and the id
 of a run that of ``runs`` and ``run_children``. No record repeats it.
 """
 
@@ -28,7 +28,7 @@ from __future__ import annotations
 import nu
 import nustd.kv as kv
 
-from .cell import ChildIds, Content, Indexes, Node
+from .cell import CellShape, ChildIds, Content, Indexes
 from .run import RunIds, RunIndexes, RunRecord
 
 
@@ -36,7 +36,7 @@ __all__ = ["FORMAT", "ROOT", "Info", "Store"]
 
 
 #: The store layout. A store of another format is refused.
-FORMAT = 3
+FORMAT = 4
 
 #: The id of the root cell.
 ROOT = "root"
@@ -54,7 +54,7 @@ class Store(nu.Shape):
 
     info = kv.ShapeRef.slot(Info)
     #: By cell id.
-    nodes = kv.DictRef.slot(Node)
+    cells = kv.DictRef.slot(CellShape)
     #: By the id of the parent. Every cell has a row, also one with no children.
     entries = kv.DictRef.slot(ChildIds)
     #: By cell id. Only cells that have one.

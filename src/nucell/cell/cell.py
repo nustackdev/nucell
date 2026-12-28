@@ -128,17 +128,17 @@ class Cell(Surface, Form[str]):
     @property
     def name(self) -> nu.Str:
         """Its name. NULL while it has none."""
-        return nu.Str(kv.atomic(Store.nodes[self._key].name))
+        return nu.Str(kv.atomic(Store.cells[self._key].name))
 
     @property
     def cls(self) -> nu.List:
         """Its class, a list."""
-        return nu.List(kv.atomic(Store.nodes[self._key].cls))
+        return nu.List(kv.atomic(Store.cells[self._key].cls))
 
     @property
     def attributes(self) -> nu.Dict:
         """Its attributes, a dict."""
-        return nu.Dict(kv.atomic(Store.nodes[self._key].attributes))
+        return nu.Dict(kv.atomic(Store.cells[self._key].attributes))
 
     @property
     def spec(self) -> nu.Str:
@@ -209,11 +209,11 @@ class Cell(Surface, Form[str]):
         return nu.Bool(kv.atomic(matches(self, selector)))
 
     # --- watching ---
-    # A stored key is ("/", "nodes", id, "cls"), or ("/", ..., id) for the other two.
+    # A stored key is ("/", "cells", id, "cls"), or ("/", ..., id) for the other two.
 
     def on_change(self) -> nu.Nu[Any]:
         """Told when its name, class or attributes change. Hands on its id."""
-        return kv.atomic(Store.nodes[known(self)].on_change(emit=itemgetter(2)))
+        return kv.atomic(Store.cells[known(self)].on_change(emit=itemgetter(2)))
 
     def on_content_change(self) -> nu.Nu[Any]:
         """Told when its content is set: a Spec, a version or args. Hands on its id."""

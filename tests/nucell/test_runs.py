@@ -324,7 +324,7 @@ async def test_into_has_the_id_before_the_program_is_built(runs):
 
 
 async def test_into_can_be_in_the_store_and_is_set_when_the_run_begins(runs):
-    last = Store.nodes[ROOT].attributes["last"]
+    last = Store.cells[ROOT].attributes["last"]
     await runs.cells.run(run(runs.does("a", log(kv.atomic(last), Here.run)), into=last))
     assert len(set(runs.said)) == 1
 

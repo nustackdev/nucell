@@ -22,12 +22,12 @@ __all__ = ["transforms_for"]
 
 @nu.host
 def _TransformsFor(  # noqa: N802
-    rules: Rules | Null, cell: str, nodes: Mapping, parents: Mapping
+    rules: Rules | Null, cell: str, cells: Mapping, parents: Mapping
 ) -> list[nu.Transform]:
     if is_null(rules):
         return []
     # A list, so that what several rules look at is read once.
-    line = list(line_of(cell, nodes, parents))
+    line = list(line_of(cell, cells, parents))
     # The first rule is the outermost, so its transform comes last.
     return [
         transform
@@ -38,4 +38,4 @@ def _TransformsFor(  # noqa: N802
 
 def transforms_for(cell: nu.StrArg) -> nu.Nu:
     """The transforms of the bound rules that ``cell`` matches, in the order to apply them."""
-    return _TransformsFor(RulesRef(), cell, Store.nodes, Store.indexes.parents)
+    return _TransformsFor(RulesRef(), cell, Store.cells, Store.indexes.parents)

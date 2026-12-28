@@ -29,7 +29,7 @@ def told(ids, place):
 async def test_attach_puts_a_detached_cell_under_a_parent(system, ids):
     stored, loose = await system.stored(), await system.made(make)
     await system.run(edit(loose, name="loose") >> attach(loose, ids["team"]))
-    stored["nodes"][loose] = {"name": "loose", "cls": [], "attributes": {}}
+    stored["cells"][loose] = {"name": "loose", "cls": [], "attributes": {}}
     stored["entries"][loose] = {"children": []}
     stored["entries"][ids["team"]]["children"].append(loose)
     stored["indexes"]["parents"][loose] = ids["team"]
@@ -44,7 +44,7 @@ async def test_moving_a_cell_brings_its_subtree(system, ids):
     assert await system.tree() == {"other": {"team": {"ideas": {"deep": {}}, "helper": {}}}}
 
 
-async def test_moving_a_cell_changes_its_entry_and_no_node(system, ids):
+async def test_moving_a_cell_changes_its_entry_and_not_the_cell(system, ids):
     stored, ideas = await system.stored(), ids["ideas"]
     await system.run(attach(ideas, ROOT))
     stored["entries"][ids["team"]]["children"].remove(ideas)
@@ -144,7 +144,7 @@ async def test_two_cells_can_be_swapped_many_times(system, abc):
 # --- detaching ---
 
 
-async def test_detach_takes_out_the_entry_and_leaves_the_node(system, ids):
+async def test_detach_takes_out_the_entry_and_leaves_the_cell(system, ids):
     stored, team = await system.stored(), ids["team"]
     await system.run(detach(team))
     stored["entries"][ROOT]["children"].remove(team)
@@ -235,4 +235,4 @@ async def test_a_detached_cell_that_lost_its_name_needs_one_to_come_back(system,
     await system.run(detach(team) >> edit(team, name=None))
     await system.refused(attach(team, ROOT), Refused, f"^cell {team} has no name$")
     assert await system.run(Cell.from_id(team).children().count()) == 2
-    assert await system.run(kv.atomic(Store.nodes[team].name.exists())) is False
+    assert await system.run(kv.atomic(Store.cells[team].name.exists())) is False

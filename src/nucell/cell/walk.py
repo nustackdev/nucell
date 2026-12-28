@@ -30,16 +30,16 @@ def climb(cell: str | Null, parents: Mapping) -> Iterator[str]:
 
 
 @nu.host
-def _LookUp(id: str | Null, nodes: Mapping) -> str | Null:  # noqa: N802
-    return id if is_null(id) or id in nodes else Null(str(id))
+def _LookUp(id: str | Null, cells: Mapping) -> str | Null:  # noqa: N802
+    return id if is_null(id) or id in cells else Null(str(id))
 
 
 @nu.host
-def _Known(cell: str | Null, nodes: Mapping) -> str:  # noqa: N802
+def _Known(cell: str | Null, cells: Mapping) -> str:  # noqa: N802
     if is_null(cell):
         msg = f"no cell {cell.hint or repr(cell)}"
         raise Missing(msg)
-    if cell not in nodes:
+    if cell not in cells:
         msg = f"no cell {cell}"
         raise Missing(msg)
     return cell
@@ -69,18 +69,18 @@ def _Upwards(cell: str | Null, parents: Mapping) -> list[str]:  # noqa: N802
 
 
 @nu.host
-def _PathTo(cell: str | Null, nodes: Mapping, parents: Mapping) -> str | Null:  # noqa: N802
+def _PathTo(cell: str | Null, cells: Mapping, parents: Mapping) -> str | Null:  # noqa: N802
     if is_null(cell):
         return cell
     *line, top = climb(cell, parents)
     if top != ROOT:
         return Null(f"{cell}, which is detached and has no path")
-    return "/" + "/".join(nodes[id]["name"] for id in reversed(line))
+    return "/" + "/".join(cells[id]["name"] for id in reversed(line))
 
 
 def look_up(id: nu.StrArg) -> nu.Nu:
     """``id`` when it is a cell, else a NULL that names it."""
-    return _LookUp(id, Store.nodes)
+    return _LookUp(id, Store.cells)
 
 
 def known(cell: nu.StrArg) -> nu.Nu:
@@ -89,7 +89,7 @@ def known(cell: nu.StrArg) -> nu.Nu:
     Raises:
         Missing: It is NULL, a ``Cell`` that leads nowhere, or an id that is no cell.
     """
-    return _Known(cell, Store.nodes)
+    return _Known(cell, Store.cells)
 
 
 def follow(path: nu.StrArg, start: nu.StrArg) -> nu.Nu:
@@ -104,4 +104,4 @@ def upwards(cell: nu.StrArg) -> nu.List:
 
 def path_to(cell: nu.StrArg) -> nu.Nu:
     """The path that leads to ``cell`` from the root, NULL when it is detached."""
-    return _PathTo(cell, Store.nodes, Store.indexes.parents)
+    return _PathTo(cell, Store.cells, Store.indexes.parents)

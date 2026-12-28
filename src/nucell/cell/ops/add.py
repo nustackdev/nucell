@@ -6,12 +6,12 @@ import nu
 import nustd.kv as kv
 from nu.lang import UNSET, Unset
 from nucell.cell.walk import known
-from nucell.store import Store, new_id, new_node
+from nucell.store import Store, new_cell, new_id
 
+from .cell import mark
 from .checks import Args, Slug, given
 from .content import fill
 from .entry import enter, place
-from .node import mark
 
 
 __all__ = ["add"]
@@ -62,8 +62,8 @@ def add(
         content |= given(args="")
     cell = Args.cell
     added = (
-        new_node(cell)
-        >> Store.nodes[cell].name.set(Slug(Args.name))
+        new_cell(cell)
+        >> Store.cells[cell].name.set(Slug(Args.name))
         >> mark(cell, marks)
         >> enter(cell, Args.parent, where)
     )

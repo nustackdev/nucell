@@ -233,7 +233,7 @@ async def test_a_new_system_opened_by_many_at_once_gets_one_root(store, way):
     system, path = store
     ((*raised,),) = await WAYS[way](system, path, [[init_store()] * 4])
     assert raised == [None] * 4
-    assert set((await system.stored())["nodes"]) == {ROOT}
+    assert set((await system.stored())["cells"]) == {ROOT}
 
 
 async def test_a_mix_of_changes_from_everywhere_keeps_the_store_whole(store):

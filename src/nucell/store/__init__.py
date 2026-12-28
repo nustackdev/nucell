@@ -7,9 +7,9 @@
 - :mod:`.init`: the term that makes a store ready.
 """
 
-from .cell import Content, Node
+from .cell import CellShape, Content
 from .init import init_store
-from .new import new_id, new_node, new_run_id
+from .new import new_cell, new_id, new_run_id
 from .root import FORMAT, ROOT, Info, Store
 from .run import EXITS, RunRecord
 
@@ -18,13 +18,13 @@ __all__ = [
     "EXITS",
     "FORMAT",
     "ROOT",
+    "CellShape",
     "Content",
     "Info",
-    "Node",
     "RunRecord",
     "Store",
     "init_store",
+    "new_cell",
     "new_id",
-    "new_node",
     "new_run_id",
 ]

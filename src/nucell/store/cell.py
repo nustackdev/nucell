@@ -7,16 +7,16 @@ import nustd.kv as kv
 
 
 __all__ = [
+    "CellShape",
     "ChildIds",
     "ChildNames",
     "Content",
     "Indexes",
-    "Node",
     "SpecCells",
 ]
 
 
-class Node(nu.Shape):
+class CellShape(nu.Shape):
     """A cell itself. Says nothing about where it is."""
 
     #: Absent while the cell has none.

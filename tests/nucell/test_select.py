@@ -238,7 +238,7 @@ def agree(cells, tree, parts, how):
 
     def differs(parts):
         text = spell(rng, parts)
-        for id in tree.nodes:
+        for id in tree.cells:
             cell = Cell.from_id(id)
             chosen = cells.run_sync(cell.select(text).to_list())
             if chosen != tree.select(id, parts):
@@ -257,7 +257,7 @@ def test_a_random_selector_on_a_random_tree_finds_what_the_spec_says(cells, seed
     rng = seeded(seed)
     tree = grow(cells, rng, size=1 + seed)
     for _ in range(12):
-        agree(cells, tree, random_parts(rng, tuple(tree.nodes)), f"seed {seed}")
+        agree(cells, tree, random_parts(rng, tuple(tree.cells)), f"seed {seed}")
 
 
 @pytest.mark.parametrize("cells", ["sqlite"], indirect=True)
@@ -266,7 +266,7 @@ def test_the_same_on_sqlite(cells, seed):
     rng = seeded(seed)
     tree = grow(cells, rng, size=10)
     for _ in range(12):
-        agree(cells, tree, random_parts(rng, tuple(tree.nodes)), f"seed {seed}")
+        agree(cells, tree, random_parts(rng, tuple(tree.cells)), f"seed {seed}")
 
 
 def test_many_ways_to_match_find_a_cell_once(cells):
@@ -286,7 +286,7 @@ def reads(cells, tree):
     async def reads(term):
         cells.keys.clear()
         await cells.run(term)
-        return [[tree[id] for id in cells.read(what)] for what in ("nodes", "entries")]
+        return [[tree[id] for id in cells.read(what)] for what in ("cells", "entries")]
 
     return reads
 
@@ -328,7 +328,7 @@ async def test_matches_reads_upwards_and_only_as_far_as_it_has_to(cells, tree, i
     ):
         cells.keys.clear()
         await cells.run(Cell.from_id(ids["inner/chart"]).matches(selector))
-        assert [tree[id] for id in cells.read("nodes")] == line[:looked_at], selector
+        assert [tree[id] for id in cells.read("cells")] == line[:looked_at], selector
         assert [tree[id] for id in cells.read("indexes", "parents")] == line[:climbed_from], (
             selector
         )

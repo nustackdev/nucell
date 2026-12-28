@@ -21,7 +21,7 @@ async def names(system, cell):
 async def test_make_gives_a_detached_cell_with_nothing_on_it(system, ids):
     tree, stored = await system.tree(), await system.stored()
     id = await system.made(make)
-    stored["nodes"][id] = {"cls": [], "attributes": {}}
+    stored["cells"][id] = {"cls": [], "attributes": {}}
     stored["entries"][id] = {"children": []}
     stored["indexes"]["by_name"][id] = {"ids": {}}
     stored["indexes"]["detached"][id] = True
@@ -36,11 +36,11 @@ async def test_a_cell_is_made_detached_then_named_and_attached(system):
     assert await system.tree() == {"draft": {}}
 
 
-async def test_add_writes_a_node_and_an_entry_and_nothing_else(system, ids):
+async def test_add_writes_a_cell_and_an_entry_and_nothing_else(system, ids):
     stored, team = await system.stored(), ids["team"]
     id = await system.made(add, team, "notes", cls=["web", "board"], attributes={"icon": "bot"})
-    node = {"name": "notes", "cls": ["web", "board"], "attributes": {"icon": "bot"}}
-    stored["nodes"][id] = node
+    cell = {"name": "notes", "cls": ["web", "board"], "attributes": {"icon": "bot"}}
+    stored["cells"][id] = cell
     stored["entries"][id] = {"children": []}
     stored["entries"][team]["children"].append(id)
     stored["indexes"]["parents"][id] = team
@@ -51,8 +51,8 @@ async def test_add_writes_a_node_and_an_entry_and_nothing_else(system, ids):
 
 async def test_add_with_a_name_alone_gives_no_class_and_no_attributes(system):
     id = await system.made(add, ROOT, "team")
-    node = await system.run(kv.atomic(Store.nodes[id]))
-    assert node == {"name": "team", "cls": [], "attributes": {}}
+    cell = await system.run(kv.atomic(Store.cells[id]))
+    assert cell == {"name": "team", "cls": [], "attributes": {}}
 
 
 async def test_add_is_make_edit_and_attach_in_one(system, ids):
@@ -60,8 +60,8 @@ async def test_add_is_make_edit_and_attach_in_one(system, ids):
     by_hand = await system.made(make)
     await system.run(edit(by_hand, **slots) >> attach(by_hand, ids["team"], first=True))
     at_once = await system.made(add, ids["ideas"], first=True, **slots)
-    nodes = (await system.stored())["nodes"]
-    assert nodes[by_hand] == nodes[at_once]
+    cells = (await system.stored())["cells"]
+    assert cells[by_hand] == cells[at_once]
 
 
 async def test_cells_under_different_parents_can_have_the_same_name(system, ids):
@@ -133,6 +133,6 @@ async def test_into_holds_the_new_id_for_what_comes_next(system):
 
 async def test_into_can_be_a_place_in_the_system(system, ids):
     team = ids["team"]
-    await system.run(add(ROOT, "new", into=Store.nodes[team].attributes["made"]))
+    await system.run(add(ROOT, "new", into=Store.cells[team].attributes["made"]))
     new = await system.run(Cell.from_path("/new"))
     assert await system.run(Cell.from_id(team).attributes) == {"made": new}
