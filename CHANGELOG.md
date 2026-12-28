@@ -11,6 +11,7 @@ Below is the changelog for **nucell**, **nucell-std** and **nucell-explorer** - 
 
 ## Unreleased
 
+- nucell-explorer: open a sqlite store with one command, and never write to it
 - nucell-explorer: see cells and runs as they change, and find them by any word
 - nucell-explorer: read cells and runs a page at a time, however many there are
 - nucell-explorer: a package of its own, to look into a store in the browser
