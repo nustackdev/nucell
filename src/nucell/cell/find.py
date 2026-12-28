@@ -14,23 +14,32 @@ from functools import cached_property, lru_cache
 from typing import TYPE_CHECKING
 
 import nu
-from nu.lang import Null, StreamQuery, is_null
+from nu.lang import Null, is_null
 from nucell.lang.selector import Group, Holds, Word, parse_selector
 from nucell.store import Store
 
+from .walk import Walk, below
+
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+    from collections.abc import Iterable, Iterator, Mapping, Sequence
 
-    from nu.lang.runtime import Runtime
     from nucell.lang.selector import Line, Part, Selector, Test
 
 
-__all__ = ["Find", "Reader", "closest", "matches", "reader"]
+__all__ = ["Find", "Reader", "closest", "matches", "reader", "select", "select_one"]
 
 
 #: How much of each kind a :class:`Reader` keeps at hand.
 KEPT = 4096
+
+#: How many answers it keeps for one part of a selector.
+KEPT_ANSWERS = 1 << 16
+
+#: The function ``id``, a name that is taken by the ids of cells here.
+_identity = id
+
+_SCOPE = Word("scope")
 
 _COMPARE = {
     "=": operator.eq,
@@ -78,28 +87,6 @@ class _Texts(dict):
         return texts
 
 
-def _walk(
-    starts: Iterable[str], near: Callable[[str], Iterable[str]], depth: int | None = None
-) -> Iterator[str]:
-    """The cells ``near`` leads to from ``starts``, then on from each of them, each once.
-
-    What is reached from a cell comes right after it. ``depth`` is how many
-    steps to go at most, ``None`` for all the way.
-    """
-    seen = set()
-    for start in starts:
-        levels = [iter(near(start))]
-        while levels:
-            id = next(levels[-1], None)
-            if id is None:
-                levels.pop()
-            elif id not in seen:  # Else the walk went on from there already.
-                seen.add(id)
-                yield id
-                if depth is None or len(levels) < depth:
-                    levels.append(iter(near(id)))
-
-
 class Reader:
     """The tree as a selector looks at it.
 
@@ -108,30 +95,32 @@ class Reader:
         entries: By id: what is directly inside, in order.
         parents: By id: the parent.
 
-    What was read is kept at hand for a while, so use one for one read. It can
-    be of many cells, one after the other: each says what ``:scope`` is.
+    What was read and found out is kept at hand for a while, so use one for one
+    read. It can be of many cells: each says what ``:scope`` is.
     """
 
     def __init__(self, cells: Mapping, entries: Mapping, parents: Mapping) -> None:
-        self._scope, self._entries = None, entries
+        self._entries = entries
         keep = lru_cache(KEPT)
         self._texts = keep(lambda id: _Texts(id, cells))
         self._parent = keep(parents.get)
         self._row = keep(self._row)
-        self._has = keep(self._has)
         # Where a join leads: from a part to the one before it, and the other way.
         self._back = {" ": self._above, ">": self._above, "+": self._before, "~": self._before}
         self._on = {" ": self._inside, ">": self._inside, "+": self._after, "~": self._after}
+        # By the ``id()`` of a part: that part, so that it stays, and by cell what
+        # ``_leads`` found. Those made with a ``:scope`` hold for that one only.
+        self._answers: dict[int, tuple[Part, dict[str, bool]]] = {}
+        self._scope = None
 
     def matches(self, id: str, selector: Selector) -> bool:
         """Whether the cell is what ``selector`` describes. It is ``:scope`` itself."""
-        self._start(id)
-        return self._fits(id, selector)
+        return self._fits_from(id, selector, _scope(id, selector))
 
     def closest(self, id: str, selector: Selector) -> str | None:
         """The first that fits of the cell, which is ``:scope``, its parent, and so on up."""
-        self._start(id)
-        while not self._fits(id, selector):
+        scope = _scope(id, selector)
+        while not self._fits_from(id, selector, scope):
             above = self._above(id)
             if not above:
                 return None
@@ -139,23 +128,20 @@ class Reader:
         return id
 
     def below(self, id: str, selector: Selector) -> Iterator[str]:
-        """The cells inside the cell, which is ``:scope``, that fit, in tree order.
+        """The cells inside the cell, which is ``:scope``, that fit, in tree order."""
+        depth, scope = _depth(selector), _scope(id, selector)
+        inside = () if depth == 0 else below(id, self._entries, depth)
+        return (at for at in inside if self._fits_from(at, selector, scope))
 
-        Nothing else can be asked for before all are taken.
-        """
-        self._start(id)
-        depth = _depth(selector)
-        inside = () if depth == 0 else _walk([id], self._inside, depth)
-        return (id for id in inside if self._fits(id, selector))
-
-    def _start(self, scope: str) -> None:
-        """Make the cell ``:scope``. What was found out with another one is not kept."""
-        if scope != self._scope:
+    def _fits_from(self, id: str, selector: Selector, scope: str | None) -> bool:
+        """Whether the cell fits when ``scope`` is ``:scope``. ``None``: nothing in it asks for that."""
+        if scope is not None and scope != self._scope:
             self._scope = scope
-            self._has.cache_clear()
+            self._answers.clear()
+        return self._fits(id, selector)
 
     def _fits(self, id: str, selector: Selector) -> bool:
-        return any(self._ends(id, line) for line in selector.lines)
+        return any(self._is_part(id, line, len(line) - 1, -1) for line in selector.lines)
 
     # --- one step ---
 
@@ -183,29 +169,44 @@ class Reader:
         return {id: (ids[max(n - 1, 0) : n], ids[n + 1 : n + 2]) for n, id in enumerate(ids)}
 
     # --- one line ---
+    # A line is read back from its last part, and in ``:has`` on from its first:
+    # ``way`` is -1 or 1.
 
-    def _ends(self, id: str, line: Line) -> bool:
-        """Whether the cell is the last part of ``line``, with the others where they have to be."""
-        *before, last = line
-        if not self._is(id, last):
+    def _is_part(self, id: str, line: Line, n: int, way: int) -> bool:
+        """Whether the cell is part ``n`` of ``line``, with the others that way where they have to be."""
+        if not self._is(id, line[n]):
             return False
-        found = [id]
-        for part in reversed(before):
-            found = self._joined(found, self._back, last.join, part)
-            last = part
-        return any(True for _ in found)
+        return not 0 <= n + way < len(line) or self._leads(id, line, n + way, way)
 
-    def _starts(self, id: str, line: Line) -> bool:
-        """Whether ``line`` leads anywhere from the cell. Its first part is joined to that."""
-        found = [id]
-        for part in line:
-            found = self._joined(found, self._on, part.join, part)
-        return any(True for _ in found)
+    def _leads(self, id: str, line: Line, n: int, way: int) -> bool:
+        """Whether there is a part ``n`` of ``line`` where its join leads to from the cell.
 
-    def _joined(self, ids: Iterable[str], near: Mapping, join: str, part: Part) -> Iterator[str]:
-        """The cells that are ``part`` and where ``join`` leads to from one of ``ids``."""
-        there = _walk(ids, near[join], None if join in " ~" else 1)
-        return (id for id in there if self._is(id, part))
+        On a long way, all cells passed get their answer too. So however many
+        ask, each is passed once.
+        """
+        join = line[n if way > 0 else n + 1].join
+        near = (self._on if way > 0 else self._back)[join]
+        _, known = self._answers.setdefault(_identity(line[n]), (line[n], {}))
+        if id in known:
+            return known[id]
+        if len(known) > KEPT_ANSWERS:
+            known.clear()
+        far = join in " ~"
+        # The cells from ``id`` to where the walk is, and what is still to visit from each.
+        passed, levels = [id], [iter(near(id))]
+        while levels:
+            for at in levels[-1]:
+                if (far and known.get(at)) or self._is_part(at, line, n, way):
+                    known.update(dict.fromkeys(passed, True))
+                    return True
+                if far and at not in known:
+                    passed.append(at)
+                    levels.append(iter(near(at)))
+                    break
+            else:
+                levels.pop()
+                known[passed.pop()] = False
+        return False
 
     # --- one cell ---
 
@@ -221,7 +222,7 @@ class Reader:
             case Group("not", selector):
                 return not self._fits(id, selector)
             case Group("has", selector):
-                return self._has(id, selector)
+                return any(self._leads(id, line, 0, 1) for line in selector.lines)
             case Word("scope"):
                 return id == self._scope
             case Word("root"):
@@ -243,8 +244,15 @@ class Reader:
         compare = _COMPARE[test.sign]
         return any(text is not None and compare(text, test.value) for text in texts)
 
-    def _has(self, id: str, selector: Selector) -> bool:
-        return any(self._starts(id, line) for line in selector.lines)
+
+def _scope(id: str, selector: Selector) -> str | None:
+    """``id``, or ``None`` when there is no ``:scope`` anywhere in ``selector``."""
+    for line in selector.lines:
+        for part in line:
+            for test in part.tests:
+                if _scope(id, test.selector) if isinstance(test, Group) else test == _SCOPE:
+                    return id
+    return None
 
 
 def _depth(selector: Selector) -> int | None:
@@ -257,7 +265,7 @@ def _depth_of(line: Line) -> int | None:
     """Known when a part is ``:scope`` itself and nothing after it is joined by a space."""
     depth = 0
     for part in reversed(line):
-        if Word("scope") in part.tests:
+        if _SCOPE in part.tests:
             return depth
         if part.join == " ":
             return None
@@ -291,7 +299,7 @@ def _Closest(cell: str | Null, selector: str | Null, reader: Reader) -> str | Nu
 def reader() -> nu.Nu:
     """A :class:`Reader` of the store.
 
-    Hold one for many uses of the two below, in the same ``atomic``, and what
+    Hold one for many uses of what is below, in the same ``atomic``, and what
     they all look at is read once.
     """
     return _Reader(Store.cells, Store.entries, Store.indexes.parents)
@@ -313,35 +321,34 @@ def closest(cell: nu.StrArg, selector: nu.StrArg, by: nu.Nu | None = None) -> nu
     return _Closest(cell, selector, reader() if by is None else by)
 
 
-class Find(StreamQuery):
+class Find(Walk):
     """The cells inside a cell that match a selector, each once, in tree order.
 
     Args:
         cell: The id to start from, and what ``:scope`` is.
         selector: The text of the selector. Nothing is found when either is NULL.
+        by: The :func:`reader` to use.
 
     Yields:
         Ids, one at a time: the walk goes no further than the pull.
     """
 
-    def __init__(self, cell: nu.StrArg, selector: nu.StrArg) -> None:
-        super().__init__(cell, selector, Store.cells, Store.entries, Store.indexes.parents)
+    def __init__(self, cell: nu.StrArg, selector: nu.StrArg, by: nu.Nu) -> None:
+        super().__init__(cell, selector, by)
 
     @staticmethod
-    def _open(cell: str | Null, selector: str | Null, *stored: Mapping) -> Iterator[str]:
+    def _open(cell: str | Null, selector: str | Null, by: Reader) -> Iterator[str]:
         if is_null(selector):
             return iter(())
         parsed = parse_selector(selector)
-        return iter(()) if is_null(cell) else Reader(*stored).below(cell, parsed)
+        return iter(()) if is_null(cell) else by.below(cell, parsed)
 
-    def _compile(self, nid: int, children: tuple[Callable, ...]) -> Callable:
-        def thunk(rt: Runtime) -> Iterator[str]:
-            return self._open(*[child(rt) for child in children])
 
-        return thunk
+def select(cell: nu.StrArg, selector: nu.StrArg, by: nu.Nu | None = None) -> nu.Iterator:
+    """The cells inside ``cell`` that match ``selector``. ``by`` is as in :func:`matches`."""
+    return nu.Iterator(Find(cell, selector, reader() if by is None else by))
 
-    def _acompile(self, nid: int, children: tuple[Callable, ...]) -> Callable:
-        async def athunk(rt: Runtime) -> Iterator[str]:
-            return self._open(*[await child(rt) for child in children])
 
-        return athunk
+def select_one(cell: nu.StrArg, selector: nu.StrArg, by: nu.Nu | None = None) -> nu.Nu:
+    """The first that :func:`select` finds, or NULL."""
+    return select(cell, selector, by).first(nu.NullForm())

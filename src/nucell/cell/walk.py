@@ -5,7 +5,9 @@ to one cell yields its id or NULL. A walk to many is a stream of ids that reads
 as it is pulled. None opens a snapshot of its own: put ``kv.atomic`` around it.
 
 A walk is a term over the refs of the store. Only what follows a path, and
-:class:`Below`, are Python over the stored views.
+:class:`Below`, are Python over the stored views. So there are two ways up:
+:func:`up` is the walk, a term, and :func:`climb` is for :func:`path_to`, which
+is Python anyway, as its NULL says why there is no path.
 """
 
 from __future__ import annotations
@@ -28,7 +30,9 @@ if TYPE_CHECKING:
 
 __all__ = [
     "Below",
+    "Walk",
     "ancestors",
+    "below",
     "children",
     "climb",
     "contains",
@@ -220,7 +224,41 @@ def previous(cell: nu.StrArg) -> nu.Nu:
 # --- down ---
 
 
-class Below(StreamQuery):
+def below(cell: str, entries: Mapping, depth: int | None = None) -> Iterator[str]:
+    """The cells inside ``cell``, each before what is inside it. ``depth``: how many levels at most."""
+    # One level each: the children still to visit.
+    levels = [iter(entries[cell]["children"])]
+    while levels:
+        for child in levels[-1]:
+            yield child
+            if depth is None or len(levels) < depth:
+                levels.append(iter(entries[child]["children"]))
+                break
+        else:
+            levels.pop()
+
+
+class Walk(StreamQuery):
+    """A walk written in Python. ``_open`` starts it, from what its children yield."""
+
+    @staticmethod
+    def _open(*values: object) -> Iterator[str]:
+        raise NotImplementedError
+
+    def _compile(self, nid: int, children: tuple[Callable, ...]) -> Callable:
+        def thunk(rt: Runtime) -> Iterator[str]:
+            return self._open(*[child(rt) for child in children])
+
+        return thunk
+
+    def _acompile(self, nid: int, children: tuple[Callable, ...]) -> Callable:
+        async def athunk(rt: Runtime) -> Iterator[str]:
+            return self._open(*[await child(rt) for child in children])
+
+        return athunk
+
+
+class Below(Walk):
     """All cells inside one, in tree order: each before what is inside it.
 
     Args:
@@ -235,29 +273,7 @@ class Below(StreamQuery):
 
     @staticmethod
     def _open(cell: str | Null, entries: Mapping) -> Iterator[str]:
-        if is_null(cell) or cell not in entries:
-            return
-        # One level each: the children still to visit.
-        levels = [iter(entries[cell]["children"])]
-        while levels:
-            for child in levels[-1]:
-                yield child
-                levels.append(iter(entries[child]["children"]))
-                break
-            else:
-                levels.pop()
-
-    def _compile(self, nid: int, children: tuple[Callable, ...]) -> Callable:
-        def thunk(rt: Runtime) -> Iterator[str]:
-            return self._open(*[child(rt) for child in children])
-
-        return thunk
-
-    def _acompile(self, nid: int, children: tuple[Callable, ...]) -> Callable:
-        async def athunk(rt: Runtime) -> Iterator[str]:
-            return self._open(*[await child(rt) for child in children])
-
-        return athunk
+        return iter(()) if is_null(cell) or cell not in entries else below(cell, entries)
 
 
 # --- two cells ---

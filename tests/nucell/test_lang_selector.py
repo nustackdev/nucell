@@ -357,10 +357,33 @@ def test_a_text_is_parsed_once_and_refused_every_time():
 
 
 def test_a_selector_may_be_very_long():
-    assert parse_selector("a > " * 20_000 + "b").lines[0][-1] == Part((B,), ">")
     assert len(parse_selector(".a" * 20_000).lines[0][0].tests) == 20_000
     assert len(parse_selector("a," * 20_000 + "b").lines) == 20_001
     assert value(f'[a="{chr(92) * 2 * 50_000}"]') == "\\" * 50_000
+
+
+@pytest.mark.parametrize(
+    ("text", "pos"),
+    [
+        ("a > " * 64 + "b", 0),
+        ("b, " + "a > " * 64 + "b", 3),
+        (":is(" * 64 + "b" + ")" * 64, 0),
+        (":not(" * 20_000, 320),
+        ("a " * 32 + ":has(> " + "a " * 31 + "b)", 0),
+    ],
+)
+def test_a_selector_may_be_only_so_deep(text, pos):
+    with pytest.raises(ValueError, match=f"position {pos}: more than 64 parts are joined or in "):
+        parse_selector(text)
+
+
+def test_as_deep_as_it_may_be():
+    for text in (
+        "a > " * 63 + "b",
+        ":is(" * 63 + "b" + ")" * 63,
+        "a " * 31 + ":has(" + "a " * 31 + "b)",
+    ):
+        parse_selector(f"b, {text}, {text}")
 
 
 def test_a_random_selector_parses_to_what_it_was_written_from():

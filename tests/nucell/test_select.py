@@ -11,6 +11,7 @@ from cell_model import Held, Meaning, grow, none, random_selector, seeded, small
 import nu
 import nustd.kv as kv
 from nucell.cell import Cell, add
+from nucell.cell.find import Reader
 from nucell.errors import Missing, Refused
 from nucell.lang.selector import parse_selector
 from nucell.store import ROOT
@@ -384,6 +385,30 @@ def test_the_same_on_sqlite(cells, seed):
         agree(cells, tree, selector, spell(rng, selector), f"seed {seed}")
 
 
+@pytest.mark.parametrize("seed", range(150, 160))
+def test_one_reader_for_many_selectors_and_cells(cells, seed):
+    """What it found out for one is of no harm to the next."""
+    rng = seeded(seed)
+    tree = grow(cells, rng, size=12)
+    meaning, ids = Meaning(tree), list(tree.cells)
+    selectors = [random_selector(rng, tuple(ids)) for _ in range(4)]
+    parsed = [parse_selector(spell(rng, selector)) for selector in selectors]
+    reader = Reader(
+        {
+            id: {"cls": cls, "attributes": attributes} | ({"name": name} if name else {})
+            for id, (name, cls, attributes) in tree.cells.items()
+        },
+        {id: {"children": kids} for id, kids in tree.kids.items()},
+        {kid: id for id, kids in tree.kids.items() for kid in kids},
+    )
+    for _ in range(300):
+        id, n = rng.choice(ids), rng.randrange(len(parsed))
+        why = f"seed {seed}, {selectors[n]} from #{id}, in\n{tree}"
+        assert reader.matches(id, parsed[n]) == meaning.matches(id, selectors[n]), why
+        assert reader.closest(id, parsed[n]) == meaning.closest(id, selectors[n]), why
+        assert list(reader.below(id, parsed[n])) == meaning.select(id, selectors[n]), why
+
+
 @pytest.mark.parametrize("seed", range(200, 210))
 def test_selectors_add_up_like_sets(cells, seed):
     rng = seeded(seed)
@@ -509,6 +534,64 @@ async def test_a_cell_is_looked_at_once_however_many_parts_it_may_be(cells):
     assert await cells.run(Cell.from_id(ROOT).select(".a " * 20).count()) == 21
     classes = [key[2] for key in cells.keys if key[-1] == "cls"]
     assert len(classes) == len(set(classes)) == 41  # Root too.
+
+
+@pytest.fixture
+def looks(monkeypatch):
+    """The cells that were held against a part of a selector, one after the other."""
+    looks, is_part = [], Reader._is
+    monkeypatch.setattr(
+        Reader, "_is", lambda self, id, part: looks.append(id) or is_part(self, id, part)
+    )
+    return looks
+
+
+#: How many of a row of 200, and of a line of 200, fit.
+LONG_WAYS = {
+    "row": {
+        ".none ~ .w": 0,
+        ".w ~ .none ~ .w": 0,
+        ".w ~ .w": 199,
+        ":has(~ .none)": 0,
+        ".w:has(~ .none) ~ .w": 0,
+        ":not(:has(~ .none))": 200,
+        ":has(~ .w)": 199,
+    },
+    "line": {
+        ".none .w": 0,
+        ".w .none .w": 0,
+        ".w .w": 199,
+        ":has(.none)": 0,
+        ".w:has(.none) .w": 0,
+        ":not(:has(.none))": 200,
+        ":has(.w)": 199,
+    },
+}
+
+
+@pytest.mark.parametrize("shape", LONG_WAYS)
+def test_a_long_way_is_gone_once_however_many_ask(cells, looks, shape):
+    top = Cell.from_id(cells.made(add, ROOT, "top"))
+    cells.run_sync(Held.id.set(top))
+    adds = {
+        "row": lambda n: add(top, nu.Str("n") + nu.str(n), cls=["w"]),
+        "line": lambda n: add(Held.id, "a", cls=["w"], into=Held.id),
+    }
+    cells.run_sync(kv.atomic(nu.ForRangeDo(0, 200, adds[shape])))
+    for selector, fit in LONG_WAYS[shape].items():
+        for found in (top.select(selector), top.descendants().filter(selector)):
+            looks.clear()
+            assert cells.run_sync(found.count()) == fit, selector
+            assert len(looks) < 5 * 200, selector
+
+
+async def test_what_many_look_at_is_read_once(cells, tree, ids):
+    root = Cell.from_id(ROOT)
+    cells.keys.clear()
+    found = root.descendants().select(".board .web")
+    assert await cells.run(found.count()) == 3
+    classes = [key[2] for key in cells.keys if key[-1] == "cls"]
+    assert len(classes) == len(set(classes))
 
 
 # --- a loop over a stream ---

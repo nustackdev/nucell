@@ -32,7 +32,8 @@ cell the ``:has`` is on. ``:has`` can't be inside another ``:has``.
 
 A value needs quotes when it is empty, has a ``]`` in it, or starts or ends
 with a space or a quote. Between quotes, ``\"`` is a quote and ``\\`` a
-backslash. Whitespace is free around ``>``, ``+``, ``~`` and ``,``, inside
+backslash. Not more than 64 parts can be joined, those of the groups inside them
+counted too. Whitespace is free around ``>``, ``+``, ``~`` and ``,``, inside
 ``[ ]`` and ``( )``, and at both ends.
 """
 
@@ -120,6 +121,9 @@ def parse_selector(text: str) -> Selector:
 WORDS = ("scope", "root", "empty", "first-child", "last-child")
 GROUPS = ("is", "not", "has")
 
+#: How many parts a selector can go through one inside the other: joined, and in groups in them.
+DEEPEST = 64
+
 _BLANK = " \t\r\n\f"
 _SPACE = re.compile(f"[{_BLANK}]*")
 _SIGN = re.compile(r"[\^$*]?=")
@@ -134,6 +138,10 @@ class _Parser:
         self.text = text
         self.pos = 0
         self.in_has = False
+        #: How many groups are open here.
+        self.open = 0
+        #: The most parts any group of the line that is read goes through.
+        self.inner = 0
 
     def whole(self) -> Selector:
         selector = self.selector()
@@ -149,7 +157,17 @@ class _Parser:
         return Selector(tuple(lines))
 
     def line(self, joined: bool) -> Line:
+        around, self.inner = self.inner, 0
         self.space()
+        start = self.pos
+        parts = self.parts(joined)
+        deep = len(parts) + self.inner
+        if deep > DEEPEST:
+            raise self.too_deep(start)
+        self.inner = max(around, deep)
+        return parts
+
+    def parts(self, joined: bool) -> Line:
         start, join = self.pos, self.join()
         if join and not joined:
             why = f"nothing stands before {join!r}, write ':scope' there for the cell to start from"
@@ -246,8 +264,12 @@ class _Parser:
             raise self.refused(why, start)
         if not self.take("("):
             raise self.refused(f"expected '(', as in ':{word}(.web)'")
+        if self.open == DEEPEST:
+            raise self.too_deep(start)
         around, self.in_has = self.in_has, self.in_has or word == "has"
+        self.open += 1
         selector = self.selector(joined=word == "has")
+        self.open -= 1
         self.in_has = around
         self.close(")")
         return Group(word, selector)
@@ -288,6 +310,9 @@ class _Parser:
         if found == "*" or SLUG.match(found):
             return self.refused(f"unexpected {found!r}, a name or '*' goes first or after a space")
         return self.refused(f"unexpected {found!r}, expected a space, '>', '+', '~' or ','")
+
+    def too_deep(self, start: int) -> ValueError:
+        return self.refused(f"more than {DEEPEST} parts are joined or in each other", start)
 
     def refused(self, why: str, pos: int | None = None) -> ValueError:
         pos = self.pos if pos is None else pos

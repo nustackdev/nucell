@@ -30,7 +30,7 @@ from nucell.lang.selector import parse_selector
 from nucell.store import ROOT, Store
 
 from . import ops, walk
-from .find import Find, closest, matches, reader
+from .find import closest, matches, reader, select, select_one
 from .walk import follow, known, look_up, path_to
 
 
@@ -358,7 +358,7 @@ class Cell(Surface, Form[str]):
         Raises:
             ValueError: Not a selector.
         """
-        return Cells(kv.atomic(Find(self, selector)))
+        return Cells(kv.atomic(select(self, selector)))
 
     def select_one(self, selector: nu.StrArg) -> Cell:
         """The first cell :meth:`select` finds.
@@ -366,7 +366,7 @@ class Cell(Surface, Form[str]):
         Raises:
             ValueError: Not a selector.
         """
-        return Cell(kv.atomic(nu.Iterator(Find(self, selector)).first(nu.NullForm())))
+        return Cell(kv.atomic(select_one(self, selector)))
 
     def matches(self, selector: nu.StrArg) -> nu.Bool:
         """Whether this cell is what ``selector`` describes.
@@ -632,7 +632,9 @@ class Cells(nu.Iterator):
         Raises:
             ValueError: Not a selector.
         """
-        return _with_selector(selector, lambda text, _: self._walk(lambda cell: cell.select(text)))
+        return _with_selector(
+            selector, lambda text, by: self._walk(lambda cell: Cells(select(cell, text, by)))
+        )
 
     def select_one(self, selector: nu.StrArg) -> Cells:
         """The first that ``selector`` finds inside each.
@@ -641,7 +643,7 @@ class Cells(nu.Iterator):
             ValueError: Not a selector.
         """
         return _with_selector(
-            selector, lambda text, _: self._step(lambda cell: cell.select_one(text))
+            selector, lambda text, by: self._step(lambda cell: Cell(select_one(cell, text, by)))
         )
 
     def closest(self, selector: nu.StrArg) -> Cells:
