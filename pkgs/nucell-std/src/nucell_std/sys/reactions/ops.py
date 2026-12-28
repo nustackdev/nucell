@@ -42,7 +42,7 @@ def add(name: nu.StrArg, *, change: nu.StrArg, wake: nu.StrArg) -> nu.Nu:
 
 
 def remove(name: nu.StrArg) -> nu.Nu:
-    """End a reaction for good. Its cell is detached, and the name is free again.
+    """End a reaction for good. Its cell is taken out of the tree, and the name is free again.
 
     Args:
         name: What it is called.

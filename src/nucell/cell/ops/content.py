@@ -19,7 +19,7 @@ __all__ = ["fill", "fill_given", "set_content"]
 
 def fill(cell: nu.Ref, spec: nu.StrArg, version: nu.StrArg, args: nu.StrArg) -> nu.Nu:
     """Write the content of ``cell``, and list it under that Spec and no other."""
-    held, by_spec = Store.content[cell], Store.indexes.by_spec
+    held, by_spec = Store.cell_content[cell], Store.indexes.cells.by_spec
     leave = nu.IfDo(held.spec.exists(), by_spec[held.spec].ids.del_item(cell))
     enter = by_spec[spec].ids.set_item(cell, True)
     return (

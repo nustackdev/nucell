@@ -9,6 +9,18 @@ Below is the changelog for **nucell** and **nucell-std** - the full commit strea
 
 ## Unreleased
 
+- The measured costs are those with every index in place
+- Rules and the tree example no longer need to know how cells are stored
+- nucell-std: find and watch runs from the runs, not from the stored rows
+- Find cells anywhere without a scan, and watch who comes and goes
+- Every name, class and attribute is indexed, in one step with each change
+- Find and watch runs by state, or by the spec they began with
+- Rewrite how you ask for runs: they can be walked as cells can
+- What one and many cells can do is written once, for runs too
+- The walks around a cell are ready to go around a run as well
+- A cell without a parent is the top of a tree, as root is
+- Cells and runs are laid out alike in the store, by names that match
+- A test of runs beside changes no longer gives up on a busy machine
 - Measure what reading and changing a tree costs, to see what to improve
 - Say which release of nu is needed, before nucell itself is released
 - Refuse a wrong name in a change also when there are no cells

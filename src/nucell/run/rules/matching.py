@@ -6,28 +6,23 @@ from typing import TYPE_CHECKING
 
 import nu
 from nu.lang import Null, is_null
-from nucell.cell.find import Reader
+from nucell.cell.find import reader
 from nucell.lang.selector import parse_selector
-from nucell.store import Store
 
 from .fabric import Rules, RulesRef
 
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from nucell.cell.find import Reader
 
 
 __all__ = ["transforms_for"]
 
 
 @nu.host
-def _TransformsFor(  # noqa: N802
-    rules: Rules | Null, cell: str, cells: Mapping, entries: Mapping, parents: Mapping
-) -> list[nu.Transform]:
+def _TransformsFor(rules: Rules | Null, cell: str, reader: Reader) -> list[nu.Transform]:  # noqa: N802
     if is_null(rules):
         return []
-    # One for all, so that what several rules look at is read once.
-    reader = Reader(cells, entries, parents)
     # The first rule is the outermost, so its transform comes last.
     return [
         transform
@@ -38,4 +33,5 @@ def _TransformsFor(  # noqa: N802
 
 def transforms_for(cell: nu.StrArg) -> nu.Nu:
     """The transforms of the bound rules that ``cell`` matches, in the order to apply them."""
-    return _TransformsFor(RulesRef(), cell, Store.cells, Store.entries, Store.indexes.parents)
+    # One reader for all, so that what several rules look at is read once.
+    return _TransformsFor(RulesRef(), cell, reader())

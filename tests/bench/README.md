@@ -39,75 +39,77 @@ A stream is read to its end, and how many cells it had is shown beside its time.
 
 Of 2026-12-28, Python 3.12, i9-11900, with nothing else running. The best times. **Found** is how many cells there were in the trees of 10,000, wide / deep: a search that finds nothing is not the same as one that does.
 
+Setting a name, a class or attributes also writes the index it is found by. That makes it take 1.3 to 2.1 times as long as before there were such indexes, and adding a cell 1.1 to 1.6 times. Reading and moving cost what they did.
+
 | Case | before it runs | memory wide 1000 | memory wide 10000 | memory deep 10000 | sqlite wide 10000 | sqlite deep 10000 | found |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| `new the whole tree` |  | 829 ms | 10.7 s | 10.7 s | 14.1 s | 13.6 s |  |
-| `read from_id` | 110 us | 21.0 us | 27.2 us | 26.6 us | 39.4 us | 37.6 us |  |
-| `read from_path` | 300 us | 53.0 us | 66.3 us | 66.9 us | 92.8 us | 90.7 us |  |
-| `read name` | 290 us | 40.7 us | 50.5 us | 52.8 us | 67.1 us | 66.2 us |  |
-| `read path` | 303 us | 65.7 us | 81.2 us | 540 us | 114 us | 860 us |  |
-| `step parent` | 356 us | 45.6 us | 57.2 us | 57.6 us | 75.0 us | 72.9 us |  |
-| `step first_child` | 715 us | 75.4 us | 93.2 us | 94.7 us | 146 us | 136 us |  |
-| `step last_child` | 711 us | 75.7 us | 93.3 us | 94.9 us | 144 us | 134 us |  |
-| `step next` | 837 us | 93.9 us | 116 us | 113 us | 175 us | 153 us |  |
-| `step previous` | 836 us | 94.7 us | 119 us | 118 us | 174 us | 160 us |  |
-| `up top` | 637 us | 96.5 us | 122 us | 1.25 ms | 148 us | 1.45 ms |  |
-| `up ancestors` | 665 us | 97.1 us | 122 us | 1.26 ms | 149 us | 1.45 ms | 2 / 52 |
-| `up contains` | 1.05 ms | 111 us | 138 us | 1.52 ms | 172 us | 1.76 ms |  |
-| `up is_before` | 3.01 ms | 294 us | 374 us | 1.51 ms | 466 us | 1.79 ms |  |
-| `inside children` | 649 us | 160 us | 1.17 ms | 100 us | 2.80 ms | 152 us | 1 000 / 10 |
-| `inside descendants` | 254 us | 21.5 ms | 282 ms | 258 ms | 508 ms | 470 ms | 10 022 / 10 022 |
-| `inside descendants of part` | 252 us | 273 us | 346 us | 342 us | 595 us | 599 us | 10 / 10 |
-| `beside siblings` | 1.04 ms | 537 us | 5.82 ms | 125 us | 7.56 ms | 165 us | 999 / 0 |
-| `beside next_all` | 1.46 ms | 231 us | 1.27 ms | 186 us | 2.93 ms | 273 us | 999 / 9 |
-| `beside previous_all` | 1.46 ms | 234 us | 1.33 ms | 191 us | 2.94 ms | 274 us | 999 / 9 |
-| `many first` | 286 us | 67.7 us | 86.1 us | 84.1 us | 136 us | 125 us |  |
-| `many count` | 253 us | 2.10 ms | 27.7 ms | 25.6 ms | 51.1 ms | 47.1 ms |  |
-| `many filter selector` | 844 us | 4.69 ms | 60.1 ms | 57.2 ms | 93.7 ms | 89.4 ms | 100 / 100 |
-| `many filter function` | 818 us | 7.01 ms | 88.9 ms | 88.4 ms | 127 ms | 124 ms | 100 / 100 |
-| `many filter cells` | 1.99 ms | 4.55 ms | 55.2 ms | 36.7 ms | 92.3 ms | 57.0 ms | 1 000 / 10 |
-| `many union` | 1.04 ms | 10.2 ms | 104 ms | 100 ms | 170 ms | 155 ms | 2 000 / 2 000 |
-| `many map name` | 777 us | 8.31 ms | 83.9 ms | 83.5 ms | 125 ms | 118 ms | 1 000 / 1 000 |
-| `many map path` | 778 us | 11.4 ms | 115 ms | 594 ms | 171 ms | 946 ms | 1 000 / 1 000 |
-| `many parent` | 1.22 ms | 8.79 ms | 87.3 ms | 89.0 ms | 123 ms | 116 ms | 1 / 991 |
-| `many next` | 1.88 ms | 14.5 ms | 149 ms | 143 ms | 221 ms | 190 ms | 999 / 9 |
-| `many children` | 1.39 ms | 10.8 ms | 107 ms | 108 ms | 161 ms | 157 ms | 0 / 990 |
-| `many closest` | 1.60 ms | 8.63 ms | 85.3 ms | 163 ms | 124 ms | 203 ms | 1 / 1 |
-| `many select` | 2.04 ms | 5.53 ms | 55.4 ms | 47.5 ms | 83.5 ms | 81.3 ms | 0 / 90 |
-| `select .web` | 552 us | 43.8 ms | 441 ms | 417 ms | 776 ms | 739 ms | 1 000 / 1 000 |
-| `select [size=7]` | 550 us | 50.2 ms | 511 ms | 489 ms | 858 ms | 819 ms | 10 / 10 |
-| `select .board .card .web` | 559 us | 44.0 ms | 454 ms | 470 ms | 787 ms | 808 ms | 0 / 900 |
-| `select .web + .card` | 553 us | 53.0 ms | 552 ms | 950 ms | 965 ms | 1.65 s | 1 000 / 90 |
-| `select .web ~ .web` | 548 us | 50.9 ms | 519 ms | 468 ms | 916 ms | 765 ms | 990 / 90 |
-| `select .none ~ .card` | 547 us | 54.0 ms | 554 ms | 937 ms | 887 ms | 1.51 s | 0 / 0 |
-| `select :not(.web)` | 555 us | 46.4 ms | 470 ms | 455 ms | 749 ms | 629 ms | 9 022 / 9 022 |
-| `select :has(> .web)` | 546 us | 59.4 ms | 589 ms | 745 ms | 878 ms | 1.07 s | 10 / 910 |
-| `select .web:has(.web)` | 549 us | 46.3 ms | 475 ms | 725 ms | 686 ms | 1.03 s | 0 / 900 |
-| `select .web:has(none)` | 549 us | 46.1 ms | 475 ms | 688 ms | 690 ms | 990 ms | 0 / 0 |
-| `select :scope > .board` | 544 us | 343 us | 339 us | 309 us | 415 us | 377 us | 10 / 10 |
-| `select in part *` | 550 us | 391 us | 383 us | 354 us | 549 us | 497 us | 10 / 10 |
-| `select in part part > p5` | 559 us | 550 us | 551 us | 516 us | 738 us | 669 us | 1 / 1 |
-| `select_one .web` | 597 us | 170 us | 165 us | 152 us | 217 us | 186 us |  |
-| `matches .card` | 491 us | 85.8 us | 84.9 us | 79.1 us | 91.0 us | 81.0 us |  |
-| `matches .board .card` | 478 us | 107 us | 104 us | 687 us | 112 us | 833 us |  |
-| `matches :has(+ .card)` | 478 us | 330 us | 1.95 ms | 116 us | 3.99 ms | 140 us |  |
-| `closest .board` | 467 us | 104 us | 102 us | 693 us | 114 us | 847 us |  |
-| `new make` | 4.46 ms | 418 us | 416 us | 388 us | 516 us | 453 us |  |
-| `new add` | 10.9 ms | 899 us | 929 us | 842 us | 1.05 ms | 917 us |  |
-| `new add with class and attributes` | 11.7 ms | 1.08 ms | 1.10 ms | 997 us | 1.24 ms | 1.08 ms |  |
-| `new add 100, one commit` | 12.2 ms | 86.8 ms | 88.8 ms | 81.3 ms | 97.6 ms | 87.3 ms |  |
-| `new add 100, 100 commits` | 11.0 ms | 96.2 ms | 94.3 ms | 88.7 ms | 113 ms | 101 ms |  |
-| `new clone` | 16.3 ms | 767 us | 786 us | 709 us | 891 us | 809 us |  |
-| `new clone with 10 inside` | 16.4 ms | 12.5 ms | 12.4 ms | 11.4 ms | 13.4 ms | 12.4 ms |  |
-| `place append leaf` | 13.3 ms | 898 us | 956 us | 862 us | 1.00 ms | 873 us |  |
-| `place append board` | 13.2 ms | 917 us | 954 us | 877 us | 969 us | 874 us |  |
-| `place reorder in 10` | 13.0 ms | 573 us | 612 us | 562 us | 644 us | 566 us |  |
-| `place reorder in board` | 13.9 ms | 673 us | 664 us | 643 us | 759 us | 652 us |  |
-| `place append 10` | 13.7 ms | 6.49 ms | 6.43 ms | 6.01 ms | 6.91 ms | 6.09 ms |  |
-| `place detach leaf` | 3.37 ms | 339 us | 350 us | 325 us | 395 us | 368 us |  |
-| `place detach board` | 3.35 ms | 336 us | 350 us | 322 us | 406 us | 353 us |  |
-| `set name` | 5.00 ms | 338 us | 334 us | 319 us | 375 us | 333 us |  |
-| `set attribute` | 1.70 ms | 136 us | 135 us | 129 us | 164 us | 143 us |  |
-| `set attributes` | 952 us | 184 us | 182 us | 167 us | 233 us | 213 us |  |
-| `set add_class` | 2.50 ms | 180 us | 178 us | 168 us | 203 us | 182 us |  |
-| `set add_class in board` | 2.64 ms | 14.1 ms | 141 ms | 129 ms | 175 ms | 145 ms |  |
+| `new the whole tree` |  | 1.11 s | 14.7 s | 14.5 s | 19.0 s | 18.6 s |  |
+| `read from_id` | 110 us | 21.5 us | 26.8 us | 26.4 us | 38.8 us | 38.3 us |  |
+| `read from_path` | 375 us | 55.7 us | 72.5 us | 72.5 us | 95.1 us | 96.7 us |  |
+| `read name` | 296 us | 40.1 us | 53.0 us | 51.6 us | 68.1 us | 67.5 us |  |
+| `read path` | 341 us | 67.2 us | 86.9 us | 541 us | 114 us | 876 us |  |
+| `step parent` | 277 us | 41.3 us | 50.8 us | 51.8 us | 67.2 us | 65.4 us |  |
+| `step first_child` | 695 us | 75.5 us | 95.5 us | 96.4 us | 146 us | 135 us |  |
+| `step last_child` | 690 us | 75.6 us | 95.6 us | 96.3 us | 142 us | 133 us |  |
+| `step next` | 870 us | 98.9 us | 123 us | 116 us | 175 us | 156 us |  |
+| `step previous` | 868 us | 98.2 us | 123 us | 119 us | 176 us | 163 us |  |
+| `up top` | 645 us | 103 us | 127 us | 1.35 ms | 153 us | 1.51 ms |  |
+| `up ancestors` | 676 us | 104 us | 130 us | 1.36 ms | 156 us | 1.54 ms | 2 / 52 |
+| `up contains` | 1.05 ms | 116 us | 145 us | 1.61 ms | 169 us | 1.78 ms |  |
+| `up is_before` | 2.98 ms | 309 us | 406 us | 1.64 ms | 460 us | 1.88 ms |  |
+| `inside children` | 624 us | 160 us | 1.16 ms | 102 us | 2.84 ms | 156 us | 1 000 / 10 |
+| `inside descendants` | 246 us | 21.4 ms | 281 ms | 267 ms | 524 ms | 492 ms | 10 022 / 10 022 |
+| `inside descendants of part` | 245 us | 271 us | 339 us | 347 us | 591 us | 594 us | 10 / 10 |
+| `beside siblings` | 1.07 ms | 536 us | 5.88 ms | 127 us | 7.50 ms | 166 us | 999 / 0 |
+| `beside next_all` | 1.45 ms | 233 us | 1.32 ms | 191 us | 2.97 ms | 274 us | 999 / 9 |
+| `beside previous_all` | 1.45 ms | 241 us | 1.39 ms | 194 us | 2.97 ms | 279 us | 999 / 9 |
+| `many first` | 276 us | 68.6 us | 87.3 us | 83.5 us | 135 us | 129 us |  |
+| `many count` | 245 us | 2.09 ms | 27.6 ms | 26.2 ms | 52.0 ms | 48.8 ms |  |
+| `many filter selector` | 874 us | 4.71 ms | 60.3 ms | 58.3 ms | 95.9 ms | 92.5 ms | 100 / 100 |
+| `many filter function` | 642 us | 7.09 ms | 90.0 ms | 89.7 ms | 131 ms | 124 ms | 100 / 100 |
+| `many filter cells` | 1.52 ms | 4.39 ms | 55.3 ms | 36.9 ms | 92.9 ms | 60.9 ms | 1 000 / 10 |
+| `many union` | 765 us | 8.20 ms | 104 ms | 102 ms | 170 ms | 158 ms | 2 000 / 2 000 |
+| `many map name` | 597 us | 6.76 ms | 84.7 ms | 84.7 ms | 127 ms | 119 ms | 1 000 / 1 000 |
+| `many map path` | 642 us | 9.41 ms | 118 ms | 602 ms | 175 ms | 944 ms | 1 000 / 1 000 |
+| `many parent` | 860 us | 6.46 ms | 80.2 ms | 80.3 ms | 116 ms | 109 ms | 1 / 991 |
+| `many next` | 1.82 ms | 12.1 ms | 153 ms | 146 ms | 227 ms | 196 ms | 999 / 9 |
+| `many children` | 1.37 ms | 9.00 ms | 112 ms | 112 ms | 162 ms | 156 ms | 0 / 990 |
+| `many closest` | 1.66 ms | 6.65 ms | 83.6 ms | 163 ms | 130 ms | 205 ms | 1 / 1 |
+| `many select` | 2.05 ms | 4.32 ms | 54.3 ms | 47.2 ms | 85.3 ms | 81.4 ms | 0 / 90 |
+| `select .web` | 600 us | 34.8 ms | 434 ms | 425 ms | 797 ms | 739 ms | 1 000 / 1 000 |
+| `select [size=7]` | 595 us | 50.7 ms | 515 ms | 502 ms | 856 ms | 828 ms | 10 / 10 |
+| `select .board .card .web` | 596 us | 44.2 ms | 457 ms | 476 ms | 798 ms | 827 ms | 0 / 900 |
+| `select .web + .card` | 813 us | 54.6 ms | 564 ms | 955 ms | 978 ms | 1.65 s | 1 000 / 90 |
+| `select .web ~ .web` | 606 us | 50.7 ms | 519 ms | 475 ms | 934 ms | 767 ms | 990 / 90 |
+| `select .none ~ .card` | 608 us | 54.7 ms | 553 ms | 949 ms | 893 ms | 1.43 s | 0 / 0 |
+| `select :not(.web)` | 598 us | 46.2 ms | 467 ms | 460 ms | 750 ms | 639 ms | 9 022 / 9 022 |
+| `select :has(> .web)` | 603 us | 58.1 ms | 599 ms | 757 ms | 884 ms | 1.08 s | 10 / 910 |
+| `select .web:has(.web)` | 599 us | 46.3 ms | 475 ms | 732 ms | 695 ms | 1.05 s | 0 / 900 |
+| `select .web:has(none)` | 606 us | 45.6 ms | 471 ms | 702 ms | 696 ms | 1.00 s | 0 / 0 |
+| `select :scope > .board` | 595 us | 353 us | 349 us | 318 us | 426 us | 380 us | 10 / 10 |
+| `select in part *` | 603 us | 388 us | 385 us | 360 us | 556 us | 503 us | 10 / 10 |
+| `select in part part > p5` | 602 us | 553 us | 546 us | 505 us | 748 us | 679 us | 1 / 1 |
+| `select_one .web` | 652 us | 169 us | 169 us | 153 us | 218 us | 190 us |  |
+| `matches .card` | 537 us | 89.8 us | 87.9 us | 80.3 us | 93.6 us | 83.2 us |  |
+| `matches .board .card` | 533 us | 109 us | 107 us | 711 us | 115 us | 844 us |  |
+| `matches :has(+ .card)` | 538 us | 330 us | 2.00 ms | 121 us | 4.06 ms | 141 us |  |
+| `closest .board` | 540 us | 106 us | 107 us | 696 us | 112 us | 844 us |  |
+| `new make` | 4.74 ms | 425 us | 435 us | 405 us | 523 us | 484 us |  |
+| `new add` | 12.2 ms | 1.00 ms | 1.01 ms | 924 us | 1.17 ms | 1.04 ms |  |
+| `new add with class and attributes` | 18.0 ms | 1.52 ms | 1.53 ms | 1.40 ms | 1.74 ms | 1.52 ms |  |
+| `new add 100, one commit` | 13.7 ms | 97.7 ms | 97.0 ms | 90.5 ms | 108 ms | 97.4 ms |  |
+| `new add 100, 100 commits` | 12.2 ms | 104 ms | 103 ms | 96.0 ms | 124 ms | 111 ms |  |
+| `new clone` | 23.2 ms | 838 us | 845 us | 791 us | 978 us | 884 us |  |
+| `new clone with 10 inside` | 23.2 ms | 13.2 ms | 13.2 ms | 12.1 ms | 14.0 ms | 12.9 ms |  |
+| `place append leaf` | 13.6 ms | 944 us | 973 us | 869 us | 1.01 ms | 915 us |  |
+| `place append board` | 13.4 ms | 939 us | 963 us | 830 us | 989 us | 902 us |  |
+| `place reorder in 10` | 13.1 ms | 599 us | 594 us | 529 us | 660 us | 581 us |  |
+| `place reorder in board` | 13.9 ms | 684 us | 727 us | 628 us | 759 us | 681 us |  |
+| `place append 10` | 14.2 ms | 6.62 ms | 6.68 ms | 6.01 ms | 6.93 ms | 6.22 ms |  |
+| `place detach leaf` | 3.59 ms | 355 us | 366 us | 341 us | 419 us | 369 us |  |
+| `place detach board` | 3.60 ms | 356 us | 361 us | 333 us | 417 us | 363 us |  |
+| `set name` | 7.22 ms | 464 us | 477 us | 438 us | 530 us | 465 us |  |
+| `set attribute` | 2.81 ms | 224 us | 224 us | 212 us | 262 us | 224 us |  |
+| `set attributes` | 4.31 ms | 354 us | 358 us | 341 us | 438 us | 394 us |  |
+| `set add_class` | 4.65 ms | 274 us | 275 us | 259 us | 311 us | 262 us |  |
+| `set add_class in board` | 4.81 ms | 24.8 ms | 246 ms | 223 ms | 269 ms | 241 ms |  |

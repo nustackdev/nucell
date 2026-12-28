@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import pytest
+from model import Labels
 
 import nu
 import nustd.kv as kv
@@ -27,7 +28,7 @@ GOOD = {
     "add with a spec": add(TEAM, "new", spec="x.spec", version="1", args="{}"),
     "set_content": IDEAS.set_content("x.spec", "1", "{}"),
     "make with a spec": make("new", cls=["web"], spec="x.spec", version="1"),
-    "clone": TEAM.clone(into=Store.cells[ROOT].attributes["copy"], subtree=True),
+    "clone": TEAM.clone(into=Labels.ids["copy"], subtree=True),
     "append": Cell.from_id(ROOT).append(IDEAS, TEAM),
     "after": IDEAS.after(HELPER, IDEAS),
     "replace_with": IDEAS.replace_with(HELPER),

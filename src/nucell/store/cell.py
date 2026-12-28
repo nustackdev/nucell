@@ -7,12 +7,12 @@ import nustd.kv as kv
 
 
 __all__ = [
+    "CellIds",
+    "CellIndexes",
     "CellShape",
     "ChildIds",
     "ChildNames",
     "Content",
-    "Indexes",
-    "SpecCells",
 ]
 
 
@@ -28,10 +28,10 @@ class CellShape(nu.Shape):
 
 
 class ChildIds(nu.Shape):
-    """The entries under one parent."""
+    """The children of one cell."""
 
-    #: By child id, in order. Always ``True``.
-    children = kv.OrderedDictRef.slot(bool)
+    #: By cell id, in order. Always ``True``.
+    ids = kv.OrderedDictRef.slot(bool)
 
 
 class Content(nu.Shape):
@@ -52,21 +52,29 @@ class ChildNames(nu.Shape):
     ids = kv.DictRef.slot(str)
 
 
-class SpecCells(nu.Shape):
-    """The cells that use one Spec."""
+class CellIds(nu.Shape):
+    """Some cells, in no order that means something."""
 
     #: By cell id. Always ``True``.
     ids = kv.DictRef.slot(bool)
 
 
-class Indexes(nu.Shape):
-    """What is found without a scan. Written in the same commit as the fact."""
+class CellIndexes(nu.Shape):
+    """What is found of cells without a scan. Written in the same commit as the fact."""
 
-    #: By cell id: the id of its parent. Absent for root and a cell with no entry.
-    parents = kv.DictRef.slot(str)
-    #: By the id of a parent.
-    by_name = kv.DictRef.slot(ChildNames)
-    #: By the id of a Spec. A row stays when its last cell is gone.
-    by_spec = kv.DictRef.slot(SpecCells)
-    #: By the id of a cell with no entry, root aside. Always ``True``.
-    detached = kv.DictRef.slot(bool)
+    #: By cell id: the id of its parent. Absent for a cell that has none.
+    parent = kv.DictRef.slot(str)
+    #: By the id of a parent: its children by name.
+    child = kv.DictRef.slot(ChildNames)
+    # What is by a word lists the cells that have it. Such a row is there once a cell had the
+    # word, and stays when the last one is gone.
+    #: By name, wherever they are.
+    by_name = kv.DictRef.slot(CellIds)
+    #: By each word of their class.
+    by_class = kv.DictRef.slot(CellIds)
+    #: By the name of an attribute, whatever its value.
+    by_attribute = kv.DictRef.slot(CellIds)
+    #: By the id of the Spec they hold.
+    by_spec = kv.DictRef.slot(CellIds)
+    #: By the id of a cell with no parent. Root is one. Always ``True``.
+    tops = kv.DictRef.slot(bool)

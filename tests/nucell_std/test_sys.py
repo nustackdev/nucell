@@ -13,7 +13,7 @@ import nu
 import nustd.kv as kv
 import nustd.os
 from nucell.cell import Cell, add
-from nucell.run import rules, run, runs_of
+from nucell.run import Runs, rules, run
 from nucell.store import ROOT, Store, init_store
 from nucell_std.pool import pool
 from nucell_std.presets import presets
@@ -126,7 +126,9 @@ async def test_each_has_a_process_of_its_own_and_the_cells_they_ask_for_do_not(t
     around = nu.With(server(redis), stores, rules(presets), pool(stores, spares=2))
     pids = nu.List.of(*(kv.atomic(noted(name)) for name in "abc"))
     ((ran, runs), _) = await nu.arun(
-        nu.With(around, body=nu.let(lambda _: nu.Tuple.of(pids, runs_of(CRON).count()), _=program))
+        nu.With(
+            around, body=nu.let(lambda _: nu.Tuple.of(pids, Runs.by_cell(CRON).count()), _=program)
+        )
     )
     assert (ran, runs) == ([os.getpid()] * 3, 1)
     built = {int((tmp_path / name).read_text()) for name in "bc"}

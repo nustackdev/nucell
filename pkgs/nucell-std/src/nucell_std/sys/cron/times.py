@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import nu
 import nustd.kv as kv
-from nucell.store import Store
+from nucell.run import Runs
 from nucell_std.sys.ctl import CTL
 from nustd.datetime import date, datetime, timedelta
 
@@ -31,7 +31,7 @@ def times(cell: nu.StrArg) -> kv.ShapeRef:
 
 def opening() -> nu.Str:
     """Which opening of the system this is: the last run of ``ctl``. ``""`` before the first."""
-    return nu.Str(Store.run_indexes.by_cell[CTL].ids.last(default=""))
+    return nu.Str(Runs.by_cell(CTL).last().fallback(""))
 
 
 def next_every(cell: nu.StrArg) -> nu.Float:

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import pytest
+from model import LISTED, used
 
 import nu
 import nustd.kv as kv
@@ -16,8 +17,8 @@ from .tree import open_tree
 STORED = nu.compile(
     kv.atomic(
         nu.List.of(
-            nu.Dict.of(cells=Store.cells, content=Store.content, indexes=Store.indexes),
-            Store.entries,
+            nu.Dict.of(cells=Store.cells, content=Store.cell_content, indexes=Store.indexes),
+            Store.cell_children,
         )
     )
 )
@@ -37,8 +38,11 @@ def tree(trees, request):
 @pytest.mark.parametrize("case", CASES, ids=[case.name for case in CASES])
 def test_a_case_runs_and_leaves_the_tree_as_it_was(tree, case):
     def stored():
-        rest, entries = nu.eval(STORED, tree.ctx)[0]
-        return rest, {id: list(row["children"]) for id, row in entries.items()}
+        rest, children = nu.eval(STORED, tree.ctx)[0]
+        cells = rest["indexes"]["cells"]
+        # A word that a case used for the first time leaves an empty row.
+        cells |= {by: used(cells[by]) for by in LISTED}
+        return rest, {id: list(row["ids"]) for id, row in children.items()}
 
     before = stored()
     term = case.term(tree)

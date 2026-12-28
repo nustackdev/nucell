@@ -11,7 +11,7 @@ import nu
 import nustd.kv as kv
 from nucell.cell import Cell, add
 from nucell.errors import Missing
-from nucell.run import Here, Run, rules, run, runs_of
+from nucell.run import Here, Run, Runs, rules, run
 from nucell.spec import find_spec
 from nucell.store import ROOT, Store
 from nucell_std.orchestration import restart, stop, supervise
@@ -29,7 +29,7 @@ FAILS = nu.raise_(KeyError, "x")
 
 def fails_first(times):
     """Fails in the first ``times`` runs of its cell, then stays."""
-    return nu.IfDo(runs_of(Here.cell).count() <= times, FAILS) >> STAYS
+    return nu.IfDo(Runs.by_cell(Here.cell).count() <= times, FAILS) >> STAYS
 
 
 @pytest.fixture
@@ -60,7 +60,7 @@ async def test_with_no_children_it_waits_for_the_first(parents, parent):
         await parents.went(parents.does("a", STAYS, parent), None)
 
 
-async def test_one_that_is_attached_starts_and_one_that_is_detached_ends(parents, parent):
+async def test_one_that_comes_in_starts_and_one_that_is_taken_out_ends(parents, parent):
     a, b = parents.does("a", STAYS, parent), parents.does("b", STAYS)
     with parents.meanwhile(run(parent)):
         await parents.went(a, None)
@@ -76,7 +76,7 @@ async def test_one_that_is_attached_starts_and_one_that_is_detached_ends(parents
 @pytest.mark.parametrize("what", ["spec", "version", "args"])
 async def test_new_content_ends_it_and_starts_it_again(parents, parent, what):
     a, b = parents.does("a", STAYS, parent), parents.does("b", STAYS, parent)
-    old = parents.cells.run_sync(kv.atomic(Store.content[a].extract()))
+    old = parents.cells.run_sync(kv.atomic(Store.cell_content[a].extract()))
     new = {"spec": "running.say", "version": "0.2.0", "args": old["args"] + "\n"}[what]
     with parents.meanwhile(run(parent)):
         await parents.went(a, None)
@@ -89,7 +89,7 @@ async def test_new_content_ends_it_and_starts_it_again(parents, parent, what):
 
 async def test_the_same_content_a_name_a_class_or_an_attribute_change_nothing(parents, parent):
     a, b = parents.does("a", STAYS, parent), parents.does("b", STAYS, parent)
-    same = parents.cells.run_sync(kv.atomic(Store.content[a].extract()))
+    same = parents.cells.run_sync(kv.atomic(Store.cell_content[a].extract()))
     with parents.meanwhile(run(parent)):
         await parents.went(a, None)
         await parents.went(b, None)
@@ -173,7 +173,7 @@ async def test_an_id_that_is_no_cell_is_left_out(parents):
         assert parents.exits(parent) == [None]
 
 
-async def test_one_given_by_its_path_ends_when_it_is_detached_and_no_other_does(parents):
+async def test_one_given_by_its_path_ends_when_it_is_taken_out_and_no_other_does(parents):
     paths = nu.List.of(Cell.from_path("/parent/a"), Cell.from_path("/parent/b"))
     parent = parents.does("parent", supervise(cells=paths))
     a, b = parents.does("a", STAYS, parent), parents.does("b", STAYS, parent)
@@ -282,7 +282,7 @@ async def test_an_ask_by_an_older_run_is_about_the_one_that_is_going_now(parents
         assert parents.ids(a) == ran
 
 
-async def test_an_ask_about_one_that_was_detached_means_nothing_when_it_is_back(parents, parent):
+async def test_an_ask_about_one_that_was_taken_out_means_nothing_when_it_is_back(parents, parent):
     a = parents.does("a", STAYS, parent)
     with parents.meanwhile(run(parent)):
         await parents.went(a, None)
@@ -370,7 +370,7 @@ async def test_a_root_run_and_one_that_is_not_there_are_refused(parents, ask):
 
 async def test_an_edit_reads_the_one_that_is_edited_and_no_other(parents, parent):
     a, *others = kids = [parents.does(f"k{n}", STAYS, parent) for n in range(20)]
-    held = parents.cells.run_sync(kv.atomic(Store.content[a].extract()))
+    held = parents.cells.run_sync(kv.atomic(Store.cell_content[a].extract()))
     with parents.meanwhile(run(parent)):
         for kid in kids:
             await parents.went(kid, None)
@@ -379,7 +379,7 @@ async def test_an_edit_reads_the_one_that_is_edited_and_no_other(parents, parent
             parents.cells.keys.clear()
             await parents.cells.run(Cell.from_id(a).set_content(**held | {"version": str(times)}))
             await parents.went(a, *["cancelled"] * times, None)
-        assert not set(parents.cells.read("content")) & set(others)
+        assert not set(parents.cells.read("cell_content")) & set(others)
 
 
 async def test_a_rule_for_the_children_is_followed(parents, parent):

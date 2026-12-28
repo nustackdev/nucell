@@ -22,6 +22,14 @@ from .checks import (
     free_name,
     take_name,
 )
+from .facts import (
+    drop_attribute,
+    drop_name,
+    write_attribute,
+    write_attributes,
+    write_class,
+    write_name,
+)
 
 
 if TYPE_CHECKING:
@@ -47,28 +55,27 @@ __all__ = [
 
 def mark(cell: nu.Ref, what: Collection[str]) -> nu.Nu:
     """Set the class and attributes of ``cell``, those of the two that are in ``what``."""
-    held, writes = Store.cells[cell], nu.Noop()
+    writes = nu.Noop()
     if "classes" in what:
-        writes = writes >> held.cls.set(Slugs(Args.classes))
+        writes = writes >> write_class(cell, Slugs(Args.classes))
     if "attributes" in what:
-        writes = writes >> held.attributes.set(Attributes(Args.attributes))
+        writes = writes >> write_attributes(cell, Attributes(Args.attributes))
     return writes
 
 
 def _rename(cell: nu.Ref, name: nu.Ref) -> nu.Nu:
     """Give ``cell`` another name, or none when ``name`` is ``None``. The same name writes nothing."""
-    held, parents = Store.cells[cell], Store.indexes.parents
+    held, parents = Store.cells[cell].name, Store.indexes.cells.parent
     placed, parent = parents.contains(cell), parents[cell]
-    clear = (
-        nu.Reject(placed, "cell ", cell, " has a parent and needs a name", exc_cls=Refused)
-        >> held.name.erase()
-    )
+    clear = nu.Reject(
+        placed, "cell ", cell, " has a parent and needs a name", exc_cls=Refused
+    ) >> drop_name(cell)
     change = (
         nu.IfDo(placed, free_name(cell, parent))
-        >> held.name.set(Slug(name))
+        >> write_name(cell, Slug(name))
         >> nu.IfDo(placed, take_name(cell, parent))
     )
-    return nu.IfDo(name != held.name.fallback(None), nu.IfDo(name.is_(None), clear, change))
+    return nu.IfDo(name != held.fallback(None), nu.IfDo(name.is_(None), clear, change))
 
 
 # --- the name ---
@@ -86,7 +93,7 @@ def set_attribute(cell: CellsArg, name: nu.StrArg, value: AttributeArg) -> Chang
     """Set one attribute of a cell, or of each of many."""
 
     def write(key: nu.Ref, held: nu.Ref) -> nu.Nu:
-        return every(lambda cell: Store.cells[cell].attributes.set_item(key, held))
+        return every(lambda cell: write_attribute(cell, key, held))
 
     written = nu.let(
         write, key=AttributeName(Args.name), held=AttributeValue(Args.value, Args.name)
@@ -98,7 +105,7 @@ def remove_attribute(cell: CellsArg, name: nu.StrArg) -> Change:
     """Remove one attribute of a cell, or of each of many."""
 
     def remove(key: nu.Ref) -> nu.Nu:
-        return every(lambda cell: Store.cells[cell].attributes.del_item(key, missing_ok=True))
+        return every(lambda cell: drop_attribute(cell, key))
 
     return change_every(cell, nu.let(remove, key=AttributeName(Args.name)), name=name)
 
@@ -128,20 +135,14 @@ def _reclass(
     now: Callable[[nu.List, nu.List], nu.Nu],
     **args: object,
 ) -> nu.Nu:
-    """Set the class of each cell to what ``now`` makes of the one it has and ``names``.
-
-    One that stays as it is is not written.
-    """
+    """Set the class of each cell to what ``now`` makes of the one it has and ``names``."""
 
     def write(names: nu.Ref) -> nu.Nu:
         def one(cell: nu.Ref) -> nu.Nu:
-            held = Store.cells[cell].cls
-
-            def changed(was: nu.Ref) -> nu.Nu:
-                new = now(nu.List(was), nu.List(names))
-                return nu.let(lambda new: nu.IfDo(new != was, held.set(new)), new=new)
-
-            return nu.let(changed, was=held)
+            return nu.let(
+                lambda held: write_class(cell, now(nu.List(held), nu.List(names))),
+                held=Store.cells[cell].cls,
+            )
 
         return every(one)
 

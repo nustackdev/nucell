@@ -40,7 +40,7 @@ def supervise(
         shown = nu.Fallback(kv.atomic(in_view), [])
         supervise(cells=shown, change=kv.atomic(in_view.on_change()))
 
-    One that is attached starts, one that is detached ends, and one that gets
+    One that comes in starts, one that is taken out ends, and one that gets
     new content ends and starts again. Each is kept on its own, as by
     :func:`~.keep.keep`. One that fails for good or ends stays down, and the
     others don't notice: its Run says why. New content or a

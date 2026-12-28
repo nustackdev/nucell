@@ -15,7 +15,7 @@ import nustd.blob
 import nustd.kv as kv
 import nustd.os
 from nucell.cell import Cell, add
-from nucell.run import Here, rules, run, runs_of
+from nucell.run import Here, Runs, rules, run
 from nucell.spec import Spec
 from nucell.store import ROOT, Store, init_store
 from nucell_std.blob import Blobs
@@ -108,7 +108,7 @@ counting, painting, sending, talking = (
     Cell.from_path(path) for path in ("/counting", "/painting", "/sending", "/talking")
 )
 picture = item(Picture, "first", painting)
-lines = kv.atomic(nu.list(printed(runs_of(talking).last())))
+lines = kv.atomic(nu.list(printed(Runs.by_cell(talking).last())))
 PAINTING = 'args = {"title": "a dot", "svg": b"<svg><circle r=\'9\'/></svg>"}'
 
 program = (

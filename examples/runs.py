@@ -11,7 +11,7 @@ from __future__ import annotations
 import nu
 import nustd.kv as kv
 from nucell.cell import Cell, add
-from nucell.run import Here, Run, run, runs_of
+from nucell.run import Here, Run, Runs, run
 from nucell.spec import Spec
 from nucell.store import Store, init_store
 
@@ -42,16 +42,14 @@ SPECS = tuple(Spec(body.__name__, "0.1.0", body) for body in (everything, fetch,
 # --- the tree of runs ---
 
 
-def line(id: nu.Ref, indent: str = "") -> nu.Nu:
+def line(run: Run, indent: str = "") -> nu.Nu:
     """One run: its cell, how it ended and why."""
-    it = Run.from_id(id)
-    return nu.print(indent + it.cell.name, it.exit, it.error.fallback(""))
+    return nu.print(indent + run.cell.name, run.exit, run.error.fallback(""))
 
 
-def with_children(id: nu.Ref) -> nu.Nu:
+def with_children(run: Run) -> nu.Nu:
     """One run, and below it the ones its program started."""
-    children = Run.from_id(id).children().to_list()
-    return line(id) >> nu.ForEachDo(children, lambda child: line(child, indent="    "))
+    return line(run) >> run.children().each(lambda child: line(child, indent="    "))
 
 
 program = (
@@ -60,7 +58,7 @@ program = (
     >> add(report, "fetch", spec="reports.fetch", version="0.1.0")
     >> add(report, "send", spec="reports.send", version="0.1.0", args='args = {"to": "bob"}')
     >> run(report)
-    >> nu.ForEachDo(runs_of(report).to_list(), with_children)
+    >> Runs.by_cell(report).each(with_children)
 )
 
 if __name__ == "__main__":

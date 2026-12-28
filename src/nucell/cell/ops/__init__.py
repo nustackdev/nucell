@@ -4,6 +4,7 @@
 - :mod:`.entry`: where a cell is. ``append``, ``before`` and the like, and ``detach``.
 - :mod:`.around`: ``wrap_all`` and ``unwrap``, one parent around many.
 - :mod:`.cell`: a cell itself, its name, its attributes and its class.
+- :mod:`.facts`: the writes of these three, each with its index.
 - :mod:`.content`: ``set_content`` gives a cell its Spec, version and args.
 - :mod:`.checks`: what they share.
 

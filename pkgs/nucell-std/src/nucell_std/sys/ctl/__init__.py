@@ -8,7 +8,7 @@
     stop(cell)                      # end it, and it stays down
 
 They only write the ticket, also while nothing runs. It is by id, so a cell that
-is detached runs on: ``stop`` it first.
+is taken out of the tree runs on: ``stop`` it first.
 
 A script makes the cell and keeps it running, with the ``State`` store bound and
 ``keep`` from ``orchestration``::

@@ -2,21 +2,21 @@
 
 from __future__ import annotations
 
+from functools import partial
+
 import pytest
-from cell_model import Held, Meaning, grow, none, random_selector, seeded, spell
+from cell_model import TO_MANY, TO_ONE, Held, Meaning, grow, none, random_selector, seeded, spell
 
 import nu
 import nustd.kv as kv
 from nucell.cell import Cell, Cells, add, make
 from nucell.errors import Missing, Refused
+from nucell.run import Run, Runs
 from nucell.store import ROOT, Store
 
 
 BOTH = pytest.mark.parametrize("cells", ["memory", "sqlite"], indirect=True)
 WAYS = pytest.mark.parametrize("how", ["sync", "async"])
-
-TO_ONE = ("parent", "first_child", "last_child", "next", "previous", "top")
-TO_MANY = ("children", "descendants", "ancestors", "siblings", "next_all", "previous_all")
 
 ROOT_CELL = Cell.from_id(ROOT)
 
@@ -34,7 +34,7 @@ def ids(cells):
     │   └── b1  .web
     └── c       .web
 
-    loose       detached, with no name
+    loose       a top, with no name
     """
     ids = {"root": ROOT}
     for name, parent, cls in (
@@ -49,16 +49,6 @@ def ids(cells):
         ids[name] = cells.made(add, ids[parent], name, cls=cls)
     ids["loose"] = cells.made(make)
     return ids
-
-
-@pytest.fixture
-def read(cells, how):
-    """Runs a term in one of the two ways."""
-
-    async def read(term):
-        return cells.run_sync(term) if how == "sync" else await cells.run(term)
-
-    return read
 
 
 @pytest.fixture
@@ -124,6 +114,9 @@ async def test_a_test_is_a_selector_a_function_or_some_cells(cells, ids, named):
         (Cells.of(ids["c"], ROOT, a), "a c"),
         (Cell.from_path("/nope"), ""),
         (Cells.of(), ""),
+        ([ids["c"], "nope", ids["a"]], "a c"),
+        (Cells.of(ids["c"], ROOT).to_list(), "c"),
+        (partial(lambda name, c: c.name == name, "b"), "b"),
         # reads NULL for every one
         (lambda c: c.attributes.get_item("no", nu.NullForm()), ""),
         (Cell.from_id(ids["loose"]).name, ""),
@@ -131,6 +124,13 @@ async def test_a_test_is_a_selector_a_function_or_some_cells(cells, ids, named):
         assert await named(every.filter(test)) == fit
         left = [name for name in "a a1 deep a2 b b1 c".split() if name not in fit.split()]
         assert await named(every.exclude(test)) == " ".join(left)
+
+
+def test_what_can_be_no_test_is_refused():
+    for test in (Run.from_id("x"), Runs.tops(), 3, None):
+        for keep in (Cells.tops().filter, Cells.tops().exclude):
+            with pytest.raises(TypeError, match="a test is a function, a Cell or some to be one"):
+                keep(test)
 
 
 async def test_filters_go_on_from_filters(ids, named):
@@ -384,7 +384,7 @@ async def test_one_goes_around_many_and_away_again(cells, ids, read, named):
     assert await named(box.children()) == "b a2"
     await read(box.children().unwrap())
     assert await named(ROOT_CELL.children()) == "a b a2 c"
-    assert not await read(box.is_attached())
+    assert await read(box.is_top())
 
 
 #: Each change of many, on ``some``, with ``box`` for the one that needs a cell.
@@ -402,7 +402,7 @@ CHANGES = {
 
 @pytest.mark.parametrize("change", CHANGES)
 async def test_a_change_of_none_changes_nothing(cells, ids, change):
-    stored = kv.atomic(nu.List.of(Store.cells.extract(), Store.entries.extract()))
+    stored = kv.atomic(nu.List.of(Store.cells.extract(), Store.cell_children.extract()))
     was = await cells.run(stored)
     await cells.run(CHANGES[change](ROOT_CELL.select("nope"), Cell.from_id(ids["b"])))
     assert await cells.run(stored) == was

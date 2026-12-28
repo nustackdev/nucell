@@ -16,7 +16,7 @@ import nu
 import nustd.kv as kv
 import nustd.os
 from nucell.cell import Cell, add
-from nucell.run import Here, Run, rules, run, runs_of
+from nucell.run import Here, Runs, rules, run
 from nucell.spec import Spec
 from nucell.store import ROOT, Store, init_store
 from nucell_std.orchestration import restart, stop
@@ -46,7 +46,7 @@ def sign(text: nu.StrArg) -> nu.Nu:
 
 def flaky() -> nu.Nu:
     """Fail in the first run, and stay in the next."""
-    first = runs_of(Here.cell).count() == 1
+    first = Runs.by_cell(Here.cell).count() == 1
     return nu.IfDo(first, nu.raise_(RuntimeError, "not yet")) >> sign("better now")
 
 
@@ -86,7 +86,7 @@ def then(what: str, change: nu.Nu) -> nu.Nu:
     return nu.print(what) >> change >> nu.Delay(1)
 
 
-last = runs_of(engined).last()
+last = Runs.by_cell(engined).last()
 events = (
     then("begin", nu.print("  this is process", nustd.os.getpid()))
     >> then("edit sign", signed.set_content("orchestration.sign", "0.1.0", 'args = {"text": "ho"}'))
@@ -97,7 +97,7 @@ events = (
 
 def runs(cell: Cell) -> nu.Nu:
     """How each run of a cell ended."""
-    return nu.print(cell.path(), runs_of(cell).map(lambda id: Run.from_id(id).exit).to_list())
+    return nu.print(cell.path(), Runs.by_cell(cell).map(lambda run: run.exit).to_list())
 
 
 program = (

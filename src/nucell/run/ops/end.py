@@ -11,7 +11,7 @@ from nu.lang import UNSET, Unset
 from nucell.cell.ops.checks import given
 from nucell.errors import Refused
 from nucell.run.record import known
-from nucell.store import EXITS, Store
+from nucell.store import EXITS, GOING, Store
 
 
 if TYPE_CHECKING:
@@ -62,12 +62,14 @@ def end(run: nu.StrArg, exit: nu.StrArg, *, error: nu.StrArg | NoneArg | Unset =
         Refused: It has ended, ``exit`` is none of the three, or ``error`` is
             not a text or comes with another exit.
     """
-    record = Store.runs[_Args.run]
+    record, by_state = Store.runs[_Args.run], Store.indexes.runs.by_state
     ended = (
         nu.Reject(record.ended_at.exists(), "run ", _Args.run, " has ended", exc_cls=Refused)
         >> record.exit.set(_Exit(_Args.exit))
         >> nu.IfDo(_Args.error.is_(None).not_(), record.error.set(_Error(_Args.error, _Args.exit)))
         >> record.ended_at.set(nustd.time.time())
+        >> by_state[GOING].ids.del_item(_Args.run)
+        >> by_state[record.exit].ids.set_item(_Args.run, True)
     )
     values = given(exit=exit, error=None if error is UNSET else error)
     return kv.atomic(nu.let(_Args, ended, run=known(run), **values))

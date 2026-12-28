@@ -6,6 +6,7 @@ import enum
 import math
 
 import pytest
+from model import indexed
 
 import nu
 import nustd.kv as kv
@@ -56,7 +57,7 @@ async def test_a_part_is_replaced_and_the_rest_is_left(system, cell, part, value
     stored = await system.stored()
     await system.run(SETS[part](Cell.from_id(cell), value))
     stored["cells"][cell][part] = value
-    assert await system.stored() == stored
+    assert await system.stored() == indexed(stored)
 
 
 async def test_a_class_is_kept_as_it_is_given(system, cell):
@@ -117,9 +118,9 @@ async def test_a_rename_changes_the_name_and_no_entry(system, ids, cell):
     stored, team = await system.stored(), ids["team"]
     await system.run(Cell.from_id(cell).set_name("aide"))
     stored["cells"][cell]["name"] = "aide"
-    names = stored["indexes"]["by_name"][team]["ids"]
+    names = stored["indexes"]["child"][team]["ids"]
     names["aide"] = names.pop("helper")
-    assert await system.stored() == stored
+    assert await system.stored() == indexed(stored)
     assert await system.tree() == {"team": {"ideas": {}, "aide": {}}}
 
 
@@ -141,7 +142,7 @@ async def test_a_cell_may_be_given_the_name_it_has(system, cell):
     assert await system.stored() == stored
 
 
-async def test_detached_cells_can_share_a_name(system, ids):
+async def test_tops_can_share_a_name(system, ids):
     one, two = await system.made(make), await system.made(make)
     await system.run(Cell.from_id(one).set_name("team") >> Cell.from_id(two).set_name("team"))
     cells = (await system.stored())["cells"]
@@ -159,7 +160,7 @@ async def test_a_cell_with_a_parent_can_not_lose_its_name(system, ids):
     )
 
 
-async def test_root_and_a_detached_cell_can_lose_their_names(system, ids):
+async def test_any_top_can_lose_its_name(system, ids):
     await system.run(Cell.from_id(ROOT).set_name("home") >> Cell.from_id(ids["team"]).detach())
     for id in (ROOT, ids["team"]):
         await system.run(Cell.from_id(id).set_name(None))
@@ -210,14 +211,14 @@ async def test_set_attribute_adds_or_replaces_one(system, cell):
         >> Cell.from_id(cell).set_attribute("done", True)
     )
     stored["cells"][cell]["attributes"] = {"icon": "bot", "size": "big", "done": True}
-    assert await system.stored() == stored
+    assert await system.stored() == indexed(stored)
 
 
 async def test_remove_attribute_removes_one(system, cell):
     stored = await system.stored()
     await system.run(Cell.from_id(cell).remove_attribute("icon"))
     stored["cells"][cell]["attributes"] = {"size": 1}
-    assert await system.stored() == stored
+    assert await system.stored() == indexed(stored)
 
 
 async def test_remove_attribute_leaves_a_cell_without_it_as_it_is(system, cell):
@@ -273,7 +274,7 @@ async def test_the_class_is_changed_name_by_name(system, cell, was, change, now)
     stored = await system.stored()
     await system.run(change(Cell.from_id(cell)))
     stored["cells"][cell]["cls"] = now
-    assert await system.stored() == stored
+    assert await system.stored() == indexed(stored)
 
 
 async def test_a_name_that_is_no_slug_is_refused_whatever_the_class_is(system, ids, cell):

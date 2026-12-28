@@ -9,7 +9,7 @@ from run_specs import log
 
 import nu
 from nucell.cell import Cell, add
-from nucell.run import Here, run, runs_of
+from nucell.run import Here, Runs, run
 from nucell.spec import find_spec
 from nucell.store import ROOT
 from nucell_std.orchestration import restart, run_all, stop
@@ -66,7 +66,7 @@ async def test_a_failure_waits_for_the_others_and_then_names_the_ones_that_did(p
 
 
 async def test_each_can_be_tried_again(parents):
-    first = nu.IfDo(runs_of(Here.cell).count() < 3, FAILS)
+    first = nu.IfDo(Runs.by_cell(Here.cell).count() < 3, FAILS)
     job = parents.does("job", run_all(again="on-failure", tries=3, shortest=0))
     a = parents.does("a", first, job)
     await parents.run(job)

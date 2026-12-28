@@ -17,8 +17,7 @@ import nu
 from nu.lang import Null, is_null
 from nucell.lang.selector import Group, Holds, Word, parse_selector
 from nucell.store import Store
-
-from .walk import Walk, below
+from nucell.tree.walk import Walk, below
 
 
 if TYPE_CHECKING:
@@ -92,15 +91,15 @@ class Reader:
 
     Args:
         cells: The stored cells, by id.
-        entries: By id: what is directly inside, in order.
+        children: By id: what is directly inside, in order.
         parents: By id: the parent.
 
     What was read and found out is kept at hand for a while, so use one for one
     read. It can be of many cells: each says what ``:scope`` is.
     """
 
-    def __init__(self, cells: Mapping, entries: Mapping, parents: Mapping) -> None:
-        self._entries = entries
+    def __init__(self, cells: Mapping, children: Mapping, parents: Mapping) -> None:
+        self._children = children
         keep = lru_cache(KEPT)
         self._texts = keep(lambda id: _Texts(id, cells))
         self._parent = keep(parents.get)
@@ -130,7 +129,7 @@ class Reader:
     def below(self, id: str, selector: Selector) -> Iterator[str]:
         """The cells inside the cell, which is ``:scope``, that fit, in tree order."""
         depth, scope = _depth(selector), _scope(id, selector)
-        inside = () if depth == 0 else below(id, self._entries, depth)
+        inside = () if depth == 0 else below(id, self._children, depth)
         return (at for at in inside if self._fits_from(at, selector, scope))
 
     def _fits_from(self, id: str, selector: Selector, scope: str | None) -> bool:
@@ -150,7 +149,7 @@ class Reader:
         return () if parent is None else (parent,)
 
     def _inside(self, id: str) -> Iterable[str]:
-        return self._entries[id]["children"]
+        return self._children[id]["ids"]
 
     def _before(self, id: str) -> Sequence[str]:
         return self._beside(id)[0]
@@ -274,8 +273,8 @@ def _depth_of(line: Line) -> int | None:
 
 
 @nu.host
-def _Reader(cells: Mapping, entries: Mapping, parents: Mapping) -> Reader:  # noqa: N802
-    return Reader(cells, entries, parents)
+def _Reader(cells: Mapping, children: Mapping, parents: Mapping) -> Reader:  # noqa: N802
+    return Reader(cells, children, parents)
 
 
 @nu.host
@@ -302,7 +301,7 @@ def reader() -> nu.Nu:
     Hold one for many uses of what is below, in the same ``atomic``, and what
     they all look at is read once.
     """
-    return _Reader(Store.cells, Store.entries, Store.indexes.parents)
+    return _Reader(Store.cells, Store.cell_children, Store.indexes.cells.parent)
 
 
 def matches(cell: nu.StrArg, selector: nu.StrArg, by: nu.Nu | None = None) -> nu.Nu:

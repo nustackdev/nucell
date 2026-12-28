@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 
 import nu
 import nustd.kv as kv
-from nucell.run import Here, run, runs_of
+from nucell.run import Here, Runs, run
 from nucell_std.state import state
 from nucell_std.sys.ctl import CTL, attempts, start, status, ticket
 from nucell_std.sys.ctl.shapes import kept
@@ -36,7 +36,7 @@ class _Gate(nu.Shape):
 def gated(then: nu.Nu | None = None) -> nu.Nu:
     """A program that ends once the gate of its cell was opened for this run."""
     opened = state(_Gate).opened
-    enough = kv.atomic(opened.fallback(0)) >= runs_of(Here.cell).count()
+    enough = kv.atomic(opened.fallback(0)) >= Runs.by_cell(Here.cell).count()
     waits = nu.WaitUntil(kv.atomic(opened.on_change()), enough)
     return waits if then is None else waits >> then
 

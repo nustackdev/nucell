@@ -5,13 +5,14 @@ from __future__ import annotations
 import threading
 
 import pytest
-from cell_model import Held, grow, none, seeded
+from cell_model import TO_MANY, TO_ONE, Held, grow, none, seeded
 
 import nu
 import nustd.kv as kv
 from nucell.cell import Cell, add, make, ops
 from nucell.errors import Missing, NucellError, Refused
 from nucell.store import ROOT
+from nucell.tree import One
 
 
 BOTH = pytest.mark.parametrize("cells", ["memory", "sqlite"], indirect=True)
@@ -27,9 +28,9 @@ def ids(cells):
     │   └── helper
     └── status
 
-    old             detached
+    old             a top
     └── draft
-    (loose)         detached, with no name
+    (loose)         a top, with no name
     """
     team = cells.made(add, ROOT, "team", cls=["board"])
     old = cells.made(add, ROOT, "old")
@@ -49,16 +50,13 @@ def ids(cells):
     return ids
 
 
-TO_ONE = ("parent", "first_child", "last_child", "next", "previous", "top")
-TO_MANY = ("children", "descendants", "ancestors", "siblings", "next_all", "previous_all")
-
-
 def looks(name, **what):
     """All that can be read of a cell. What is left out is empty."""
     empty = {"name": name, "cls": [], "attributes": {}, "path": None}
     content = {"spec": None, "version": None, "args": None}
     steps = dict.fromkeys(TO_ONE) | {step: [] for step in TO_MANY}
-    return {"exists": True, "is_attached": "path" in what, **empty, **content, **steps, **what}
+    is_top = "parent" not in what and "exists" not in what
+    return {"exists": True, "is_top": is_top, **empty, **content, **steps, **what}
 
 
 WORLD = {
@@ -142,7 +140,7 @@ async def look(cells, cell, ids):
     has = ("name", "cls", "attributes", "spec", "version", "args")
     seen = {what: none(await cells.run(getattr(cell, what))) for what in has}
     seen["exists"] = await cells.run(cell.exists())
-    seen["is_attached"] = await cells.run(cell.is_attached())
+    seen["is_top"] = await cells.run(cell.is_top())
     seen["path"] = none(await cells.run(cell.path()))
     for step in TO_ONE:
         seen[step] = names.get(none(await cells.run(getattr(cell, step)())))
@@ -154,7 +152,7 @@ async def look(cells, cell, ids):
 
 def test_look_covers_every_public_read():
     """A new property or method on ``Cell`` needs a place in this file."""
-    public = {name for name in vars(Cell) if not name.startswith("_")}
+    public = {name for name in {**vars(One), **vars(Cell)} if not name.startswith("_")}
     others = {"from_path", "from_id", "id", "contains", "is_before"}
     others |= {"select", "select_one", "matches", "closest"}
     watches = {"on_change", "on_content_change", "on_entry_change", "on_children_change"}
@@ -412,8 +410,8 @@ NOWHERE = [
     (lambda ids: Cell.from_path("/nope"), "at /nope: no nope in root"),
     (lambda ids: Cell.from_path("/team/a/b"), "at /team/a/b: no a in {team}"),
     (lambda ids: Cell.from_path("/team/../.."), "at /team/../..: no .. in root"),
-    (lambda ids: Cell.from_id(ROOT).parent(), "at ..: no .. in root"),
-    (lambda ids: Cell.from_id(ids["old"]).parent(), "at ..: no .. in {old}"),
+    (lambda ids: Cell.from_id(ROOT).parent(), "above root, which has no parent"),
+    (lambda ids: Cell.from_id(ids["old"]).parent(), "above {old}, which has no parent"),
     (lambda ids: Cell.from_id(ids["old"]) / "draft/x", "at draft/x: no x in {draft}"),
     (lambda ids: Cell.from_path("/status") / "../zip", "at ../zip: no zip in root"),
     (lambda ids: Cell.from_id("nope"), "nope"),
@@ -424,7 +422,7 @@ NOWHERE = [
     # a path or an id that reads NULL
     (
         lambda ids: Cell.from_path(Cell.from_id(ids["old"]).path()),
-        "at the path <NULL {old}, which is de",
+        "at the path <NULL {old}, which is not under root",
     ),
     (lambda ids: Cell.from_path(Cell.from_id("nope").name), "at the path <NULL "),
     (lambda ids: Cell.from_id(ROOT) / Cell.from_id(ids["loose"]).name, "at the path <NULL "),
@@ -582,7 +580,7 @@ async def test_a_step_reads_no_more_children_than_it_needs(cells, row, step, lea
     """One more may be looked at, to know where to stop."""
     term = step(row)
     assert (cells.run_sync(term) if how == "sync" else await cells.run(term)) == row[leads_to]
-    in_order = ("entries", ROOT, "children", "__order__")
+    in_order = ("cell_children", ROOT, "ids", "__order__")
     came_by = [key for key in cells.scanned if key[1:5] == in_order and len(key) > 5]
     assert 1 <= len(set(came_by)) <= most + 1
 
@@ -592,13 +590,13 @@ async def test_a_walk_down_opens_a_cell_only_when_it_gets_there(cells, row):
     assert await cells.run(third) == await cells.run(Cell.from_id(row[1]).first_child())
     cells.keys.clear()
     await cells.run(third)
-    assert [id for id in cells.read("entries") if id in row] == row[:2]
+    assert [id for id in cells.read("cell_children") if id in row] == row[:2]
 
 
 async def test_a_walk_up_reads_no_further_than_it_is_pulled(cells, ids):
     cells.keys.clear()
     assert await cells.run(Cell.from_id(ids["ideas"]).ancestors().first()) == ids["team"]
-    assert cells.read("indexes", "parents") == [ids["ideas"]]
+    assert cells.read("indexes", "cells", "parent") == [ids["ideas"]]
 
 
 # --- random trees ---
@@ -619,7 +617,7 @@ async def test_every_walk_on_a_random_tree_goes_where_the_spec_says(cells, seed,
         has = tuple([await read(what) for what in (cell.name, cell.cls, cell.attributes)])
         assert has == tree.cells[id], said
         assert await read(cell.path()) == tree.path(id), said
-        assert await read(cell.is_attached()) == tree.is_attached(id), said
+        assert await read(cell.is_top()) == tree.is_top(id), said
         for step in TO_ONE:
             assert await read(getattr(cell, step)()) == getattr(tree, step)(id), f"{step}, {said}"
         for step in TO_MANY:

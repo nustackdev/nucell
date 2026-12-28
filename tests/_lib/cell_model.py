@@ -41,6 +41,8 @@ if TYPE_CHECKING:
 
 __all__ = [
     "BLANK",
+    "TO_MANY",
+    "TO_ONE",
     "Cells",
     "Held",
     "Meaning",
@@ -57,6 +59,10 @@ __all__ = [
 
 #: Seconds a notice may take on a very busy machine. Reached only when something is broken.
 PATIENCE = 30
+
+#: The walks from one, by where they lead.
+TO_ONE = ("parent", "first_child", "last_child", "next", "previous", "top")
+TO_MANY = ("children", "descendants", "ancestors", "siblings", "next_all", "previous_all")
 
 
 class Held(nu.Shape):
@@ -98,7 +104,7 @@ class Cells:
         return self.held["id"]
 
     def read(self, *at: str) -> list[str]:
-        """The cells asked for under ``at``, eg ``"cells"`` or ``"indexes", "parents"``, each once."""
+        """The cells asked for under ``at``, eg ``"cells"`` or ``"indexes", "cells", "parent"``, each once."""
         rows = [key[1:] for key in self.keys if key[1 : len(at) + 1] == at]
         return list(dict.fromkeys(row[len(at)] for row in rows if len(row) > len(at)))
 
@@ -150,7 +156,7 @@ def open_cells(kind: str, tmp_path: Path) -> Iterator[Cells]:
 
 @dataclass
 class Tree:
-    """Cells and entries as plain data."""
+    """Cells and their children as plain data."""
 
     #: By id: its name or ``None``, its class, its attributes.
     cells: dict[str, tuple[str | None, list, dict]]
@@ -205,8 +211,8 @@ class Tree:
     def top(self, id: str) -> str:
         return [id, *self.ancestors(id)][-1]
 
-    def is_attached(self, id: str) -> bool:
-        return self.top(id) == ROOT
+    def is_top(self, id: str) -> bool:
+        return self.parent(id) is None
 
     def contains(self, id: str, other: str) -> bool:
         return other in (id, *self.below(id))
@@ -352,7 +358,7 @@ def seeded(seed: int) -> random.Random:
 
 
 def grow(cells: Cells, rng: random.Random, size: int) -> Tree:
-    """Make about ``size`` random cells, some moved, some detached, and return them as a ``Tree``."""
+    """Make about ``size`` random cells, some moved, some taken out, and return them as a ``Tree``."""
     tree = Tree({ROOT: (None, [], {})}, {ROOT: []})
 
     def free(parent: str, id: str | None = None) -> list[str]:

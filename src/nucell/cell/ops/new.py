@@ -7,14 +7,16 @@ from typing import TYPE_CHECKING
 import nu
 import nustd.kv as kv
 from nu.lang import UNSET, Unset
-from nucell.cell.walk import Below, known
+from nucell.cell.reach import CELLS, known
 from nucell.errors import Refused
 from nucell.store import Store, new_cell, new_id
+from nucell.tree.walk import Below
 
 from .cell import mark
 from .checks import Args, Slug, given
 from .content import fill, fill_given
 from .entry import child_before, seat
+from .facts import write_attributes, write_class, write_name
 
 
 if TYPE_CHECKING:
@@ -46,7 +48,7 @@ def _set_up(cell: nu.Ref, values: dict[str, nu.Nu]) -> nu.Nu:
     """Write the new ``cell`` with those of the ``values`` in ``Args`` that are about itself."""
     made = new_cell(cell)
     if "name" in values:
-        made = made >> Store.cells[cell].name.set(Slug(Args.name))
+        made = made >> write_name(cell, Slug(Args.name))
     made = made >> mark(cell, values)
     return made >> fill_given(cell) if "spec" in values else made
 
@@ -70,7 +72,7 @@ def _where(
 
 def _spot(where: Collection[str]) -> nu.Nu:
     """The child of ``Args.parent`` to go after, as ``where`` says: the last when it is empty."""
-    children = Store.entries[Args.parent].children
+    children = Store.cell_children[Args.parent].ids
     if "before" in where:
         return child_before(children, Args.before)
     if "after" in where:
@@ -83,7 +85,7 @@ def _side_fits(where: Collection[str]) -> nu.Nu:
     """Refuse a ``before`` or ``after`` that is no child of ``Args.parent``."""
     for name, side in (("before", Args.before), ("after", Args.after)):
         if name in where:
-            is_child = Store.entries[Args.parent].children.contains(side)
+            is_child = Store.cell_children[Args.parent].ids.contains(side)
             return nu.Ensure(is_child, side, " is not a child of ", Args.parent, exc_cls=Refused)
     return nu.Noop()
 
@@ -98,7 +100,7 @@ def make(
     args: nu.StrArg | Unset = UNSET,
     into: nu.Ref | Unset = UNSET,
 ) -> Change:
-    """Make a new cell, detached. What is not given it doesn't have.
+    """Make a new cell, a top. What is not given it doesn't have.
 
     Args:
         name: Its name. It needs one to be placed.
@@ -115,7 +117,7 @@ def make(
         TypeError: A spec without a version, or a version or args without a spec, at build.
     """
     values = given(name=name, classes=cls, attributes=attributes) | _content(spec, version, args)
-    made = _set_up(Args.cell, values) >> Store.indexes.detached.set_item(Args.cell, True)
+    made = _set_up(Args.cell, values) >> Store.indexes.cells.tops.set_item(Args.cell, True)
     if into is not UNSET:
         made = made >> into.set(Args.cell)
     return kv.atomic(nu.let(Args, made, cell=new_id(), **values))
@@ -138,7 +140,7 @@ def add(
     """Make a cell and place it, in one. Last, unless told otherwise.
 
     Args:
-        parent: The cell to put it into. It may be detached itself.
+        parent: The cell to put it into. It may be a top itself.
         name: Its name.
         first: Put it before every other child.
         before: A child of ``parent`` to put it before.
@@ -173,15 +175,15 @@ class _Copies(nu.Shape):
 
 
 def _copy(cell: nu.Ref, new: nu.Ref) -> nu.Nu:
-    """Write ``new`` with what ``cell`` has and holds. Not where it is, nor what is inside."""
-    held, copy, content = Store.cells[cell], Store.cells[new], Store.content[cell]
+    """Write ``new`` with what ``cell`` has and holds. Not its name, where it is or what is inside."""
+    held, content = Store.cells[cell], Store.cell_content[cell]
     return (
         new_cell(new)
-        >> nu.IfDo(held.name.exists(), copy.name.set(held.name))
-        >> copy.cls.set(held.cls)
-        >> copy.attributes.set(held.attributes.extract())
+        >> write_class(new, held.cls)
+        >> write_attributes(new, held.attributes.extract())
         >> nu.IfDo(
-            Store.content.contains(cell), fill(new, content.spec, content.version, content.args)
+            Store.cell_content.contains(cell),
+            fill(new, content.spec, content.version, content.args),
         )
     )
 
@@ -193,26 +195,29 @@ def clone(
     name: nu.StrArg | Unset = UNSET,
     into: nu.Ref,
 ) -> Change:
-    """Make a copy of a cell, detached, and with ``subtree`` of all inside it."""
-    parents, copies = Store.indexes.parents, _Copies.ids
+    """Make a copy of a cell, a top, and with ``subtree`` of all inside it."""
+    parents, copies = Store.indexes.cells.parent, _Copies.ids
 
     def copied(cell: nu.Ref, new: nu.Ref) -> nu.Nu:
         # A parent comes before what is inside it, so its copy is there.
         parent = copies[parents[cell]]
-        last = Store.entries[parent].children.last(default="")
+        last = Store.cell_children[parent].ids.last(default="")
         enter = nu.let(lambda parent, at: seat(new, parent, at), parent=parent, at=last)
+        held = Store.cells[cell].name
+        named = nu.IfDo(held.exists(), write_name(new, held))
+        if name is not UNSET:
+            named = nu.IfDo(cell == Args.cell, write_name(new, Slug(Args.name)), named)
         return (
             _copy(cell, new)
+            >> named
             >> copies.set_item(cell, new)
-            >> nu.IfDo(cell != Args.cell, enter, Store.indexes.detached.set_item(new, True))
+            >> nu.IfDo(cell != Args.cell, enter, Store.indexes.cells.tops.set_item(new, True))
         )
 
     top = nu.List.of(Args.cell)
-    cells = nu.If(Args.subtree, top + nu.Collect(Below(Args.cell)), top)
+    cells = nu.If(Args.subtree, top + nu.Collect(Below(CELLS, Args.cell)), top)
     copy = copies[Args.cell]
     made = nu.ForEachDo(cells, lambda cell: nu.let(copied, cell=cell, new=new_id()))
-    if name is not UNSET:
-        made = made >> Store.cells[copy].name.set(Slug(Args.name))
     values = given(subtree=subtree, name=name)
     return kv.atomic(
         nu.let(Args, nu.let(_Copies, made >> into.set(copy), ids={}), cell=known(cell), **values)

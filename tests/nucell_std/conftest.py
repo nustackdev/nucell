@@ -6,7 +6,7 @@ from contextlib import contextmanager
 
 import pytest
 from cell_model import open_cells
-from run_model import Runs
+from run_model import Runs as Running
 from virtuals import Navigator
 from virtuals.codecs import BinaryCodec, NoOpCodec
 from virtuals.observers.mem import InMemoryObserver
@@ -17,7 +17,7 @@ from virtuals.tkv.transport import InMemoryTransport
 
 from nu.core.reactive import ObserverProtocol
 from nucell.cell import Cell
-from nucell.run import Run, runs_of
+from nucell.run import Run, Runs
 from nucell.store import ROOT
 from nucell_std.state import State
 
@@ -33,10 +33,10 @@ def cells(tmp_path):
 def runs(cells):
     """``cells``, to run some of them."""
     cells.held["log"] = []
-    return Runs(cells)
+    return Running(cells)
 
 
-class Parents(Runs):
+class Parents(Running):
     """``Runs`` with a ``State`` store, that also tells how the runs of a cell went."""
 
     def does(self, name, term, parent=ROOT, cls=()):
@@ -46,7 +46,7 @@ class Parents(Runs):
 
     def ids(self, cell):
         """The ids of the runs of ``cell``, in order."""
-        return self.cells.run_sync(runs_of(cell).to_list())
+        return self.cells.run_sync(Runs.by_cell(cell).to_list())
 
     def exits(self, cell):
         """How each run of ``cell`` ended, ``None`` for one that is going."""

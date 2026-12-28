@@ -2,6 +2,7 @@
 
 - ``system``: in memory. ``open_store`` opens one on any other store.
 - ``cells``: also tells which keys were read and what a watch heard.
+- ``read``: runs a term in ``cells``, by the ``how`` of the test.
 - ``runs``: makes cells with a Spec and runs them.
 - ``traced`` and ``small_and_large``: count what goes in and out of the store.
 """
@@ -13,7 +14,7 @@ from dataclasses import dataclass, field
 
 import pytest
 from cell_model import open_cells
-from model import Labels, check_store
+from model import LISTED, Labels, check_store, used
 from run_model import Runs
 from virtuals import Navigator
 from virtuals.codecs import BinaryCodec
@@ -36,7 +37,10 @@ MADE = nu.compile(Made.id)
 STORED = nu.compile(
     kv.atomic(
         nu.Dict.of(
-            cells=Store.cells, entries=Store.entries, content=Store.content, indexes=Store.indexes
+            cells=Store.cells,
+            cell_children=Store.cell_children,
+            cell_content=Store.cell_content,
+            indexes=Store.indexes.cells,
         )
     )
 )
@@ -69,18 +73,22 @@ class OpenStore:
         return (await nu.aeval(program, self.ctx))[0]
 
     async def stored(self):
-        """Everything stored but ``info``, once it is found to agree. Children are lists, in order."""
+        """Everything stored of cells, once it is found to agree.
+
+        Children are lists, in order. Rows of an index that list nothing are left out.
+        """
         stored = await self._read(STORED)
         check_store(stored)
-        entries = {id: {"children": list(e["children"])} for id, e in stored["entries"].items()}
-        return stored | {"entries": entries}
+        children = {id: {"ids": list(e["ids"])} for id, e in stored["cell_children"].items()}
+        indexes = stored["indexes"] | {by: used(stored["indexes"][by]) for by in LISTED}
+        return stored | {"cell_children": children, "indexes": indexes}
 
     async def tree(self):
         """The names under root, nested, once everything stored is found to agree."""
         stored = await self.stored()
 
         def under(id):
-            children = stored["entries"][id]["children"]
+            children = stored["cell_children"][id]["ids"]
             return {stored["cells"][child]["name"]: under(child) for child in children}
 
         return under(ROOT)
@@ -143,6 +151,16 @@ def cells(request, tmp_path):
     """An empty system, in memory unless a test asks for another storage."""
     with open_cells(getattr(request, "param", "memory"), tmp_path) as cells:
         yield cells
+
+
+@pytest.fixture
+def read(cells, how):
+    """Runs a term in one of the two ways."""
+
+    async def read(term):
+        return cells.run_sync(term) if how == "sync" else await cells.run(term)
+
+    return read
 
 
 @pytest.fixture

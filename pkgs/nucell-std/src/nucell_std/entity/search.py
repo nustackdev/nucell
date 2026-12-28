@@ -43,7 +43,7 @@ def search(
     """One page of the items of ``kind`` its ``match`` holds for: at most ``limit`` cells past ``after``.
 
     A bare read of ``State`` alone: put it in an ``atomic``, one per page. A
-    detached cell keeps its items, so they are found too.
+    cell that is not under root keeps its items, so they are found too.
 
     Args:
         kind: The kind, a class that has ``match``.

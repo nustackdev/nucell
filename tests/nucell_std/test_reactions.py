@@ -9,7 +9,7 @@ import nu
 import nustd.kv as kv
 from nucell.cell import Cell
 from nucell.errors import Exists, Missing, Refused
-from nucell.run import Run, runs_of
+from nucell.run import Run, Runs
 from nucell.spec import find_spec
 from nucell_std.state import state
 from nucell_std.sys import init_sys
@@ -185,11 +185,9 @@ async def test_a_mistake_shows_in_its_run_and_the_others_go_on(system):
         await system.changes()
         await system.asked(system.indexer, 1)
         for name, why in {"text": "nope", "place": "nowhere"}.items():
-            failed = runs_of(system.child(name)).first()
-            await system.until(
-                lambda run=failed: system.read(Run.from_id(run).error.fallback(None))
-            )
-            assert why in system.read(Run.from_id(failed).error)
+            failed = Runs.by_cell(system.child(name)).first()
+            await system.until(lambda run=failed: system.read(run.error.fallback(None)))
+            assert why in system.read(failed.error)
 
 
 def test_what_cannot_be_added_or_removed_is_refused(system):

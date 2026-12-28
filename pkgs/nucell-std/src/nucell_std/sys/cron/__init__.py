@@ -9,8 +9,8 @@
     remove(cell)                               # none of them
 
 They only write the times, also while nothing runs, and a cell can have one of
-each. They are by id, so they hold for a cell that is detached: ``remove`` them
-first. What a wake does is up to ``ctl``: a cell that is running runs once more
+each. They are by id, so they hold for a cell that is taken out of the tree:
+``remove`` them first. What a wake does is up to ``ctl``: a cell that is running runs once more
 afterwards, one that is stopped stays so.
 
 - :mod:`.shapes`: the times, in the State of the cell.

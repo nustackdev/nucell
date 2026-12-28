@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import pytest
+from model import indexed
 
 import nu
 import nustd.kv as kv
@@ -16,14 +17,14 @@ async def names(system, cell):
     return await system.run(Cell.from_id(cell).children().map(lambda c: c.name).to_list())
 
 
-async def test_make_gives_a_detached_cell_with_nothing_on_it(system, ids):
+async def test_make_gives_a_top_with_nothing_on_it(system, ids):
     tree, stored = await system.tree(), await system.stored()
     id = await system.made(make)
     stored["cells"][id] = {"cls": [], "attributes": {}}
-    stored["entries"][id] = {"children": []}
-    stored["indexes"]["by_name"][id] = {"ids": {}}
-    stored["indexes"]["detached"][id] = True
-    assert await system.stored() == stored
+    stored["cell_children"][id] = {"ids": []}
+    stored["indexes"]["child"][id] = {"ids": {}}
+    stored["indexes"]["tops"][id] = True
+    assert await system.stored() == indexed(stored)
     assert await system.tree() == tree
 
 
@@ -34,15 +35,15 @@ async def test_make_takes_all_a_cell_can_have(system):
     stored = await system.stored()
     assert stored["cells"][made] == stored["cells"][added]
     assert stored["cells"][made]["name"] == "x"
-    assert stored["content"][made] == stored["content"][added]
-    assert set(stored["indexes"]["detached"]) == {made}
+    assert stored["cell_content"][made] == stored["cell_content"][added]
+    assert set(stored["indexes"]["tops"]) == {ROOT, made}
     with pytest.raises(TypeError, match=r"^a content is a spec and a version"):
         make(spec="x.a")
     await system.refused(make("a b"), Refused, "^the name 'a b' is not a slug$")
     await system.refused(make(name=Cell.from_path("/nope").name), Refused, "^name is missing")
 
 
-async def test_a_cell_is_made_detached_then_named_and_placed(system):
+async def test_a_cell_is_made_as_a_top_then_named_and_placed(system):
     id = await system.made(make)
     await system.refused(Cell.from_id(ROOT).append(id), Refused, f"^cell {id} has no name$")
     await system.run(Cell.from_id(id).set_name("draft") >> Cell.from_id(ROOT).append(id))
@@ -54,12 +55,12 @@ async def test_add_writes_a_cell_and_an_entry_and_nothing_else(system, ids):
     id = await system.made(add, team, "notes", cls=["web", "board"], attributes={"icon": "bot"})
     cell = {"name": "notes", "cls": ["web", "board"], "attributes": {"icon": "bot"}}
     stored["cells"][id] = cell
-    stored["entries"][id] = {"children": []}
-    stored["entries"][team]["children"].append(id)
-    stored["indexes"]["parents"][id] = team
-    stored["indexes"]["by_name"][id] = {"ids": {}}
-    stored["indexes"]["by_name"][team]["ids"]["notes"] = id
-    assert await system.stored() == stored
+    stored["cell_children"][id] = {"ids": []}
+    stored["cell_children"][team]["ids"].append(id)
+    stored["indexes"]["parent"][id] = team
+    stored["indexes"]["child"][id] = {"ids": {}}
+    stored["indexes"]["child"][team]["ids"]["notes"] = id
+    assert await system.stored() == indexed(stored)
 
 
 async def test_add_with_a_name_alone_gives_no_class_and_no_attributes(system):
@@ -82,12 +83,12 @@ async def test_cells_under_different_parents_can_have_the_same_name(system, ids)
     assert await system.tree() == {"team": {"ideas": {"team": {}}, "helper": {"team": {}}}}
 
 
-async def test_a_new_cell_can_go_under_a_detached_one(system):
+async def test_a_new_cell_can_go_under_any_top(system):
     loose = await system.made(make)
     id = await system.made(add, loose, "x")
     stored = await system.stored()
-    assert stored["indexes"]["parents"] == {id: loose}
-    assert set(stored["indexes"]["detached"]) == {loose}
+    assert stored["indexes"]["parent"] == {id: loose}
+    assert set(stored["indexes"]["tops"]) == {ROOT, loose}
     assert await system.tree() == {}
 
 
@@ -181,12 +182,11 @@ async def test_a_copy_has_what_the_cell_has_and_an_id_of_its_own(system, ids):
     stored = await system.stored()
     copy = await system.made(team.clone)
     stored["cells"][copy] = {"name": "team", "cls": ["web", "web"], "attributes": {"size": 1}}
-    stored["entries"][copy] = {"children": []}
-    stored["content"][copy] = CONTENT
-    stored["indexes"]["by_name"][copy] = {"ids": {}}
-    stored["indexes"]["by_spec"]["x.a"]["ids"][copy] = True
-    stored["indexes"]["detached"][copy] = True
-    assert await system.stored() == stored
+    stored["cell_children"][copy] = {"ids": []}
+    stored["cell_content"][copy] = CONTENT
+    stored["indexes"]["child"][copy] = {"ids": {}}
+    stored["indexes"]["tops"][copy] = True
+    assert await system.stored() == indexed(stored)
     await system.run(Cell.from_id(copy).set_attribute("size", 2) >> team.add_class("new"))
     cells = (await system.stored())["cells"]
     assert cells[ids["team"]]["attributes"] == {"size": 1}
@@ -210,7 +210,7 @@ async def test_root_and_a_cell_with_no_name_can_be_copied(system, ids):
     copy = await system.made(Cell.from_id(ROOT).clone, subtree=nu.Int(1) == 1)
     stored = await system.stored()
     assert "name" not in stored["cells"][copy]
-    assert len(stored["entries"][copy]["children"]) == 1
+    assert len(stored["cell_children"][copy]["ids"]) == 1
     await system.refused(Cell.from_id(ROOT).append(copy), Refused, "has no name$")
     await system.run(Cell.from_id(copy).set_name("home"))
 

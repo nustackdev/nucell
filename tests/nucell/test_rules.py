@@ -18,7 +18,7 @@ from nu.engine.validation import ValidationError
 from nu.meta import PyBrace
 from nucell.cell import Cell, add
 from nucell.errors import Unbuildable
-from nucell.run import Here, Rules, RulesRef, Run, rules, run, runs_of
+from nucell.run import Here, Rules, RulesRef, Run, Runs, rules, run
 from nucell.store import ROOT
 
 
@@ -101,7 +101,7 @@ async def test_the_rules_can_be_any_term_that_yields_them(runs, card, given):
     assert runs.said == ["a", "hi", "/a"]
 
 
-async def test_a_detached_cell_is_matched_by_what_it_has(runs, card):
+async def test_a_cell_that_is_not_under_root_is_matched_by_what_it_has(runs, card):
     await runs.cells.run(Cell.from_id(card).detach())
     both = {".wide": says("a"), "board .wide": says("b")}
     await runs.cells.run(rules(both, body=run(card)))
@@ -127,7 +127,7 @@ async def test_the_rules_are_matched_in_the_commit_that_begins_the_run(runs, car
     class Looks:
         @property
         def pairs(self):
-            seen.append(runs.cells.run_sync(runs_of(card).to_list()))
+            seen.append(runs.cells.run_sync(Runs.by_cell(card).to_list()))
             return ()
 
     await nu.arun(run(card), runs.cells.ctx.bind(Rules, Looks()))
@@ -207,7 +207,7 @@ async def test_a_transform_has_the_here_of_the_cell_it_is_around(runs):
     child = runs.cell("child", "say")
     outer = runs.does("outer", run(child))
     await runs.cells.run(rules({"*": tells}, body=run(outer)))
-    ids = [(await runs.cells.run(runs_of(cell).to_list()))[0] for cell in (outer, child)]
+    ids = [(await runs.cells.run(Runs.by_cell(cell).to_list()))[0] for cell in (outer, child)]
     assert runs.said == [outer, "/outer", ids[0], child, "/child", ids[1], "hi"]
 
 
@@ -237,7 +237,7 @@ async def test_a_transform_can_catch_the_error_of_the_program(runs):
     caught = rules({"*": lambda program: nu.TryCatch(program, catch=log("caught"))}, body=run(cell))
     await runs.cells.run(caught)
     assert runs.said == ["caught"]
-    (id,) = await runs.cells.run(runs_of(cell).to_list())
+    (id,) = await runs.cells.run(Runs.by_cell(cell).to_list())
     assert await runs.cells.run(Run.from_id(id).exit) == "ok"
 
 
@@ -298,7 +298,7 @@ async def test_a_transform_that_gives_no_program_is_unbuildable(
     assert message.startswith(f"cell /board/card ({card}) does not build from running.say: ")
     assert reason in message
     assert isinstance(raised.value.__cause__, cause)
-    (id,) = await runs.cells.run(runs_of(card).to_list())
+    (id,) = await runs.cells.run(Runs.by_cell(card).to_list())
     exit, error = await runs.cells.run(nu.Tuple.of(Run.from_id(id).exit, Run.from_id(id).error))
     assert exit == "failed"
     assert reason in error
@@ -325,7 +325,7 @@ async def test_a_transform_that_fails_while_it_runs_fails_the_run(runs, card):
 
     with pytest.raises(ZeroDivisionError):
         await runs.cells.run(rules({"*": fails}, body=run(card)))
-    (id,) = await runs.cells.run(runs_of(card).to_list())
+    (id,) = await runs.cells.run(Runs.by_cell(card).to_list())
     exit, error = await runs.cells.run(nu.Tuple.of(Run.from_id(id).exit, Run.from_id(id).error))
     assert (exit, error) == ("failed", "ZeroDivisionError: division by zero")
     assert runs.said == ["hi"]
@@ -364,7 +364,7 @@ async def test_a_transform_that_waits_is_cancelled_with_the_run(runs, card):
         task.cancel()
         await asyncio.wait([task])
     assert runs.said == ["hi", "out"]
-    (id,) = await runs.cells.run(runs_of(card).to_list())
+    (id,) = await runs.cells.run(Runs.by_cell(card).to_list())
     assert await runs.cells.run(Run.from_id(id).exit) == "cancelled"
 
 

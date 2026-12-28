@@ -2,6 +2,7 @@
 
 - :class:`Model`: the structure and the changes, as the spec says them. Slow and simple.
 - :func:`check_store`: the rules a store obeys whatever was done to it.
+- :func:`listed`: what the indexes hold, by a scan.
 - :class:`Change` and :func:`random_steps`: changes as data, so a run can be played again.
 - :func:`play`: the same steps on a real system and on the model, compared after each one.
 - :func:`outcomes`: what a run gets to see, by the model alone.
@@ -64,7 +65,7 @@ class Model:
         return [] if cell is None else [cell, *self.upwards(self.parent(cell))]
 
     def path(self, cell):
-        """The path to ``cell``, ``None`` when it is detached."""
+        """The path to ``cell``, ``None`` when it is not under root."""
         *line, top = self.upwards(cell)
         names = [self.cells[id]["name"] for id in reversed(line)]
         return "/" + "/".join(names) if top == ROOT else None
@@ -320,33 +321,63 @@ def _is_value(value):
 # --- the rules of a store ---
 
 
+#: The indexes that list cells by a word, and the words of a cell and its content for each.
+LISTED = {
+    "by_name": lambda cell, content: [cell["name"]] if "name" in cell else [],
+    "by_class": lambda cell, content: cell["cls"],
+    "by_attribute": lambda cell, content: cell["attributes"],
+    "by_spec": lambda cell, content: [content["spec"]] if content else [],
+}
+
+
+def listed(stored):
+    """What the indexes in ``LISTED`` have to hold, by a scan of every cell."""
+    rows = {by: {} for by in LISTED}
+    for id, cell in stored["cells"].items():
+        for by, words in LISTED.items():
+            for word in words(cell, stored["cell_content"].get(id)):
+                rows[by].setdefault(word, {"ids": {}})["ids"][id] = True
+    return rows
+
+
+def used(rows):
+    """The rows of an index that list something. One that was used once stays, empty."""
+    return {word: row for word, row in rows.items() if row["ids"]}
+
+
+def indexed(stored):
+    """``stored`` with the indexes in ``LISTED`` as its cells ask for, for one that was changed by hand."""
+    return stored | {"indexes": stored["indexes"] | listed(stored)}
+
+
 def check_store(stored):
-    """That cells, entries and indexes agree and form one tree, detached ones beside it."""
+    """That cells, their children and the indexes agree and form trees."""
     cells, indexes = stored["cells"], stored["indexes"]
-    children = {id: list(entry["children"]) for id, entry in stored["entries"].items()}
+    children = {id: list(row["ids"]) for id, row in stored["cell_children"].items()}
     placed = [(child, parent) for parent, below in children.items() for child in below]
     parents = dict(placed)
     assert ROOT in cells
     assert set(children) == set(cells), "a row of children for each cell, and no other"
     assert all(
-        is_in is True for e in stored["entries"].values() for is_in in e["children"].values()
+        is_in is True for row in stored["cell_children"].values() for is_in in row["ids"].values()
     )
     assert len(parents) == len(placed), "a cell has one entry at most"
     assert set(parents) <= set(cells), "an entry is for a cell that is there"
-    assert ROOT not in parents, "root has no entry"
-    assert indexes["parents"] == parents
-    assert set(indexes["detached"]) == set(cells) - set(parents) - {ROOT}
+    assert ROOT not in parents, "root is a top"
+    assert indexes["parent"] == parents
+    assert set(indexes["tops"]) == set(cells) - set(parents)
     names = {id: [cells[child]["name"] for child in below] for id, below in children.items()}
     for below in names.values():
         assert len(set(below)) == len(below), "siblings never share a name"
-    assert indexes["by_name"] == {
+    assert indexes["child"] == {
         id: {"ids": dict(zip(names[id], children[id], strict=True))} for id in cells
     }
-    contents = stored["content"]
+    contents = stored["cell_content"]
     assert set(contents) <= set(cells), "a content is for a cell that is there"
-    listed = {(spec, id) for spec, row in indexes["by_spec"].items() for id in row["ids"]}
-    assert listed == {(content["spec"], id) for id, content in contents.items()}
-    reached, tops = set(), [ROOT, *indexes["detached"]]
+    assert set(indexes) == {"parent", "child", "tops", *LISTED}
+    for by, rows in listed(stored).items():
+        assert used(indexes[by]) == rows, f"{by} lists the cells that have it, and no other"
+    reached, tops = set(), [*indexes["tops"]]
     while tops:
         reached.add(id := tops.pop())
         tops += children[id]
@@ -670,7 +701,7 @@ async def play(steps, system):
 def _learn(copy, model, stored, ids):
     """Give the cells inside ``copy`` the ids of those at the same places in the system."""
     for label, id in zip(
-        model.children[copy], stored["entries"][ids[copy]]["children"], strict=True
+        model.children[copy], stored["cell_children"][ids[copy]]["ids"], strict=True
     ):
         ids[label] = id
         _learn(label, model, stored, ids)
@@ -684,8 +715,8 @@ def _compare(model, stored, ids, step):
         id for id in cells | stored["cells"] if _text(id, cells) != _text(id, stored["cells"])
     }
     assert not differ, f"after {step}: the cells {differ} differ"
-    assert {id: entry["children"] for id, entry in stored["entries"].items()} == children, step
-    assert stored["content"] == {ids[label]: c for label, c in model.content.items()}, step
+    assert {id: row["ids"] for id, row in stored["cell_children"].items()} == children, step
+    assert stored["cell_content"] == {ids[label]: c for label, c in model.content.items()}, step
 
 
 def _text(id, cells):
