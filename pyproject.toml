@@ -42,7 +42,7 @@ Repository = "https://github.com/nustackdev/nucell"
 packages = ["src/nucell"]
 
 [tool.hatch.build.targets.sdist]
-# pkgs/ holds nucell-std, a package of its own.
+# pkgs/ holds nucell-std and nucell-select, packages of their own.
 exclude = [
     "pkgs",
 ]
@@ -53,6 +53,7 @@ invisibles-py = { path = "../invisibles", editable = true }
 nucore = { path = "../nu", editable = true }
 nustd = { path = "../nu/pkgs/nustd", editable = true }
 nucell-std = { path = "./pkgs/nucell-std", editable = true }
+nucell-select = { path = "./pkgs/nucell-select", editable = true }
 
 [tool.uv]
 default-groups = ["dev"]
@@ -61,6 +62,8 @@ default-groups = ["dev"]
 dev = [
     # Its tests and the examples need it. nucell itself does not know it.
     "nucell-std[all]",
+    # Empty yet. Here so that it is in the workspace.
+    "nucell-select",
     # Stores that tell other processes what changed.
     "nustd[redis]>=0.10.1",
     "ruff>=0.8.0",
@@ -165,6 +168,7 @@ convention = "google"
 known-first-party = [
     "nucell",
     "nucell_std",
+    "nucell_select",
     "nu",
     "nustd",
 ]

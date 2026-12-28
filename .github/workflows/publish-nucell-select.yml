@@ -1,0 +1,76 @@
+# Publishes `nucell-select` to PyPI on a tag push like `nucell-select@0.0.1`.
+# Manual "Run workflow" dispatch builds and checks only, unless you tick `publish`.
+#
+# Setup once (PyPI trusted publisher / OIDC, no secrets):
+#   pypi.org -> account -> Publishing -> Add pending publisher
+#     PyPI project name: nucell-select
+#     Owner: nustackdev
+#     Repository name: nucell
+#     Workflow name: publish-nucell-select.yml
+#     Environment name: (leave blank)
+#
+# The package is empty and only holds the name, so it needs nothing on PyPI first.
+name: Publish nucell-select to PyPI
+
+on:
+  push:
+    tags: ["nucell-select@*"]
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: "Publish to PyPI (otherwise build only)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  id-token: write   # needed for PyPI trusted publishing (OIDC)
+
+concurrency:
+  group: publish-nucell-select
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: install uv
+        uses: astral-sh/setup-uv@v5
+
+      - name: verify tag matches the package version
+        if: startsWith(github.ref, 'refs/tags/nucell-select@')
+        run: |
+          TAG_VERSION="${GITHUB_REF#refs/tags/nucell-select@}"
+          PKG_VERSION=$(python -c "import tomllib; print(tomllib.load(open('pkgs/nucell-select/pyproject.toml','rb'))['project']['version'])")
+          if [ "$TAG_VERSION" != "$PKG_VERSION" ]; then
+            echo "tag nucell-select@$TAG_VERSION does not match pkgs/nucell-select/pyproject.toml version $PKG_VERSION"
+            exit 1
+          fi
+
+      - name: build distribution
+        run: uv build --out-dir dist pkgs/nucell-select
+
+      # There is nothing to run in it yet.
+      - name: import the wheel
+        run: |
+          uv venv smoke --python 3.10
+          uv pip install --python smoke --no-sources dist/*.whl
+          smoke/bin/python -c 'import nucell_select'
+
+      # skip-existing: a rerun after a partial failure goes on where it stopped.
+      - name: publish nucell-select
+        if: >-
+          startsWith(github.ref, 'refs/tags/nucell-select@') || inputs.publish
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: dist
+          skip-existing: true

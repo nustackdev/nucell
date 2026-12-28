@@ -11,6 +11,7 @@
 #
 # Its tag also cuts the GitHub Release. `nucell-std` has a workflow and a tag of
 # its own, and needs nucell: push the `nucell@` tag first when both go out.
+# `nucell-select` has its own too, and needs nothing.
 name: Publish nucell to PyPI
 
 on:

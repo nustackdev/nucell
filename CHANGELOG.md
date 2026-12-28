@@ -4,11 +4,13 @@
 
 - **nucell** (the reflective system) — 0.1.0
 - **nucell-std** (standard library) — 0.1.0
+- **nucell-select** (selectors, not built yet) — 0.0.1, not released
 
 Below is the changelog for **nucell** and **nucell-std** - the full commit stream. Newest first.
 
 ## Unreleased
 
+- Keep the language of the selectors as a plan, in an empty package of its own
 - Selectors are gone: find cells with a walk and a function instead
 - The examples and the readme ask cells in plain nu, with no selector texts
 - Find cells from one by their class or an attribute, with ready functions
