@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 
 import nu
 from nu.lang import Null, is_null
-from nucell.cell.find import fits, line_of
+from nucell.cell.find import Reader
 from nucell.lang.selector import parse_selector
 from nucell.store import Store
 
@@ -22,20 +22,20 @@ __all__ = ["transforms_for"]
 
 @nu.host
 def _TransformsFor(  # noqa: N802
-    rules: Rules | Null, cell: str, cells: Mapping, parents: Mapping
+    rules: Rules | Null, cell: str, cells: Mapping, entries: Mapping, parents: Mapping
 ) -> list[nu.Transform]:
     if is_null(rules):
         return []
-    # A list, so that what several rules look at is read once.
-    line = list(line_of(cell, cells, parents))
+    # One for all, so that what several rules look at is read once.
+    reader = Reader(cell, cells, entries, parents)
     # The first rule is the outermost, so its transform comes last.
     return [
         transform
         for selector, transform in reversed(rules.pairs)
-        if fits(parse_selector(selector), line)
+        if reader.fits(cell, parse_selector(selector))
     ]
 
 
 def transforms_for(cell: nu.StrArg) -> nu.Nu:
     """The transforms of the bound rules that ``cell`` matches, in the order to apply them."""
-    return _TransformsFor(RulesRef(), cell, Store.cells, Store.indexes.parents)
+    return _TransformsFor(RulesRef(), cell, Store.cells, Store.entries, Store.indexes.parents)

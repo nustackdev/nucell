@@ -42,7 +42,7 @@ def finding() -> nu.Nu:
         >> nu.print("/team/nope is", team.at("nope").name.fallback("not there"))
         >> nu.print("children of root:", paths(root.children()))
         >> nu.print(".web:", paths(root.select(".web")))
-        >> nu.print("> .web:", paths(root.select("> .web")))
+        >> nu.print(":scope > .web:", paths(root.select(":scope > .web")))
         >> nu.print(".board > [icon=bot]:", paths(root.select(".board > [icon=bot]")))
         >> nu.print("helper matches .board > .web:", helper.matches(".board > .web"))
         >> nu.print("status matches .board > .web:", root.at("status").matches(".board > .web"))

@@ -22,7 +22,7 @@ from nu.lang import Form, Null, Surface, is_null
 from nucell.lang.path import UP, parse_path
 from nucell.store import ROOT, Store
 
-from .find import Find, matches
+from .find import Find, closest, matches
 from .walk import follow, known, look_up, path_to, upwards
 
 
@@ -167,7 +167,7 @@ class Cell(Surface, Form[str]):
 
     def children(self) -> nu.Iterator:
         """The ids directly inside it, in order."""
-        return self.select("> *")
+        return self.select(":scope > *")
 
     def siblings(self) -> nu.Iterator:
         """The ids of the other children of its parent, in order."""
@@ -185,28 +185,47 @@ class Cell(Surface, Form[str]):
         """The ids of all cells below it, in tree order."""
         return self.select("*")
 
-    # --- selectors ---
+    # --- selecting ---
+    # A selector sees the whole tree this cell is in, what is above it too. This cell is
+    # its ``:scope``. A NULL selector finds nothing. One that is wrong raises a ValueError.
 
     def select(self, selector: nu.StrArg) -> nu.Iterator:
-        """The ids of the descendants ``selector`` finds, in tree order, each once.
+        """The cells inside this one that match ``selector``, in tree order.
 
-        Reads only where a match can still be: ``> .web`` reads the children
-        and nothing below them. Stops reading when the stream is no longer pulled.
+        What the others have counts wherever they are: ``.board .web`` finds a
+        ``.web`` in here also when the ``.board`` is above. Write
+        ``:scope > .web`` for the ones directly inside.
+
+        Reads as it is pulled.
 
         Raises:
             ValueError: Not a selector.
         """
         return nu.Iterator(kv.atomic(Find(self, selector)))
 
-    def matches(self, selector: nu.StrArg) -> nu.Bool:
-        """Whether this cell is what ``selector`` describes, with all its ancestors to match on.
+    def select_one(self, selector: nu.StrArg) -> Cell:
+        """The first cell :meth:`select` finds.
 
-        One that starts with ``>`` matches nothing: it needs a cell to start from.
+        Raises:
+            ValueError: Not a selector.
+        """
+        return Cell(kv.atomic(nu.Iterator(Find(self, selector)).first(nu.NullForm())))
+
+    def matches(self, selector: nu.StrArg) -> nu.Bool:
+        """Whether this cell is what ``selector`` describes.
 
         Raises:
             ValueError: Not a selector.
         """
         return nu.Bool(kv.atomic(matches(self, selector)))
+
+    def closest(self, selector: nu.StrArg) -> Cell:
+        """The nearest cell that matches: this one, its parent, and so on up.
+
+        Raises:
+            ValueError: Not a selector.
+        """
+        return Cell(kv.atomic(closest(self, selector)))
 
     # --- watching ---
     # A stored key is ("/", "cells", id, "cls"), or ("/", ..., id) for the other two.

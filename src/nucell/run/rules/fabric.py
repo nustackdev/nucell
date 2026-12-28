@@ -12,9 +12,7 @@ __all__ = ["Rules", "RulesRef"]
 
 
 def _checked(selector: str, transform: nu.Transform) -> tuple[str, nu.Transform]:
-    if parse_selector(selector).parts[0].direct:
-        msg = f"selector {selector!r} starts with '>': a rule has no cell to start from"
-        raise ValueError(msg)
+    parse_selector(selector)  # Refused now when it is none, not when a cell runs.
     if not callable(transform):
         msg = f"the rule {selector!r} is of type {type(transform).__name__}, not a function"
         raise TypeError(msg)

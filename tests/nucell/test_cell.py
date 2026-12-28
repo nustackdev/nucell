@@ -118,7 +118,7 @@ async def look(cells, cell, ids):
 def test_look_covers_every_public_read():
     """A new property or method on ``Cell`` needs a place in this file."""
     public = {name for name in vars(Cell) if not name.startswith("_")}
-    others = {"from_path", "from_id", "at", "id", "select", "matches"}
+    others = {"from_path", "from_id", "at", "id", "select", "select_one", "matches", "closest"}
     watches = {"on_change", "on_content_change", "on_entry_change", "on_children_change"}
     assert public == set(NOTHING) | others | watches
 
@@ -268,7 +268,9 @@ TAKES_TEXT = {
     "from_path": lambda text: Cell.from_path(text),
     "at": lambda text: Cell.from_id(ROOT).at(text),
     "select": lambda text: Cell.from_id(ROOT).select(text).to_list(),
+    "select_one": lambda text: Cell.from_id(ROOT).select_one(text),
     "matches": lambda text: Cell.from_id(ROOT).matches(text),
+    "closest": lambda text: Cell.from_id(ROOT).closest(text),
 }
 
 
@@ -281,7 +283,9 @@ TAKES_TEXT = {
         ("from_path", "", "path '', position 0: a step is missing"),
         ("at", "a b", "path 'a b', position 1: "),
         ("select", ".a >", "selector '.a >', position 4: "),
+        ("select_one", "> a", "selector '> a', position 0: "),
         ("matches", "[name", "selector '[name', position 5: "),
+        ("closest", ":is(a", "selector ':is(a', position 5: "),
     ],
 )
 async def test_bad_text_is_refused_when_it_runs(cells, take, text, why):

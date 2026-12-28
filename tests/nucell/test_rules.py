@@ -67,6 +67,10 @@ def computed(selector, transform):
         (".web .wide", True),
         (".web > .web[lang=en]", True),
         ("card .web", False),
+        ("board, .wide", True),
+        (".wide:not(.web)", False),
+        (":scope > *", False),
+        ("board:has(> .wide) > :scope:last-child", True),
     ],
 )
 async def test_a_rule_is_for_the_cells_its_selector_matches(runs, card, selector, matches):
@@ -255,8 +259,8 @@ async def test_a_transform_runs_a_cell_without_the_rules(runs, card):
     [
         ({".": same}, ValueError, "position 1: expected a class"),
         ({".web": same, "": same}, ValueError, "position 0: expected a name"),
-        ({"> .web": same}, ValueError, "starts with '>': a rule has no cell to start from"),
-        (computed(nu.Str("> ") + ".web", same), ValueError, "starts with '>'"),
+        ({"> .web": same}, ValueError, "position 0: nothing stands before '>'"),
+        (computed(nu.Str("> ") + ".web", same), ValueError, "nothing stands before '>'"),
         ({".web": None}, TypeError, "the rule '.web' is of type NoneType, not a function"),
         ({".web": (same,)}, TypeError, "is of type tuple, not a function"),
         ([".web", same], TypeError, "the rules are of type list, not a dict"),

@@ -185,7 +185,9 @@ async def test_one_given_by_its_path_ends_when_it_is_detached_and_no_other_does(
 
 
 async def test_cells_that_are_read_from_the_children_follow_them(parents):
-    parent = parents.does("parent", supervise(cells=Cell.from_id(Here.cell).select("> .web")))
+    parent = parents.does(
+        "parent", supervise(cells=Cell.from_id(Here.cell).select(":scope > .web"))
+    )
     a = parents.does("a", STAYS, parent)
     with parents.meanwhile(run(parent)):
         b = parents.cells.made(add, parent, "b", cls=["web"], spec="running.say", version="0.1.0")

@@ -42,8 +42,7 @@ def rules(given: nu.DictArg[str, nu.Transform], *, body: nu.Nu | Unset = UNSET) 
         body: What runs with them. Left out inside ``nu.With``.
 
     Raises:
-        ValueError: Not a selector, or one that starts with ``>``, which no cell
-            matches. When this opens, before the body, as the next.
+        ValueError: Not a selector. When this opens, before the body, as the next.
         TypeError: Not a dict, or a transform is not callable.
     """
     around = nu.Fallback(RulesRef(), None)

@@ -9,6 +9,7 @@ Below is the changelog for **nucell** and **nucell-std** - the full commit strea
 
 ## Unreleased
 
+- Find cells by what is beside, inside or above them, anywhere in the tree
 - Keep the changes of the tree apart from the Cell, which offers them
 - nucell-std: say cell in what cells keep too; what was kept is not read
 - Say cell for a cell in the stored data; an older store is refused

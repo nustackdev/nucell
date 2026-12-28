@@ -17,7 +17,7 @@ SELECTORS = [
     ".web",
     ".board > status",
     "draft.web[icon=bot]",
-    r'> .board.wide #h1 > draft.web[icon][title="Notes \"v1.2\""] *',
+    r':scope > .board.wide #h1 > draft.web[icon][title="Notes \"v1.2\""] *',
 ]
 CALLS = 20_000
 
