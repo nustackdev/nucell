@@ -40,9 +40,12 @@ if TYPE_CHECKING:
 
 
 __all__ = [
+    "ATTRIBUTES",
     "BLANK",
+    "CLASSES",
     "TO_MANY",
     "TO_ONE",
+    "VALUES",
     "Cells",
     "Held",
     "Meaning",
@@ -228,6 +231,14 @@ class Tree:
         found = [getattr(self, step)(id, *args) for id in ids]
         many = [one if isinstance(one, list) else [one] for one in found]
         return list(dict.fromkeys(id for some in many for id in some if id is not None))
+
+    def with_class(self, ids: list[str], classes: list[str]) -> list[str]:
+        return [id for id in ids if all(word in self.cells[id][1] for word in classes)]
+
+    def with_attribute(self, ids: list[str], name: str, *value: object) -> list[str]:
+        """Those that have it, or have it as ``value``."""
+        having = [id for id in ids if name in self.cells[id][2]]
+        return [id for id in having if not value or self.cells[id][2][name] == value[0]]
 
     def path(self, id: str) -> str | None:
         *line, top = [id, *self.ancestors(id)]

@@ -6,6 +6,7 @@ import ast
 import json
 import subprocess
 import sys
+from importlib import import_module
 from pathlib import Path
 from textwrap import dedent
 
@@ -27,6 +28,9 @@ LAYERS = {
     "run": {"run", "spec", "cell", "tree", "store", "lang", "errors"},
 }
 
+#: On top of it, and only what is public there. ``nucell`` never imports it by itself.
+COMBINERS = {"combiners", "cell", "errors"}
+
 
 #: What is public, by area.
 AREAS = {
@@ -42,16 +46,35 @@ AREAS = {
         "known",
         "make",
     },
+    "combiners": {
+        "ANY",
+        "ancestors_by_attribute",
+        "ancestors_by_class",
+        "children_by_attribute",
+        "children_by_class",
+        "descendants_by_attribute",
+        "descendants_by_class",
+    },
     "errors": {"Exists", "Missing", "NucellError", "Refused", "Unbuildable"},
     "run": {"Here", "Run", "Runs", "Rules", "RulesRef", "begin", "end", "rules", "run"},
     "spec": {"GROUP", "Spec", "find_spec"},
 }
 
 
+def test_the_combiners_use_only_what_is_public():
+    paths = [*(SOURCE / "combiners").rglob("*.py")]
+    assert paths
+    for path in paths:
+        names = {name for name in imported(path) if name.startswith("nucell.")}
+        assert parts_of(names, "nucell") <= COMBINERS, path
+        used = {name.removeprefix("nucell.cell.") for name in names if ".cell." in name}
+        assert used <= AREAS["cell"], path
+
+
 def test_nucell_exports_its_areas_and_each_these_names():
-    assert set(nucell.__all__) == {*AREAS, "store"}
+    assert set(nucell.__all__) == {*AREAS, "store"} - {"combiners"}
     for area, names in AREAS.items():
-        assert set(getattr(nucell, area).__all__) == names
+        assert set(import_module(f"nucell.{area}").__all__) == names
     assert {"ROOT", "Store", "init_store"} <= set(nucell.store.__all__)
 
 
@@ -75,10 +98,11 @@ def test_any_module_can_be_the_first_one_imported():
 
 
 @pytest.mark.parametrize(
-    "layer", ["", *(f".{layer}" for layer in LAYERS), ".cell.ops", ".run.ops", ".run.rules"]
+    "layer",
+    ["", *(f".{layer}" for layer in (*LAYERS, "combiners")), ".cell.ops", ".run.ops", ".run.rules"],
 )
 def test_every_exported_name_is_there(layer):
-    module = sys.modules["nucell" + layer]
+    module = import_module("nucell" + layer)
     assert len(set(module.__all__)) == len(module.__all__)
     for name in module.__all__:
         assert hasattr(module, name)
