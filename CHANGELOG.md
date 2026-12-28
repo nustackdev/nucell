@@ -11,6 +11,7 @@ Below is the changelog for **nucell**, **nucell-std** and **nucell-explorer** - 
 
 ## Unreleased
 
+- nucell-explorer: read cells and runs a page at a time, however many there are
 - nucell-explorer: a package of its own, to look into a store in the browser
 - Keep the language of the selectors as a plan, in an empty package of its own
 - Selectors are gone: find cells with a walk and a function instead
