@@ -416,9 +416,68 @@ class Cells(Many[Cell]):
 
     A test, for ``filter`` and ``exclude``, can also be a selector. A change is of
     all of them or of none.
+
+    **Lookups** are ``tops()``, ``by_name(...)``, ``by_class(...)``,
+    ``by_attribute(...)`` and ``by_spec(...)``. Each asks an index of the whole
+    store, tops and what is in them, and scans nothing::
+
+        Cells.by_class("page")
+        Cells.tops().select(".web")
+
+    They come in no order that means something. ``select`` is the other
+    question: what is inside one cell, in tree order. A word that no cell has, or that
+    reads NULL, finds none.
+
+    **Watches** are the same names with ``on_`` and ``_change``, like
+    ``on_by_class_change("page")``. Each is told of a cell that comes to what the lookup finds
+    and of one that goes, and hands on its id. It can be opened before there is any. The word is
+    read once, when the subscription opens, and one that reads NULL raises
+    :class:`~nucell.errors.Missing`. Else they are as those of a :class:`Cell`.
     """
 
     _one = Cell
+
+    # --- all of the store that have something ---
+
+    @classmethod
+    def by_name(cls, name: nu.StrArg) -> Cells:
+        """The cells called ``name``."""
+        return cls._by(Store.indexes.cells.by_name, name)
+
+    @classmethod
+    def by_class(cls, word: nu.StrArg) -> Cells:
+        """The cells with ``word`` in their class."""
+        return cls._by(Store.indexes.cells.by_class, word)
+
+    @classmethod
+    def by_attribute(cls, name: nu.StrArg) -> Cells:
+        """The cells that have the attribute ``name``, whatever its value."""
+        return cls._by(Store.indexes.cells.by_attribute, name)
+
+    @classmethod
+    def by_spec(cls, spec: nu.StrArg) -> Cells:
+        """The cells that hold the Spec with the id ``spec``, in any version."""
+        return cls._by(Store.indexes.cells.by_spec, spec)
+
+    @classmethod
+    def on_by_name_change(cls, name: nu.StrArg) -> nu.Nu[str]:
+        """Told when a cell gets the name or gives it up."""
+        return cls._on_by(Store.indexes.cells.by_name, name, "name")
+
+    @classmethod
+    def on_by_class_change(cls, word: nu.StrArg) -> nu.Nu[str]:
+        """Told when ``word`` comes into the class of a cell or goes out of it."""
+        return cls._on_by(Store.indexes.cells.by_class, word, "class")
+
+    @classmethod
+    def on_by_attribute_change(cls, name: nu.StrArg) -> nu.Nu[str]:
+        """Told when a cell gets the attribute or loses it. Another value says nothing here."""
+        return cls._on_by(Store.indexes.cells.by_attribute, name, "attribute")
+
+    @classmethod
+    def on_by_spec_change(cls, spec: nu.StrArg) -> nu.Nu[str]:
+        """Told when a cell gets the Spec as its content, or another in its place."""
+        return cls._on_by(Store.indexes.cells.by_spec, spec, "spec")
 
     # --- which ones ---
 

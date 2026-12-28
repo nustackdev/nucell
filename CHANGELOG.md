@@ -9,6 +9,7 @@ Below is the changelog for **nucell** and **nucell-std** - the full commit strea
 
 ## Unreleased
 
+- Find cells anywhere without a scan, and watch who comes and goes
 - Every name, class and attribute is indexed, in one step with each change
 - Find and watch runs by state, or by the spec they began with
 - Rewrite how you ask for runs: they can be walked as cells can
