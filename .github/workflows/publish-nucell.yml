@@ -20,8 +20,8 @@
 # trusted publishing token is good for one PyPI project only. nucell goes first,
 # nucell-std needs it.
 #
-# The tag also cuts the GitHub Release. `nucell-select` has a workflow and a tag
-# of its own.
+# The tag also cuts the GitHub Release. `nucell-select` and `nucell-explorer` have
+# a workflow and a tag of their own.
 name: Publish nucell to PyPI
 
 on:

@@ -1,0 +1,81 @@
+# Publishes `nucell-explorer` to PyPI on a tag push like `nucell-explorer@0.0.1`.
+# Manual "Run workflow" dispatch builds and checks only, unless you tick `publish`.
+#
+# Setup once (PyPI trusted publisher / OIDC, no secrets):
+#   pypi.org -> account -> Publishing -> Add pending publisher
+#     PyPI project name: nucell-explorer
+#     Owner: nustackdev
+#     Repository name: nucell
+#     Workflow name: publish-nucell-explorer.yml
+#     Environment name: (leave blank)
+#
+# It needs nucell on PyPI: push the `nucell@` tag first when both go out, and
+# this one once that is published.
+name: Publish nucell-explorer to PyPI
+
+on:
+  push:
+    tags: ["nucell-explorer@*"]
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: "Publish to PyPI (otherwise build only)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  id-token: write   # needed for PyPI trusted publishing (OIDC)
+
+concurrency:
+  group: publish-nucell-explorer
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: install uv
+        uses: astral-sh/setup-uv@v5
+
+      - name: verify tag matches the package version
+        if: startsWith(github.ref, 'refs/tags/nucell-explorer@')
+        run: |
+          TAG_VERSION="${GITHUB_REF#refs/tags/nucell-explorer@}"
+          PKG_VERSION=$(python -c "import tomllib; print(tomllib.load(open('pkgs/nucell-explorer/pyproject.toml','rb'))['project']['version'])")
+          if [ "$TAG_VERSION" != "$PKG_VERSION" ]; then
+            echo "tag nucell-explorer@$TAG_VERSION does not match pkgs/nucell-explorer/pyproject.toml version $PKG_VERSION"
+            exit 1
+          fi
+
+      - name: build distribution
+        run: uv build --out-dir dist pkgs/nucell-explorer
+
+      # The dev sources are checkouts, so only this sees whether the wheel runs
+      # on what is released.
+      - name: open a demo store with the wheel and the released packages
+        run: |
+          uv venv smoke --python 3.10
+          uv pip install --python smoke --no-sources dist/*.whl
+          smoke/bin/python -m nucell_explorer.demo demo.db --cells 200 --runs 200 --port 8123 --no-browser &
+          for _ in $(seq 60); do curl -sf http://127.0.0.1:8123/ > /dev/null && break; sleep 1; done
+          curl -sf http://127.0.0.1:8123/ > /dev/null
+          kill %1
+
+      # skip-existing: a rerun after a partial failure goes on where it stopped.
+      - name: publish nucell-explorer
+        if: >-
+          startsWith(github.ref, 'refs/tags/nucell-explorer@') || inputs.publish
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: dist
+          skip-existing: true

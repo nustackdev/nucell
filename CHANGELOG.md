@@ -5,11 +5,18 @@
 - **nucell** (the reflective system) — 0.1.0
 - **nucell-std** (standard library) — 0.1.0
 - **nucell-select** (selectors, not built yet) — 0.0.1, not released
+- **nucell-explorer** (look into a store in the browser) — 0.0.1, not released
 
-Below is the changelog for **nucell** and **nucell-std** - the full commit stream. Newest first.
+Below is the changelog for **nucell**, **nucell-std** and **nucell-explorer** - the full commit stream. Newest first.
 
 ## Unreleased
 
+- nucell-explorer: errors in every list, back where you were, and straight to an id
+- nucell-explorer: a demo store with failures and running ones, to try it on
+- nucell-explorer: open a sqlite store with one command, and never write to it
+- nucell-explorer: see cells and runs as they change, and find them by any word
+- nucell-explorer: read cells and runs a page at a time, however many there are
+- nucell-explorer: a package of its own, to look into a store in the browser
 - nucell-std: run a child again by its cell, also when it can't be built
 - Recipes: programs that add cells ready to use, found and listed as Specs are
 - Every package brings the text of the license with it
