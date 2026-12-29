@@ -11,6 +11,7 @@ Below is the changelog for **nucell**, **nucell-std** and **nucell-explorer** - 
 
 ## Unreleased
 
+- nucell-std: what is kept of a file, and blobs served so none can act as the app
 - nucell-explorer: errors in every list, back where you were, and straight to an id
 - nucell-explorer: a demo store with failures and running ones, to try it on
 - nucell-explorer: open a sqlite store with one command, and never write to it

@@ -7,12 +7,16 @@ a cell::
 
     nu.let(lambda id: picture.set_src(blobs.url(id)), id=Blobs.put(content, mime="image/png"))
 
-Whoever has a server serves them, with ``nustd.blob.http.serve_blobs``.
+Whoever has a server serves them, with ``blob_routes``.
 
 - :mod:`.refs`: ``Blobs``, the store, and ``blobs``, where it is served.
+- :mod:`.stored`: ``Stored``, what is kept of a file: its blob, name, type and size.
+- :mod:`.serving`: ``blob_routes``, which serve them.
 """
 
 from .refs import Blobs, blobs
+from .serving import blob_routes
+from .stored import Stored
 
 
-__all__ = ["Blobs", "blobs"]
+__all__ = ["Blobs", "Stored", "blob_routes", "blobs"]

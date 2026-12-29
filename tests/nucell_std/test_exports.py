@@ -16,7 +16,7 @@ import nucell_std
 
 
 MODULES = {
-    "blob": {"Blobs", "blobs"},
+    "blob": {"Blobs", "Stored", "blob_routes", "blobs"},
     "capture": {"CAP", "Printed", "capture", "printed", "save"},
     "entity": {
         "Entity",

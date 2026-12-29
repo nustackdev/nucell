@@ -21,6 +21,8 @@ dependencies = [
 [project.optional-dependencies]
 blob = [
     "nustd[blob]>=0.10.1",
+    # For `blob_routes`, as `nustd[ws_server]` has it.
+    "starlette>=0.37.2",
 ]
 all = [
     "nucell-std[blob]",

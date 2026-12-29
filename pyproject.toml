@@ -77,6 +77,8 @@ dev = [
     "pytest-xdist>=3.0.0",
     "pytest-timeout>=2.1.0",
     "pytest-asyncio>=1.3.0",
+    # Asks the routes of blobs.
+    "httpx>=0.27",
 ]
 
 [tool.pytest.ini_options]
