@@ -10,6 +10,7 @@ Below is the changelog for **nucell** and **nucell-std** - the full commit strea
 
 ## Unreleased
 
+- nucell-std: run a child again by its cell, also when it can't be built
 - Every package brings the text of the license with it
 - License it under the AGPL, version 3 or later, as nuspace is
 - Keep the language of the selectors as a plan, in an empty package of its own

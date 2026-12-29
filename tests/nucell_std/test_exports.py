@@ -31,7 +31,7 @@ MODULES = {
         "kind_name",
         "search",
     },
-    "orchestration": {"keep", "restart", "run_all", "stop", "supervise"},
+    "orchestration": {"keep", "restart", "restart_child", "run_all", "stop", "supervise"},
     "pool": {"in_pool", "in_process", "mp", "pool"},
     "presets": {"presets"},
     "state": {"State", "clear", "state"},

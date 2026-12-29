@@ -15,7 +15,7 @@ from nucell.errors import Missing
 from nucell.run import Here, Run, Runs, rules, run
 from nucell.spec import find_spec
 from nucell.store import ROOT, Store
-from nucell_std.orchestration import restart, stop, supervise
+from nucell_std.orchestration import restart, restart_child, stop, supervise
 from nucell_std.state import State, state
 
 
@@ -314,6 +314,26 @@ async def test_one_that_is_down_by_itself_can_be_restarted(parents):
         await parents.cells.run(restart(parents.ids(a)[-1]) >> restart(parents.ids(b)[-1]))
         await parents.went(a, "failed", "failed")
         await parents.went(b, "ok", "ok")
+
+
+async def test_a_child_is_restarted_by_its_cell_also_one_that_can_not_be_built(parents):
+    asked = nu.ReactEvery(
+        Cell.from_id(Here.cell).on_change(),
+        lambda _: restart_child(Cell.from_id(Here.cell).attributes["again"]),
+    )
+    parent = parents.does("parent", nu.ParallelAsync(supervise(again="never"), asked))
+    a = parents.cells.made(add, parent, "a", spec="running.not_there", version="0.1.0")
+    b = parents.does("b", STAYS, parent)
+    with parents.meanwhile(run(parent)):
+        await parents.went(a, "failed")
+        await parents.went(b, None)
+        await parents.cells.run(Cell.from_id(parent).set_attribute("again", a))
+        await parents.went(a, "failed", "failed")
+        await parents.cells.run(restart_child(b, by=parents.ids(parent)[0]))
+        await parents.went(b, "cancelled", None)
+        for child, by in (("nope", parents.ids(parent)[0]), (b, "nope")):
+            with pytest.raises(Missing):
+                await parents.cells.run(restart_child(child, by=by))
 
 
 @pytest.mark.parametrize("ask", [stop, restart])
