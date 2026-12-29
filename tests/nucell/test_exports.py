@@ -24,7 +24,9 @@ LAYERS = {
     "store": {"store", "lang", "errors"},
     "tree": {"tree", "errors"},
     "cell": {"cell", "tree", "store", "lang", "errors"},
-    "spec": {"spec", "lang", "errors"},
+    "utils": {"utils", "lang", "errors"},
+    "spec": {"spec", "utils", "lang", "errors"},
+    "recipe": {"recipe", "utils", "lang", "errors"},
     "run": {"run", "spec", "cell", "tree", "store", "lang", "errors"},
 }
 
@@ -55,6 +57,7 @@ AREAS = {
         "descendants_by_class",
     },
     "errors": {"Exists", "Missing", "NucellError", "Refused", "Unbuildable"},
+    "recipe": {"GROUP", "Recipe", "find_recipe", "list_recipes", "use"},
     "run": {"Here", "Run", "Runs", "Rules", "RulesRef", "begin", "end", "rules", "run"},
     "spec": {"GROUP", "Spec", "find_spec"},
 }
@@ -98,7 +101,14 @@ def test_any_module_can_be_the_first_one_imported():
 
 @pytest.mark.parametrize(
     "layer",
-    ["", *(f".{layer}" for layer in (*LAYERS, "combiners")), ".cell.ops", ".run.ops", ".run.rules"],
+    [
+        "",
+        *(f".{layer}" for layer in (*LAYERS, "combiners") if layer != "utils"),
+        ".utils.packages",
+        ".cell.ops",
+        ".run.ops",
+        ".run.rules",
+    ],
 )
 def test_every_exported_name_is_there(layer):
     module = import_module("nucell" + layer)
@@ -141,8 +151,8 @@ def parts_of(names, package):
 
 @pytest.mark.parametrize("layer", LAYERS)
 def test_a_layer_imports_only_the_ones_below_it(layer):
-    """In one direction: ``lang``, ``store``, ``cell``. ``tree`` and ``spec`` are beside, ``run`` on top."""
-    paths = [SOURCE / f"{layer}.py"] if layer == "errors" else [*(SOURCE / layer).rglob("*.py")]
+    """In one direction: ``lang``, ``store``, ``cell``. ``tree``, ``spec`` and ``recipe`` are beside, ``run`` on top."""
+    paths = [*SOURCE.glob(f"{layer}.py"), *(SOURCE / layer).rglob("*.py")]
     assert paths
     for path in paths:
         assert parts_of(imported(path), "nucell") <= LAYERS[layer], path
