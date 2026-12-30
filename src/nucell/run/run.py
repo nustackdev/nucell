@@ -8,14 +8,20 @@ name, so there are no paths and no changes.
 from __future__ import annotations
 
 from operator import itemgetter
+from typing import TYPE_CHECKING
 
 import nu
 import nustd.kv as kv
+from nu.lang import UNSET
 from nucell.cell.cell import Cell
 from nucell.store import GOING, Store
 from nucell.tree import Many, One
 
 from .reach import RUNS, known
+
+
+if TYPE_CHECKING:
+    from nucell.tree.walk import AfterArg
 
 
 __all__ = ["Run", "Runs"]
@@ -114,6 +120,7 @@ class Runs(Many[Run]):
 
         Runs.by_cell(team).last().error
         Runs.by_state("going").map(lambda run: run.cell.path())
+        Runs.by_cell(team, reverse=True).take(20)       # the newest first
 
     **Lookups** are ``tops()``, ``by_cell(...)``, ``by_spec(...)`` and ``by_state(...)``. Each
     asks an index and scans nothing. The first three give runs in the order they began, by the
@@ -132,9 +139,11 @@ class Runs(Many[Run]):
     # --- looked up ---
 
     @classmethod
-    def by_cell(cls, cell: nu.StrArg) -> Runs:
+    def by_cell(
+        cls, cell: nu.StrArg, *, after: AfterArg = UNSET, reverse: nu.BoolArg = False
+    ) -> Runs:
         """All runs of ``cell``, in the order they began."""
-        return cls._by(Store.indexes.runs.by_cell, cell)
+        return cls._by(Store.indexes.runs.by_cell, cell, after=after, reverse=reverse)
 
     @classmethod
     def on_by_cell_change(cls, cell: nu.StrArg) -> nu.Nu[str]:
@@ -142,9 +151,11 @@ class Runs(Many[Run]):
         return cls._on_by(Store.indexes.runs.by_cell, cell, "cell")
 
     @classmethod
-    def by_spec(cls, spec: nu.StrArg) -> Runs:
+    def by_spec(
+        cls, spec: nu.StrArg, *, after: AfterArg = UNSET, reverse: nu.BoolArg = False
+    ) -> Runs:
         """All runs that began with this Spec, by its id, in the order they began."""
-        return cls._by(Store.indexes.runs.by_spec, spec)
+        return cls._by(Store.indexes.runs.by_spec, spec, after=after, reverse=reverse)
 
     @classmethod
     def on_by_spec_change(cls, spec: nu.StrArg) -> nu.Nu[str]:
@@ -152,12 +163,14 @@ class Runs(Many[Run]):
         return cls._on_by(Store.indexes.runs.by_spec, spec, "spec")
 
     @classmethod
-    def by_state(cls, state: nu.StrArg) -> Runs:
+    def by_state(
+        cls, state: nu.StrArg, *, after: AfterArg = UNSET, reverse: nu.BoolArg = False
+    ) -> Runs:
         """The runs that are ``going``, or that ended ``ok``, ``failed`` or ``cancelled``.
 
         In the order they got there. One whose process died stays among the ``going``.
         """
-        return cls._by(Store.indexes.runs.by_state, state)
+        return cls._by(Store.indexes.runs.by_state, state, after=after, reverse=reverse)
 
     @classmethod
     def on_by_state_change(cls, state: nu.StrArg) -> nu.Nu[str]:

@@ -30,6 +30,7 @@ from .reach import CELLS, follow, known, path_to
 
 if TYPE_CHECKING:
     from nu.lang import NoneArg
+    from nucell.tree.walk import AfterArg
 
     from .ops.checks import AttributeArg, Change
 
@@ -344,6 +345,7 @@ class Cells(Many[Cell]):
     its functions are used, is said in :class:`~nucell.tree.Many`::
 
         team.children().filter(lambda c: c.name != "ideas")
+        team.children(after=last).take(100)
         kv.atomic(team.children().map(lambda c: c.path()).to_list())
 
     A ``map`` in a ``map`` gives a stream of streams, so end the inner one::
@@ -360,7 +362,8 @@ class Cells(Many[Cell]):
         Cells.by_class("page")
         Cells.tops().descendants()
 
-    They come in no order that means something. A walk is the other
+    They come in no order that means something, but always the same, so ``after``, ``reverse``
+    and ``take`` go through them too. A walk is the other
     question: what is inside one cell, in tree order. A word that no cell has, or that
     reads NULL, finds none.
 
@@ -376,24 +379,32 @@ class Cells(Many[Cell]):
     # --- all of the store that have something ---
 
     @classmethod
-    def by_name(cls, name: nu.StrArg) -> Cells:
+    def by_name(
+        cls, name: nu.StrArg, *, after: AfterArg = UNSET, reverse: nu.BoolArg = False
+    ) -> Cells:
         """The cells called ``name``."""
-        return cls._by(Store.indexes.cells.by_name, name)
+        return cls._by(Store.indexes.cells.by_name, name, after=after, reverse=reverse)
 
     @classmethod
-    def by_class(cls, word: nu.StrArg) -> Cells:
+    def by_class(
+        cls, word: nu.StrArg, *, after: AfterArg = UNSET, reverse: nu.BoolArg = False
+    ) -> Cells:
         """The cells with ``word`` in their class."""
-        return cls._by(Store.indexes.cells.by_class, word)
+        return cls._by(Store.indexes.cells.by_class, word, after=after, reverse=reverse)
 
     @classmethod
-    def by_attribute(cls, name: nu.StrArg) -> Cells:
+    def by_attribute(
+        cls, name: nu.StrArg, *, after: AfterArg = UNSET, reverse: nu.BoolArg = False
+    ) -> Cells:
         """The cells that have the attribute ``name``, whatever its value."""
-        return cls._by(Store.indexes.cells.by_attribute, name)
+        return cls._by(Store.indexes.cells.by_attribute, name, after=after, reverse=reverse)
 
     @classmethod
-    def by_spec(cls, spec: nu.StrArg) -> Cells:
+    def by_spec(
+        cls, spec: nu.StrArg, *, after: AfterArg = UNSET, reverse: nu.BoolArg = False
+    ) -> Cells:
         """The cells that hold the Spec with the id ``spec``, in any version."""
-        return cls._by(Store.indexes.cells.by_spec, spec)
+        return cls._by(Store.indexes.cells.by_spec, spec, after=after, reverse=reverse)
 
     @classmethod
     def on_by_name_change(cls, name: nu.StrArg) -> nu.Nu[str]:

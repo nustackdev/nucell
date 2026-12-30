@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING, Generic, TypeVar
 
 import nu
 import nustd.kv as kv
-from nu.lang import Form, Surface
+from nu.lang import UNSET, Form, Surface
 
 from . import walk
 
@@ -17,6 +17,7 @@ if TYPE_CHECKING:
     from nu.lang import NoneArg
 
     from .many import Many
+    from .walk import AfterArg
 
 
 __all__ = ["One"]
@@ -95,9 +96,14 @@ class One(Surface, Form[str], Generic[ManyT]):
 
     # --- steps to many ---
 
-    def children(self) -> ManyT:
-        """The ones directly inside it, in order."""
-        return self._many._by(self._rows.children, self)
+    def children(self, *, after: AfterArg = UNSET, reverse: nu.BoolArg = False) -> ManyT:
+        """The ones directly inside it, in order.
+
+        Args:
+            after: The one to start past, as :class:`~nucell.tree.Many` says.
+            reverse: Whether the last comes first.
+        """
+        return self._many._by(self._rows.children, self, after=after, reverse=reverse)
 
     def descendants(self, depth: nu.IntArg | NoneArg = None) -> ManyT:
         """All inside it, in tree order: each before what is inside it.
@@ -116,11 +122,11 @@ class One(Surface, Form[str], Generic[ManyT]):
         return self._many(kv.atomic(walk.siblings(self._rows, self)))
 
     def next_all(self) -> ManyT:
-        """All siblings after it, in order. For the first alone, :meth:`next` reads less."""
+        """All siblings after it, in order."""
         return self._many(kv.atomic(walk.next_all(self._rows, self)))
 
     def previous_all(self) -> ManyT:
-        """All siblings before it, the nearest first. For that one alone, :meth:`previous` reads less."""
+        """All siblings before it, the nearest first."""
         return self._many(kv.atomic(walk.previous_all(self._rows, self)))
 
     # --- questions ---

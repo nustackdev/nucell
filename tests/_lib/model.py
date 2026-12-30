@@ -5,6 +5,7 @@
 - :func:`listed`: what the indexes hold, by a scan.
 - :class:`Change` and :func:`random_steps`: changes as data, so a run can be played again.
 - :func:`play`: the same steps on a real system and on the model, compared after each one.
+- :func:`part`: a part of some ids, by a slice.
 - :func:`outcomes`: what a run gets to see, by the model alone.
 - :func:`shortest`: a failing run, cut down to the steps it needs to fail.
 - :func:`run_terms` and :func:`hang`: for tests with several processes. They live
@@ -667,12 +668,13 @@ def _refusal(change, model):
 # --- playing them ---
 
 
-async def play(steps, system):
+async def play(steps, system, then=None):
     """Do ``steps`` on a new system and on the model. Raise ``AssertionError`` where they differ.
 
     Args:
         steps: Lists of changes. A list is one ``atomic``.
         system: An ``OpenStore`` on an empty store.
+        then: Awaited after each step, with the model.
     """
     model, labels = Model(), system.memory
     await system.run(init_store())
@@ -696,6 +698,22 @@ async def play(steps, system):
         if not reasons and step[-1].op == "clone":
             _learn(step[-1].args["new"], model, stored, labels["ids"])
         _compare(model, stored, labels["ids"], step)
+        if then:
+            await then(model)
+
+
+def part(ids, limit, after=None, *, by_id=False, reverse=False):
+    """The first ``limit`` of ``ids`` past ``after``, ``None`` when that is to be refused.
+
+    ``by_id`` when they are in the order of their ids, so that ``after`` need not be there.
+    ``reverse`` when the last one comes first.
+    """
+    ids = ids[::-1] if reverse else ids
+    if after is None:
+        return ids[:limit]
+    if by_id:
+        return [id for id in ids if (id < after if reverse else id > after)][:limit]
+    return ids[ids.index(after) + 1 :][:limit] if after in ids else None
 
 
 def _learn(copy, model, stored, ids):

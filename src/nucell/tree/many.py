@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 from contextvars import ContextVar
-from functools import cache, partial
+from functools import cache
 from typing import TYPE_CHECKING, Generic, TypeVar
 
 import nu
 import nustd.itertools as it
 import nustd.kv as kv
+from nu.lang import UNSET
 
 from . import walk
 from .one import One
@@ -20,6 +21,8 @@ if TYPE_CHECKING:
     from typing_extensions import Self
 
     from nu.lang import NoneArg
+
+    from .walk import AfterArg
 
 
 __all__ = ["Many"]
@@ -69,6 +72,22 @@ class Many(nu.Iterator[str], Generic[OneT]):
     Down from one the order is tree order. Up and backwards, the nearest is first.
     Nothing is sorted, as that would read everything before the first.
 
+    **There may be a million**, so nothing is read before it is pulled, unless a method says
+    so. :meth:`take` gives the first so many. ``tops()``, what a ``by_`` finds and
+    the children of one can also start elsewhere, and read nothing of what they pass over::
+
+        team.children().take(100)
+        team.children(after=last).take(100)             # the next ones
+        team.children(after=last).exists()              # whether there are more
+        Runs.by_cell(team, reverse=True).take(20)       # the newest
+
+    - ``reverse=True`` gives the last first.
+    - ``after`` is the one to go on from, in the direction they come. ``None`` is the start. It
+      counts where it is now: after one that was moved comes what follows it there. One that is
+      not among them any more, or reads NULL, raises :class:`~nucell.errors.Missing`. Only
+      ``tops()`` and ``by_`` of cells, which come in the order of their ids, go on from where
+      it was.
+
     **Functions** given to ``map``, ``filter``, ``exclude`` and ``each`` get the
     :class:`~nucell.tree.One` whose turn it is. They are called once, to build the term, so
     there is no Python ``if`` on what it has. Each is read when its turn comes.
@@ -78,24 +97,18 @@ class Many(nu.Iterator[str], Generic[OneT]):
     them, and gives what all found, each once.
 
     The rest of ``nu.Iterator`` is here too, like ``to_list()``, ``count()`` and
-    ``reversed()``. It gives and takes plain ids.
+    ``reversed()``, which read them all. It gives and takes plain ids.
     """
 
     #: What a function gets, and what a single one of these is.
     _one: type[OneT]
 
-    def __init__(self, ids: nu.Nu, *, last: Callable[[], nu.Nu] | None = None) -> None:
-        """``last`` makes a term for the last of ``ids`` that doesn't read the others."""
-        super().__init__(ids)
-        self._last = last
-
     # --- found in the whole forest ---
 
     @classmethod
-    def tops(cls) -> Self:
-        """The ones with no parent: the top of every tree."""
-        tops = cls._one._rows.tops
-        return cls(kv.atomic(tops.iter()), last=partial(walk.last_of, tops))
+    def tops(cls, *, after: AfterArg = UNSET, reverse: nu.BoolArg = False) -> Self:
+        """The ones with no parent: the top of every tree. For the rest see the class."""
+        return cls(kv.atomic(walk.tops(cls._one._rows, after=after, reverse=reverse)))
 
     @classmethod
     def on_tops_change(cls) -> nu.Nu[str]:
@@ -103,10 +116,17 @@ class Many(nu.Iterator[str], Generic[OneT]):
         return walk.on_ids_change(cls._one._rows.tops)
 
     @classmethod
-    def _by(cls, index: nu.DictRef, word: nu.StrArg) -> Self:
+    def _by(
+        cls,
+        index: nu.DictRef,
+        word: nu.StrArg,
+        *,
+        after: AfterArg = UNSET,
+        reverse: nu.BoolArg = False,
+    ) -> Self:
         """The ones that ``index`` lists under ``word``."""
-        ids = kv.atomic(walk.listed(index, word))
-        return cls(ids, last=partial(walk.last_listed, index, word))
+        rows = cls._one._rows
+        return cls(kv.atomic(walk.listed(rows, index, word, after=after, reverse=reverse)))
 
     @classmethod
     def _on_by(cls, index: nu.DictRef, word: nu.StrArg, what: str) -> nu.Nu[str]:
@@ -161,6 +181,17 @@ class Many(nu.Iterator[str], Generic[OneT]):
         """These, each once. The ones that are not there are left out."""
         return cls(kv.atomic(walk.gather(cls._one._rows, *some)))
 
+    def take(self, limit: nu.IntArg | NoneArg) -> Self:
+        """The first ``limit`` of them, all with ``None``. Reads no further."""
+        return type(self)(kv.atomic(it.islice(self, limit)))
+
+    def reversed(self) -> nu.Iterator[str]:
+        """The last one first. Reads them all before that.
+
+        ``reverse=True`` where they come from starts at the end: ``team.children(reverse=True)``.
+        """
+        return super().reversed()
+
     # --- one of them, or a value ---
 
     def first(self) -> OneT:
@@ -170,12 +201,14 @@ class Many(nu.Iterator[str], Generic[OneT]):
     def last(self) -> OneT:
         """The last one. None when there are none.
 
-        Reads no other when these are ``tops()``, what a ``by_`` finds, or the children of one.
-        Else it reads them all.
+        Reads no other when these are ``tops()``, what a ``by_`` finds, or the children of one,
+        with no ``after``. Else, also after a ``filter``, it reads them all. Then
+        ``reverse=True`` and :meth:`first` read less.
         """
-        if self._last is not None:
-            return self._one(kv.atomic(self._last()))
-        return self._one(nu.Last(self, nu.NullForm()))
+        (ids,) = nu.tree.children(self)
+        if isinstance(ids, kv.Snapshot):
+            (ids,) = nu.tree.children(ids)
+        return self._one(kv.atomic(walk.last(ids)))
 
     def nth(self, n: nu.IntArg) -> OneT:
         """The one at ``n``, from 0. None when there is none at ``n``. Reads no further."""

@@ -5,8 +5,8 @@ has nothing around it. A step to one yields its id or NULL. A walk to many is a
 stream of ids that reads as it is pulled. None opens a snapshot of its own: put
 ``kv.atomic`` around it.
 
-A walk is a term over the refs of the store. Only :class:`Below` is Python over
-the stored views.
+A walk is a term over the refs of the store. Only :class:`Ids` and :class:`Below` are
+Python over the stored views.
 
 The ids that an index lists are read the same way as children: a row that was
 never written reads as empty, and can be watched already.
@@ -14,25 +14,28 @@ never written reads as empty, and can be watched already.
 
 from __future__ import annotations
 
+from functools import partial
 from operator import itemgetter
-from typing import TYPE_CHECKING, NamedTuple
+from typing import TYPE_CHECKING, NamedTuple, TypeAlias
 
 import nu
 import nustd.itertools as it
 import nustd.kv as kv
-from nu.lang import Cardinality, Null, StreamQuery, cardinality_of, is_null
+from nu.lang import UNSET, Cardinality, Null, StreamQuery, cardinality_of, is_null
 from nucell.errors import Missing
 
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Iterator, Mapping
 
-    from nu.lang import NoneArg
+    from nu.lang import NoneArg, Unset
     from nu.lang.runtime import Runtime
 
 
 __all__ = [
+    "AfterArg",
     "Below",
+    "Ids",
     "Rows",
     "ancestors",
     "contains",
@@ -43,9 +46,8 @@ __all__ = [
     "is_before",
     "is_top",
     "known",
+    "last",
     "last_child",
-    "last_listed",
-    "last_of",
     "listed",
     "look_up",
     "next",
@@ -56,8 +58,13 @@ __all__ = [
     "previous_all",
     "siblings",
     "top",
+    "tops",
     "up",
 ]
+
+
+#: The one to go on after. ``None`` for the start.
+AfterArg: TypeAlias = "nu.StrArg | NoneArg | Unset"
 
 
 class Rows(NamedTuple):
@@ -163,37 +170,89 @@ def is_top(rows: Rows, id: nu.StrArg) -> nu.Bool:
 # --- in a row of ids ---
 
 
-def _row(row_of: nu.DictRef, id: nu.StrArg, read: Callable[[nu.Ref], nu.Nu]) -> nu.Iterator:
-    """The ids that ``read`` finds for ``id``. None when it is no key of ``row_of``."""
-
-    def body(me: nu.Ref) -> nu.Nu:
-        return nu.Iter(nu.If(row_of.contains(me), read(me), []))
-
-    return nu.Iterator(nu.let(body, me=nu.Fallback(id, "")))
+def _row(by: Mapping, word: str | Null) -> Mapping | Null:
+    return by[word]["ids"] if not is_null(word) and word in by else Null("a row never written")
 
 
-def _all(ids: nu.DictRef) -> nu.Nu:
-    return ids.keys()
+_Row = nu.host(_row, name="Row")
+
+
+def _ids(
+    ids: Mapping | Null, what: str, reverse: bool, after: str | Null | None = None
+) -> Iterator[str]:
+    if is_null(ids):
+        return iter(())
+    if after is not None:
+        _given(after, what)
+    try:
+        return iter(ids.reversed_keys(before=after) if reverse else ids.keys(after=after))
+    except KeyError:
+        msg = f"no {what} {after} among these, to go on after"
+        raise Missing(msg) from None
+
+
+class Ids(StreamQuery):
+    """The ids of one row of the store, in its order.
+
+    Args:
+        ids: The row. Nothing is found when it is NULL.
+        what: What an error calls one of them.
+        reverse: Whether the last comes first.
+        after: The one to start past, in the direction they come. ``None`` for the start.
+            Where the order is by id, it need not be there any more.
+
+    Yields:
+        Ids, one at a time: it starts right there and reads nothing ahead of the pull.
+
+    Raises:
+        Missing: ``after`` is not in the row, or reads NULL.
+    """
+
+    def __init__(
+        self,
+        ids: nu.Nu,
+        what: nu.StrArg,
+        reverse: nu.BoolArg = False,
+        after: AfterArg = UNSET,
+    ) -> None:
+        super().__init__(ids, what, reverse, *(() if after is UNSET else (after,)))
+
+    def _compile(self, nid: int, children: tuple[Callable, ...]) -> Callable:
+        def thunk(rt: Runtime) -> Iterator[str]:
+            return _ids(*[child(rt) for child in children])
+
+        return thunk
+
+    def _acompile(self, nid: int, children: tuple[Callable, ...]) -> Callable:
+        async def athunk(rt: Runtime) -> Iterator[str]:
+            return _ids(*[await child(rt) for child in children])
+
+        return athunk
+
+
+def tops(rows: Rows, *, after: AfterArg = UNSET, reverse: nu.BoolArg = False) -> Ids:
+    """The ones with no parent."""
+    return Ids(rows.tops, rows.what, reverse, after)
 
 
 def listed(
-    by: nu.DictRef, word: nu.StrArg, read: Callable[[nu.DictRef], nu.Nu] = _all
-) -> nu.Iterator:
-    """The ``ids`` that ``by`` has under ``word``, or what ``read`` takes of them.
-
-    None when ``word`` is NULL, or was never used.
-    """
-    return _row(by, word, lambda word: read(by[word].ids))
-
-
-def last_listed(by: nu.DictRef, word: nu.StrArg) -> nu.Nu:
-    """The last that ``by`` has under ``word``. Reads no other."""
-    return listed(by, word, lambda ids: ids.reversed_keys(limit=1)).first(nu.NullForm())
+    rows: Rows,
+    by: nu.DictRef,
+    word: nu.StrArg,
+    *,
+    after: AfterArg = UNSET,
+    reverse: nu.BoolArg = False,
+) -> Ids:
+    """The ids that ``by`` has under ``word``. None when it is NULL, or was never used."""
+    return Ids(_Row(by, word), rows.what, reverse, after)
 
 
-def last_of(ids: nu.DictRef) -> nu.Nu:
-    """The last of ``ids``. Reads no other."""
-    return nu.Iterator(nu.Iter(ids.reversed_keys(limit=1))).first(nu.NullForm())
+def last(ids: nu.Nu) -> nu.Nu:
+    """The last of a stream of ids. Reads no other when it is all of one row, else it reads them all."""
+    if isinstance(ids, Ids) and len(nu.tree.children(ids)) == 3:  # with no after
+        row, what, reverse = nu.tree.children(ids)
+        return nu.First(Ids(row, what, nu.Not(reverse)), nu.NullForm())
+    return nu.Last(ids, nu.NullForm())
 
 
 def on_ids_change(ids: nu.DictRef) -> nu.Nu[str]:
@@ -204,49 +263,50 @@ def on_ids_change(ids: nu.DictRef) -> nu.Nu[str]:
 # --- beside and directly inside ---
 
 
-def _beside(rows: Rows, id: nu.StrArg, read: Callable[[nu.DictRef, nu.Ref], nu.Nu]) -> nu.Iterator:
-    """The ids that ``read`` finds among the children of its parent, ``id`` being one of them."""
-    return _row(rows.parent, id, lambda me: read(rows.children[rows.parent[me]].ids, me))
-
-
-def first_child(rows: Rows, id: nu.StrArg) -> nu.Nu:
-    """The first one directly inside ``id``."""
-    return listed(rows.children, id, lambda ids: ids.keys(limit=1)).first(nu.NullForm())
-
-
-def last_child(rows: Rows, id: nu.StrArg) -> nu.Nu:
-    """The last one directly inside ``id``."""
-    return last_listed(rows.children, id)
-
-
-def siblings(rows: Rows, id: nu.StrArg) -> nu.Iterator:
-    """The other children of its parent, in order."""
+def _beside(
+    rows: Rows, id: nu.StrArg, read: Callable[[Callable[..., Ids], nu.Ref], nu.Nu]
+) -> nu.Iterator:
+    """What ``read`` takes of the children of its parent, given how to read them and ``id``."""
 
     def body(me: nu.Ref) -> nu.Nu:
-        return _beside(rows, me, lambda row, _: row.keys()).filter(lambda other: other != me)
+        return read(partial(listed, rows, rows.children, parent(rows, me)), me)
 
     return nu.Iterator(nu.let(body, me=nu.Fallback(id, "")))
 
 
+def first_child(rows: Rows, id: nu.StrArg) -> nu.Nu:
+    """The first one directly inside ``id``."""
+    return nu.First(listed(rows, rows.children, id), nu.NullForm())
+
+
+def last_child(rows: Rows, id: nu.StrArg) -> nu.Nu:
+    """The last one directly inside ``id``."""
+    return last(listed(rows, rows.children, id))
+
+
+def siblings(rows: Rows, id: nu.StrArg) -> nu.Iterator:
+    """The other children of its parent, in order."""
+    return _beside(rows, id, lambda row, me: nu.Filter(row(), lambda other: other != me))
+
+
 def next_all(rows: Rows, id: nu.StrArg) -> nu.Iterator:
-    """The siblings after ``id``, in order. Their ids are read in one go."""
-    return _beside(rows, id, lambda row, me: row.keys(after=me))
+    """The siblings after ``id``, in order."""
+    return _beside(rows, id, lambda row, me: row(after=me))
 
 
 def next(rows: Rows, id: nu.StrArg) -> nu.Nu:
     """The sibling right after ``id``."""
-    return _beside(rows, id, lambda row, me: row.keys(after=me, limit=1)).first(nu.NullForm())
+    return next_all(rows, id).first(nu.NullForm())
 
 
 def previous_all(rows: Rows, id: nu.StrArg) -> nu.Iterator:
-    """The siblings before ``id``, the nearest first. Their ids are read in one go."""
-    return _beside(rows, id, lambda row, me: row.reversed_keys(before=me))
+    """The siblings before ``id``, the nearest first."""
+    return _beside(rows, id, lambda row, me: row(after=me, reverse=True))
 
 
 def previous(rows: Rows, id: nu.StrArg) -> nu.Nu:
     """The sibling right before ``id``."""
-    before = _beside(rows, id, lambda row, me: row.reversed_keys(before=me, limit=1))
-    return before.first(nu.NullForm())
+    return previous_all(rows, id).first(nu.NullForm())
 
 
 # --- down ---
