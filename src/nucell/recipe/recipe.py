@@ -48,8 +48,8 @@ class Recipe:
             Its own in the package.
         about: What it adds, in one line, for whoever picks one from a list.
         body: A function that returns a Nu term. All args are given by name.
-        attributes: What an app wants to know of it, such as an icon: names to a
-            str, int, float or bool. Nothing here reads them.
+        attributes: What an app wants to know of it, such as an icon: names to
+            any values. Nothing here reads them.
 
     Raises:
         ValueError: ``name`` or ``about`` is not such a text.
