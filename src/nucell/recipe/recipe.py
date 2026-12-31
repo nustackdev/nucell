@@ -50,16 +50,20 @@ class Recipe:
         body: A function that returns a Nu term. All args are given by name.
         attributes: What an app wants to know of it, such as an icon: names to a
             str, int, float or bool. Nothing here reads them.
+        tags: Words to tell Recipes apart by, any you like: to group them, to pick
+            what shows where. They are of the Recipe and not of the cells it adds.
+            Nothing here reads them.
 
     Raises:
         ValueError: ``name`` or ``about`` is not such a text.
-        TypeError: ``body`` can't be called.
+        TypeError: ``body`` can't be called, or ``tags`` is not a tuple of strings.
     """
 
     name: str
     about: str
     body: Callable[..., nu.Nu]
     attributes: Mapping[str, object] = field(default_factory=dict)
+    tags: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         if not is_spec_name(self.name):
@@ -70,4 +74,8 @@ class Recipe:
             raise ValueError(msg)
         if not callable(self.body):
             msg = f"the body of the Recipe {self.name} is a function, not {self.body!r}"
+            raise TypeError(msg)
+        # A lone string would do as a tuple of its letters.
+        if not (isinstance(self.tags, tuple) and all(isinstance(tag, str) for tag in self.tags)):
+            msg = f"the tags of the Recipe {self.name} are a tuple of strings, not {self.tags!r}"
             raise TypeError(msg)

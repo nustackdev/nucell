@@ -40,7 +40,7 @@ NOTES = """
         return nu.let(made, id="")
 
     RECIPES = (
-        Recipe("note", "A note with this title.", note, {"icon": "pen"}),
+        Recipe("note", "A note with this title.", note, {"icon": "pen"}, tags=("page", "my own")),
         Recipe("a.fails", "It never works.", lambda: nu.raise_(KeyError, "x")),
     )
 """
@@ -53,6 +53,8 @@ NOTES = """
         (("x", "", print), ValueError, "^what the Recipe x is about is one line"),
         (("x", "One.\nTwo.", print), ValueError, "^what the Recipe x is about is one line"),
         (("x", "About.", nu.Noop()), TypeError, "^the body of the Recipe x is a function"),
+        (("x", "About.", print, {}, "page"), TypeError, "^the tags of the Recipe x are a tuple"),
+        (("x", "About.", print, {}, (1,)), TypeError, "^the tags of the Recipe x are a tuple"),
     ],
 )
 def test_what_is_no_recipe_is_refused(given, error, reason):
@@ -64,6 +66,8 @@ def test_a_recipe_is_found_by_its_id_and_says_what_it_is(package):
     name = package(NOTES)
     recipe = find_recipe(f"{name}.note")
     assert (recipe.about, recipe.attributes) == ("A note with this title.", {"icon": "pen"})
+    assert recipe.tags == ("page", "my own")
+    assert find_recipe(f"{name}.a.fails").tags == ()
     with pytest.raises(Missing, match=r"has no Recipe nope$"):
         find_recipe(f"{name}.nope")
     with pytest.raises(Missing, match=r"^no package nope with Recipes is installed$"):
